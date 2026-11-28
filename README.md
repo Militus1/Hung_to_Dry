@@ -1,23 +1,29 @@
 # Hung to Dry
 
-Bunker spiders no longer kill you. They **paralyse you, wrap you in silk and hang you from the ceiling**, and your team has a limited time to cut you down.
+**Bunker spiders don't kill you. They wrap you in silk and hang you up, and the clock starts.**
 
-## How it works
+Get bitten and the venom takes hold: you stumble, your vision warps, your heart pounds. Get caught and you're wrapped in a cocoon and left hanging, able to look around but not to move. Your crew has a limited time to cut you down. Get it wrong and you don't come back.
 
-- **Get bitten** and the venom takes hold. You stumble, your vision warps and your heart pounds. You can't outrun it for long.
-- **Get caught** and you're wrapped and hung up. You can still look around from a camera, but you can't move.
-- **A countdown starts.** If nobody cuts you down in time, you die in the cocoon.
-- **Rescue a teammate** by standing near their cocoon and holding the cut-down key (E by default).
+It turns the bunker spider from a monster you avoid into a monster you have to deal with, and a death into a rescue you have to pull off together.
 
-That's the whole idea. The rest you can find out by playing, and it's more fun that way. Keep an eye on what else is lurking around a hanging victim, and don't assume a spider that has gone quiet has gone away. Spiders don't always wait where you expect them, either.
+## How it plays
 
-## Important: multiplayer
+- **The bite:** venom spreads before it drops you. You can't outrun it for long, and a venomed player is slower to help anyone else.
+- **The cocoon:** you hang, watching through a camera, with a visible countdown.
+- **The rescue:** stand by a cocoon and hold the cut-down key (E by default) to free a teammate. A knife is faster. Someone who has just been freed is left alone by monsters for a few seconds.
+- **No time left:** the person in the cocoon dies, and the body stays hanging until it is cut down.
 
-**Everyone in the lobby needs the mod, on the same version, with the same settings.** Settings are not synced from the host. The easiest way is to share one config file or leave everything on default.
+## Not every spider is the same
+
+Some patrol, some wait, some stalk you, and some never show themselves until it's too late. Keep an eye on what else is lurking around a hanging victim, and don't assume a spider that has gone quiet has gone away. Spiders don't always wait where you expect them, either. The rest is better found out by playing.
+
+## Playing with friends
+
+**Everyone in the lobby needs the mod, on the same version.** When you join someone else's lobby, the host's gameplay settings replace yours for as long as you are in it, so everyone plays by the same rules. Your own config file is never changed, and your values come back when you leave. Your keys, camera and display settings stay yours.
 
 ## Settings
 
-Everything can be tuned in `BepInEx/config/Militus.HungToDry.cfg` (it appears after the first run). The ones most people want:
+Everything can be tuned in `BepInEx/config/Militus.HungToDry.cfg` (it appears after the first run). With [LethalConfig](https://thunderstore.io/c/lethal-company/p/AinaVT/LethalConfig/) installed (optional), the main settings are in the in-game menu too.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -25,11 +31,12 @@ Everything can be tuned in `BepInEx/config/Militus.HungToDry.cfg` (it appears af
 | `CutDownSeconds` | 4 | How long you hold the key to free someone |
 | `VenomSeconds` | 8 | Time between the bite and collapsing (0 = wrapped instantly) |
 | `VenomedCutMultiplier` | 3 | How many times longer a venomed player takes to cut a friend down |
-| `KnifeCutMultiplier` | 0.5 | Cutting a friend down while holding a knife takes this share of the time |
+| `KnifeCutMultiplier` | 0.5 | Cutting a friend down with a knife takes this share of the time |
+| `ShovelDigMultiplier` | 0.5 | Digging a buried friend out with a shovel takes this share of the time |
 | `ImmunitySeconds` | 10 | How long a rescued player is left alone by monsters |
 | `EmergencyReleaseKey` | false | Turn on to free yourself with F9 if something goes wrong |
 
-[Full list of settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md)
+[Full list of settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)
 
 ## Found a bug?
 
