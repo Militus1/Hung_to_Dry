@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.11.0
+Trapdoor spiders sit in hand-picked spots, and give themselves away if you are sharp-eyed. Everyone in the lobby needs 1.11.0. No settings were renamed.
+
+**Trapdoor spider**
+- **Hand-picked burrow spots:** all 11 outdoor moons have 8 chosen spots, in the `trapdoor_spots.txt` file next to the mod (`TrapdoorHandPickedSpots`). Moons without spots, such as modded moons, still use the automatic picker.
+- **The lid follows the spider:** it opens only as far as the spider is out of its burrow and rests on its back, and when the spider sinks a front leg reaches up and pulls the lid shut (`TrapdoorLidFollowsSpider`).
+- **A tell:** now and then, when someone is nearby but not on the trip-lines, the spider lifts its lid a crack for a second or two (`TrapdoorPeek`).
+- **Stuns count:** stunning a spider that is holding someone makes it let go, the same as hitting it does (`TrapdoorStunLetsGo`).
+- **Webs in the burrow:** a few of the game's own spider webs hang on the tunnel walls and under the lid (`TrapdoorBurrowWebs`).
+- **Silk-lined burrow:** the tunnel is lined with dense silk and strands, the lid's underside is solid earth instead of vanishing when it opens, and a buried victim sees their cocoon from the side instead of staring at the spider's face.
+- **Fix:** hitting a spider while it was dragging someone under no longer made it wander off with the body while still hidden underground, leaving a trail of burrows. It now stays down with them.
+
+**Rescue**
+- **Shovel:** a shovel in your hand digs a buried friend out in half the time (`ShovelDigMultiplier`). Any weapon hit still makes a gripping trapdoor spider let go.
+
+**Fixes**
+- An Eyeless Dog or baboon hawk hitting a trapdoor spider now also ends its grip. The game's own error that skipped this is ignored.
+- Several setting descriptions in the config file were out of date (`TrapdoorSpiders`, `TreeSpiders`, `CeilingSpiders`, `TreeCloak`, `TreeStalk`, `TreeStalkMeters`, `WebBreakMeters`, `DigOutSeconds`, `EmergencyReleaseKey` and the testing keys). They now describe what the settings really do.
+
 ## 1.10.0
 The trapdoor spider is rebuilt from the ground up, and a death in the cocoon now has consequences. Everyone in the lobby needs 1.10.0. Some settings were renamed, so check SETTINGS.md if you had changed them (your old values for those are not carried over).
 

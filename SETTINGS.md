@@ -21,7 +21,7 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `ImmunityEndsOnAttack` | true | A freed player who hits a monster loses their immunity straight away |
 | `SuffocationDeath` | true | The cause of death shown on a victim's body is Suffocation instead of Mauling |
 | `SpiderFootstepRange` | 1 | How far away spider footsteps can be heard, as a fraction of normal (1 = unchanged, 0.5 = half). Only changes what you hear |
-| `EmergencyReleaseKey` | false | Press F9 to free yourself instantly (see below) |
+| `EmergencyReleaseKey` | false | Pressing F9 frees you from a cocoon instantly. Off by default because it skips the spider, the hang and the rescue. Turn on if you want a way out if something ever goes wrong (a stuck cocoon is also freed automatically after VictimHoldSeconds). |
 | `StaysAfterChase` (`[Bracken]`) | true | A Bracken that loses its chase target goes back to stalking instead of retreating |
 | `NoBlackoutOnBrackenKill` (`[Bracken]`) | true | No fade to black when a Bracken kills you (you still die and spectate normally) |
 | `BrackenSteals` (`[Thieves]`) | true | A Bracken may carry a hung victim off to its lair |
@@ -68,7 +68,7 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `WebCountMultiplier` | 2 | How many webs a spider places (1 = the game's normal 6 to 8) |
 | `WebPlaceRateMultiplier` | 2 | How often a patrolling spider places webs |
 | `PatrolRadiusMultiplier` | 2 | How far from its start the spider roams while placing webs |
-| `EnableDebugSpawnKey` | false | Testing only: lets the host press F6 to spawn a spider, F8 a Bracken, F10 a loot bug, F11 to remove every enemy (F4 and F7 write debug lists to the log) |
+| `EnableDebugSpawnKey` | false | Testing only: turns on the testing keys (each has its own setting below; defaults on the number pad): Numpad1 spawns a bunker spider, Numpad2 a Bracken and Numpad3 a loot bug in front of the host, Numpad4 fakes a hit on a carrying spider, Numpad5 makes you collapse from the venom, Numpad6 kills every enemy, Numpad7 fakes a spider bite, Numpad8 / NumpadMinus mark and remove trapdoor burrow spots, Numpad9 watches the nearest snare flea in the log. Set this to false for normal play. |
 | `DebugLogging` (`[Testing]`) | false | Writes extra, repetitive detail to the log. Leave off unless you are chasing a problem |
 
 ## Added in 1.9.0
@@ -115,18 +115,18 @@ Section names in brackets are the headings inside the config file. Settings star
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TrapdoorSpiders` | true | A spider that lives outdoors picks a random node, walks to it, sinks under the ground and waits to ambush. |
+| `TrapdoorSpiders` | true | Some outdoor spiders become trapdoor spiders: each digs a burrow on open ground (a hand-picked spot where the moon has them), hides under a lid and lays silk trip-lines round it. A player who steps on a line is grabbed and dragged under. The spider never leaves its burrow. Off = no trapdoor spiders: those spiders wander like the game's own spiders. |
 | `TrapdoorDepth` | 2.2 | How far under the ground (metres) the spider sinks. |
 | `TrapdoorTripLineMeters` | 3 | How far the trapdoor spider's silk trip-lines reach from its lid: a player this close is grabbed. |
 | `TrapdoorReleaseSeconds` | 0 | A victim the spider has dragged underground is let go after this many seconds. 0 = never: they stay buried until a teammate digs them out or the death timer runs out. |
-| `DigOutSeconds` | 6 | How many seconds a teammate must hold the rescue key at the disturbed earth to dig a buried victim out. The spider comes back up to defend them. |
+| `DigOutSeconds` | 6 | How many seconds a teammate must hold the rescue key at the disturbed earth to dig a buried victim out. The spider stays in its burrow and does not stop you, but anyone left standing on its trip-lines afterwards can be grabbed. |
 | `TrapdoorBodyNoCollide` | true | While the spider drags a victim underground, switch off every collider and collision on the stand-in body so the ground cannot stop it. The log (lines starting 'Cocoon dump') shows what was blocking it either way. |
 
 ### Tree ambush (outdoors) (`[Tree]`)
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TreeSpiders` | true | A spider that lives outdoors walks to a tree, climbs up under its branches and drops on a player who walks beneath. Spiders that are not chosen for the trees bury themselves instead (see the Trapdoor section). |
+| `TreeSpiders` | true | Some outdoor spiders (TreeWaitPercent of those that do not stalk directly) walk to a tree, climb up under its branches and drop on a player who walks beneath. The rest are trapdoor spiders, and on a moon with no trees the tree spiders are trapdoor spiders too. Off = no tree spiders. |
 | `TreeWaitPercent` | 70 | Of the outdoor spiders that do not stalk directly (StalkDirectPercent), the percent that wait in trees; the rest are trapdoor spiders. Defaults 50 / 70 = about 50 % stalkers, 35 % tree spiders, 15 % trapdoor spiders. Decided once per spider, the same on every player's game. |
 | `TreeHeight` | 16 | How high up the trunk (metres) the spider climbs before it waits for someone to pass beneath. |
 | `TreeGap` | -0.7 | How far (metres) the spider's feet sit from the trunk's solid surface once it is up. The solid part is wider than the trunk you can see further up, so a negative number pulls it closer to the visible trunk. Lower = closer. |
@@ -137,12 +137,12 @@ Section names in brackets are the headings inside the config file. Settings star
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TreeStalk` | true | A spider waiting in a tree that sees a player nearby (who is not looking at it) drops down and stalks them like the Feiopar: it freezes whenever anyone looks at it, creeps closer when nobody does, then charges. Off = it only drops on someone directly beneath it. |
-| `TreeStalkMeters` | 12 | A player this close (sideways) to the tree, and not looking at the spider, makes it drop and begin stalking. |
+| `TreeStalk` | true | A spider waiting in a tree that sees a player nearby (who is not looking at it) drops down and stalks them like the Feiopar: it freezes whenever anyone looks at it, creeps closer when nobody does, then charges. Off = no spider stalks at all: tree spiders only drop on someone directly beneath them, the outdoor spiders that would roam and stalk (StalkDirectPercent) become tree or trapdoor spiders, and indoor ones (IndoorStalkChance) behave as normal or wait on the ceiling. |
+| `TreeStalkMeters` | 12 | Outdoors, a player this close (and not looking at the spider) starts the stalk: sideways from the tree for a tree spider, or straight-line for a roaming stalker (inside the facility IndoorStalkTriggerMeters is used instead). |
 | `StalkFootstepPercent` | 5 | How loud (percent of normal) the spider's footsteps are while it stalks. Only on the host's game for now. |
 | `IndoorStalkChance` | 50 | Percent of spiders inside the facility that roam and stalk players (freeze when watched, creep when not, then charge) instead of waiting on the ceiling. Decided once per spider, the same on every player's game. Needs TreeStalk on. |
 | `IndoorStalkTriggerMeters` | 15 | Inside the facility, a player this close (and not looking at the spider) starts the stalk. |
-| `TreeCloak` | true | A spider waiting in a tree or stalking dissolves (down to the Spider WaitingOpacityPercent) as soon as a player starts turning towards it, and becomes solid again once nobody is looking at it. |
+| `TreeCloak` | true | A spider waiting in a tree or stalking dissolves (down to TreeCloakPercent) as soon as a player starts turning towards it, and becomes solid again once nobody is looking at it. |
 | `TreeCloakPercent` | 10 | How visible (percent) a stalking or tree-waiting spider is while it is dissolved. 0-2 = almost invisible, 10 = the same as the normal waiting fade. |
 | `WebPull` | true | When you try to get away from a stalking spider, it shoots a web line at you and reels you in (like the fox's tongue), then grabs and bites you (see StalkGrab). Snap the line, break the line of sight (get behind a wall) or hit the spider to get loose, but it then charges after you. Off = it just charges. |
 | `WebOriginForward` | 0 | How far (metres) from the spider's abdomen, towards you, the web line starts. 0 = right at the abdomen (the default). Negative = further back, positive = towards the head. |
@@ -161,7 +161,7 @@ Section names in brackets are the headings inside the config file. Settings star
 
 | Setting | Default | What it does |
 |---|---|---|
-| `CeilingSpiders` | true | A spider inside the facility climbs up to the ceiling, turns invisible, and drops on a player who walks underneath. |
+| `CeilingSpiders` | true | A spider inside the facility climbs up to the ceiling, fades almost out of sight (see CeilingCloakOn) and drops on a player who walks underneath. |
 | `CeilingChance` | 100 | Percent chance that a spider goes to the ceiling to ambush (rolled each time it picks a new spot). The rest of the time it behaves as normal. |
 | `CeilingGap` | 0.15 | The gap (metres) between the spider's highest foot and the ceiling once it is in place. 0 = touching. |
 | `CeilingTriggerMeters` | 2.8 | A player this close (sideways) beneath the spider makes it drop. |
@@ -252,3 +252,23 @@ Some 1.9.0 settings were renamed or replaced in 1.10.0 (the tables above already
 | `UndergroundLightPercent` | 25 | While buried (see UndergroundViewMeters), a faint light in the pocket so your cocoon and the spider are dimly visible instead of black shapes. Percent of the game's own night-vision light. 0 = pitch dark. |
 | `BuriedPortMeters` | 2.4 | Buried in a trapdoor burrow (model): how far from the tunnel's middle your camera looks in from, like a viewing port in the tunnel's side. |
 | `BuriedPortHeight` | 0.6 | Buried in a trapdoor burrow (model): how far above your cocoon's middle the viewing port is. |
+
+## Added in 1.11.0
+
+### Trapdoor ambush (outdoors) (`[Trapdoor]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TrapdoorHandPickedSpots` | true | On moons where burrow spots have been hand-picked (the trapdoor_spots.txt file next to the mod, plus any you mark yourself with the testing keys), trapdoor spiders only dig at those spots. Moons without spots, and Off: the spider picks its own spot as before. |
+| `TrapdoorBurrowWebs` | true | Hang a few of the game's own spider webs on the walls inside the burrow and under the lid (seen when you are buried, or when the lid is open). Only with the burrow model (TrapdoorBurrowModel). |
+| `TrapdoorLidFollowsSpider` | true | The lid opens only as far as the spider is out of its burrow and rests on its back, and as the spider sinks a front leg reaches up and pulls the lid shut. Off = the lid snaps fully open or shut. |
+| `TrapdoorPeek` | true | Now and then, while someone is near a burrow but not on its trip-lines, the spider lifts its lid a crack for a second or two: a warning for sharp-eyed players. Needs TrapdoorLidFollowsSpider. |
+| `TrapdoorStunLetsGo` | true | Stunning a trapdoor spider that is holding someone at its lid (zap gun, stun grenade) makes it let go, the same as hitting it with a weapon does. |
+
+### Rescue (`[Rescue]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ShovelDigMultiplier` | 0.5 | Digging a buried friend out with a shovel in your hand takes this share of the normal time (0.5 = half as long). 1 = a shovel makes no difference. |
+
+Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one line per spot: moon, x, y, z). To change them, turn on `EnableDebugSpawnKey` and use the Testing keys (`DebugMarkSpotKey`, `DebugRemoveSpotKey`): your own spots are saved to `BepInEx/config/Militus.HungToDry.TrapdoorSpots.txt`, which wins over the shipped file for a moon you have marked.
