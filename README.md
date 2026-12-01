@@ -19,7 +19,7 @@ Some patrol, some wait, some stalk you, and some never show themselves until it'
 
 ## Playing with friends
 
-**Everyone in the lobby needs the mod, on the same version.** When you join someone else's lobby, the host's gameplay settings replace yours for as long as you are in it, so everyone plays by the same rules. Your own config file is never changed, and your values come back when you leave. Your keys, camera and display settings stay yours.
+**Everyone in the lobby needs the mod, on the same version.** If someone joins with a different version, the host and that player both see a warning with the two version numbers. When you join someone else's lobby, the host's gameplay settings replace yours for as long as you are in it, so everyone plays by the same rules. Your own config file is never changed, and your values come back when you leave. Your keys, camera and display settings stay yours.
 
 ## Settings
 

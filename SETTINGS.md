@@ -9,7 +9,7 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `CutDownSeconds` | 4 | How long the key must be held |
 | `ImmunitySeconds` | 10 | Time after a rescue when no monster (spider, Bracken, loot bug) can target the freed player |
 | `VictimHoldSeconds` | 60 | Safety net: if the spider never hangs the victim, they are released after this long |
-| `CarryTimeoutSeconds` | 30 | A spider carrying a victim this long without hanging them hangs them where it is (0 = off) |
+| `CarryTimeoutSeconds` | 20 | A spider carrying a victim this long without hanging them hangs them where it is (0 = off) |
 | `WallReachMeters` | 0.8 | How close the spider must get to its wall spot before it hangs a victim (the game wants 0.1) |
 | `WrapOnCatch` | true | The spider wraps the victim where they were caught, then drags them to its lair (false = the game's own order) |
 | `StuckSeconds` | 8 | A spider standing still this long while carrying someone wraps (if needed) and hangs them where it stands |
@@ -272,3 +272,24 @@ Some 1.9.0 settings were renamed or replaced in 1.10.0 (the tables above already
 | `ShovelDigMultiplier` | 0.5 | Digging a buried friend out with a shovel in your hand takes this share of the normal time (0.5 = half as long). 1 = a shovel makes no difference. |
 
 Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one line per spot: moon, x, y, z). To change them, turn on `EnableDebugSpawnKey` and use the Testing keys (`DebugMarkSpotKey`, `DebugRemoveSpotKey`): your own spots are saved to `BepInEx/config/Militus.HungToDry.TrapdoorSpots.txt`, which wins over the shipped file for a moon you have marked.
+
+## Added in 1.12.0
+
+### Trapdoor ambush (outdoors) (`[Trapdoor]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TrapdoorSpiderSize` | 70 | How big a trapdoor spider is, in percent of a normal bunker spider (70 = 30 % smaller). Only trapdoor spiders; 100 = normal size. |
+| `TrapdoorTargetsMasked` | true | A Masked enemy that walks onto a waiting trapdoor spider's trip-lines is grabbed too: the spider wraps its legs round it, wins a short tug of war and drags it under, and the Masked is gone. Players can lure a Masked across a burrow. |
+
+### Rescue (`[Rescue]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `AbandonedCocoons` | true | Something happens to a cocoon that is left hanging when the ship takes off. Off = it does not. |
+
+### Manticoil (`[Manticoil]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `FixManticoilDeath` | true | A dead manticoil's body keeps rolling and turning on the ground and never lies still (and one that dies in flight keeps playing its 'falling from the sky' animation). With this on, a flying one is switched to its landed pose and every dead manticoil is stopped where it lies about 2.5 seconds after it dies. |

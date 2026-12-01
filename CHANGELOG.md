@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.12.0
+Bunker spiders now fight over Masked enemies, and a cocoon left behind does not stay quiet. Everyone in the lobby needs 1.12.0. No settings were renamed.
+
+**New**
+- **Jumping spider:** a new jumping spider variant has been added. He's mostly just curious about the crew, until the food supply runs out.
+
+**Rescue**
+- **Left behind:** there are now consequences for abandoning your crew members to the spiders (`AbandonedCocoons`).
+
+**Trapdoor spider**
+- **Masked enemies:** a Masked that walks onto a waiting spider's trip-lines is grabbed too. The spider wraps its legs round it and wins a short tug of war, then drags it down, and the lid shuts behind them (`TrapdoorTargetsMasked`). Players can lure a Masked across a burrow.
+- **Smaller spiders:** trapdoor spiders are now 30% smaller than a normal bunker spider (`TrapdoorSpiderSize`, 100 = normal size). Only trapdoor spiders are affected.
+- **Stands taller:** while a trapdoor spider holds something it now stands up out of its hole instead of staying half under, and its legs fold deeper as it sinks.
+- **Faces away from its lid:** the spider comes up with its back to the lid's hinge, so the lid rests on it.
+
+**Fixes**
+- **Legs no longer flip:** a trapdoor spider's legs used to flip around (up to 180 degrees in one frame) when it lunged, took hold or sank with someone. Its ball joints and knees now turn smoothly instead.
+- **Version check:** when someone joins with a different version of Hung to Dry, the host and that player each get a warning on screen with both version numbers, and the log says the same. A player on a version before 1.12.0 cannot report theirs, so the host is told they are on an older one.
+- **Manticoil corpses:** a dead manticoil no longer rolls around on the ground for ever. It falls, settles and lies still (`FixManticoilDeath`).
+- **Shorter carry:** a spider that has carried a victim for a while without finding a place to hang them now gives up after 20 seconds instead of 30 (`CarryTimeoutSeconds`). A config file that already has its own value keeps it.
+
 ## 1.11.0
 Trapdoor spiders sit in hand-picked spots, and give themselves away if you are sharp-eyed. Everyone in the lobby needs 1.11.0. No settings were renamed.
 
