@@ -37,15 +37,15 @@ Give the new model **its own eight legs, moved by the mod**. Chosen and built (s
    - carrying and eating prey (`JumpingSpiderCarry.cs`, `JumpingSpiderHunt.cs`)
    - clinging to a trunk (`PerchW`, `JumpingSpiderTrees.cs`)
    - death: legs back to rest and the model turned on its back (`JumpingSpiderAI.KillEnemy`)
-6. **Finish.** Partly done. Readme and changelog cover the new jumper (1.13.0 entry). Host and joiner checks were done with two games. The setting to switch back to the old look is dropped (below). The rest is under Still to do.
+6. **Finish.** Partly done. Readme and changelog cover the new jumper (1.13.0 entry). Host and joiner checks were done with two games. The setting to switch back to the old look is dropped, as is an arachnophobia-mode look (below). The rest is under Still to do.
 
 ## Dropped
 
 - **A setting to switch back to the old look.** Since 1.13.0 the jumper is its own creature and the old bunker-spider jumper has been removed, so there is no bunker spider rig to switch back to, and the jumper's poses only exist on the new model's parts.
+- **An arachnophobia-mode look.** The game's arachnophobia setting does nothing to the jumper, and that is on purpose: anyone who downloads a spider mod is not likely to be afraid of spiders.
 
 ## Still to do
 
-- **Arachnophobia mode.** The game's arachnophobia setting does nothing to the new jumper: nothing under `src/JumpingSpider/` or in `JumperModel` checks it. Undecided whether it should.
 - **Several jumpers at once (frame rate).** The model is drawn as one mesh per jumper to keep it cheap. Up to 5 can turn up in a day (`JumpingSpiders`), but a frame-rate check with several in view has not been done.
 - **Bigger lobbies.** Not yet checked with more than two players.
 - **Leftover code in `JumperModel`.** From the stage 2 test, unused now: `MaterialFor`, the `previews` list, and the per-part meshes `Load` still builds (`Part.Mesh`, only the merged mesh is drawn). `Create` only calls `CreateMerged`.
