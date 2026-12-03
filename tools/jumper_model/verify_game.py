@@ -1,8 +1,8 @@
-# Rebuilds the spider ONLY from game\jumper_spider.obj + jumper_parts.txt, reading them the way the mod's OBJ reader does
+# Rebuilds the spider ONLY from assets\jumper_spider.obj + jumper_parts.txt, reading them the way the mod's OBJ reader does
 # (mirror X, reverse winding), checks it, and renders it.
 import bpy, bmesh, math, os
 from mathutils import Vector
-OUT = os.path.dirname(os.path.abspath(__file__)); GAME = os.path.join(OUT, "game")
+OUT = os.path.dirname(os.path.abspath(__file__)); GAME = os.path.normpath(os.path.join(OUT, "..", "..", "assets"))
 bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene
 joints, ends, parents, mats = {}, {}, {}, {}
 for line in open(os.path.join(GAME, "jumper_parts.txt")):

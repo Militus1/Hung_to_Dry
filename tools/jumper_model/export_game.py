@@ -1,8 +1,8 @@
 # Run from make_jumper.py: writes the model as the mod will read it.
-#   game\jumper_spider.obj   one "o" per moving part, vertices relative to the part's joint, one "usemtl" run per material
-#   game\jumper_parts.txt    the parts (parent, joint position, leg end) and the materials
+#   assets\jumper_spider.obj   one "o" per moving part, vertices relative to the part's joint, one "usemtl" run per material
+#   assets\jumper_parts.txt    the parts (parent, joint position, leg end) and the materials
 # Positions are in the OBJ's usual axes (x, z, -y); the mod's reader mirrors X, which gives Unity's (+X = the spider's right, +Z = forward).
-GAME = os.path.join(OUT, "game")
+GAME = os.path.normpath(os.path.join(OUT, "..", "..", "assets"))
 os.makedirs(GAME, exist_ok=True)
 bpy.context.view_layer.update()
 by = {o.name: o for o in scene.objects}
