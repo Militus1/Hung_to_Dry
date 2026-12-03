@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.13.1
+Jumping spiders turn up less often. Everyone in the lobby needs 1.13.1.
+
+**Jumping spider**
+- **Less of a regular:** jumping spiders are no longer placed on every moon. Each time you land there is a chance they can turn up (`JumpingSpiderChance`, 40%), and then the game spawns them during the day like any other creature (`JumpingSpiderRarity`). `JumpingSpiders` is now the most that can appear in one day.
+
+**Fixes**
+- **Quieter log:** the trapdoor spider's "Depth message" lines no longer fill the log; they only appear with `DebugLogging`.
+
 ## 1.13.0
 The jumping spider is now a creature of its own, and a much friendlier one. Everyone in the lobby needs 1.13.0, and the mod now needs LethalLib.
 

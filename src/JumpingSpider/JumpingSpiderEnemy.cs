@@ -1,6 +1,6 @@
 // The jumping spider as an enemy of its own, registered through LethalLib and put together in code (no Unity
 // editor, no asset bundle). It stands, wanders between the level's outdoor AI nodes, stops to look at a nearby player, can be hit and
-// killed, and wears the new model. The game's own spawning never picks it (rarity 0): JumpingSpiderSpawn.cs places it. TEST: 'call JumpingSpiderEntity.TestSpawn x y z'.
+// killed, and wears the new model. It is spawned by the game as a daytime creature (JumpingSpiderSpawn.cs sets each day's chances).
 // It replaces the earlier jumping spider variant of the bunker spider. Its leaps and manners are in JumpingSpiderAttack.cs.
 using System;
 using System.Collections.Generic;
@@ -25,6 +25,8 @@ namespace SpiderCocoon
             type.enemyName = "Jumping Spider";
             type.enemyPrefab = prefab;
             type.isOutsideEnemy = true;
+            type.isDaytimeEnemy = true;
+            type.normalizedTimeInDayToLeave = 1f;          // it can arrive at any hour and does not go home early
             type.PowerLevel = 1f;
             type.DiversityPowerLevel = 1;
             type.MaxCount = 3;
@@ -73,7 +75,7 @@ namespace SpiderCocoon
             info.displayText = "Jumping Spider\n\nA large, bright, curious spider. It greets the crew, hunts manticoils and picks tulip snakes off anyone who brings one near. Hit it and it lunges at you as a warning.\n\n";
             info.clearPreviousText = true; info.maxCharactersToType = 35;
 
-            LethalLib.Modules.Enemies.RegisterEnemy(type, 0, LethalLib.Modules.Levels.LevelTypes.All, LethalLib.Modules.Enemies.SpawnType.Outside, info);
+            LethalLib.Modules.Enemies.RegisterEnemy(type, 30, LethalLib.Modules.Levels.LevelTypes.All, LethalLib.Modules.Enemies.SpawnType.Daytime, info);
             Plugin.Log.LogInfo("Jumping Spider registered with LethalLib.");
         }
 
@@ -92,14 +94,16 @@ namespace SpiderCocoon
             return a;
         }
 
-        // Host: one spider at this spot. False if there is no such enemy (LethalLib missing, or registration failed).
-        internal static bool SpawnAt(Vector3 at)
+        // Host: this moon's weight and daily limit for the spider. False if it is not in the moon's daytime list.
+        internal static bool SetForLevel(SelectableLevel level, int weight, int most)
         {
-            if (type == null || RoundManager.Instance == null) return false;
-            RoundManager.Instance.SpawnEnemyGameObject(at, UnityEngine.Random.Range(0f, 360f), -1, type);
-            return true;
+            if (type == null || level == null || level.DaytimeEnemies == null) return false;
+            type.MaxCount = most;
+            bool found = false;
+            foreach (SpawnableEnemyWithRarity e in level.DaytimeEnemies)
+                if (e != null && e.enemyType == type) { e.rarity = weight; found = true; }
+            return found;
         }
-
     }
 
     public partial class JumpingSpiderAI : EnemyAI

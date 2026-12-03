@@ -300,7 +300,9 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 
 | Setting | Default | What it does |
 |---|---|---|
-| `JumpingSpiders` | 2 | How many jumping spiders roam outside on every moon (0 to 5). Needs LethalLib. Only the host's setting matters. |
+| `JumpingSpiders` | 2 | The most jumping spiders that can turn up outside in one day (0 = none). Needs LethalLib. Only the host's setting matters. |
+| `JumpingSpiderChance` | 40 | The chance (in percent), rolled each time you land, that jumping spiders can turn up on that moon at all. Only the host's setting matters. |
+| `JumpingSpiderRarity` | 30 | Its spawn weight among the moon's daytime creatures on a day when it can turn up; the game picks it like any other creature. Higher = more likely and sooner. Only the host's setting matters. |
 | `JumpingSpiderPrey` | true | A jumping spider hunts manticoils: it creeps up, pounces and eats its catch. It takes tulip snakes off players either way. Only the host's setting matters. |
 | `JumpingSpiderLatch` | true | After greeting you, it sometimes hops on to your head, rides there harmlessly for a few seconds and jumps off. Only the host's setting matters. |
 | `JumpingSpiderTrees` | true | On moons with trees, it sometimes leaps on to a trunk, hops between trunks and comes down again. Only the host's setting matters. |

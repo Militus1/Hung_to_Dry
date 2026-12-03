@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.13.0")]
+    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.13.1")]
     [BepInDependency("ainavt.lc.lethalconfig", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("evaisa.lethallib", BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
@@ -165,6 +165,8 @@ namespace SpiderCocoon
         internal static ConfigEntry<int> AbandonedCocoonSpiderBite;
         internal static ConfigEntry<bool> FixManticoilDeath;
         internal static ConfigEntry<int> JumpingSpiders;
+        internal static ConfigEntry<int> JumpingSpiderChance;
+        internal static ConfigEntry<int> JumpingSpiderRarity;
         internal static ConfigEntry<bool> JumpingSpiderPrey;
         internal static ConfigEntry<bool> JumpingSpiderLatch;
         internal static ConfigEntry<bool> JumpingSpiderTrees;
@@ -502,7 +504,13 @@ namespace SpiderCocoon
                 new ConfigDescription("Advanced. How much damage a bite from one of the small spiders that burst out of an abandoned cocoon does. They only bite: they cannot wrap or hang anyone.", new AcceptableValueRange<int>(0, 100)));
             JumpingSpiders = Config.Bind(
                 "Jumping", "JumpingSpiders", 2,
-                new ConfigDescription("How many jumping spiders roam outside on every moon (0 = none; the default is 2). A jumping spider is friendly: it greets the crew, hops about, and takes tulip snakes off players who come near. Hit it and it lunges at you as a warning. Needs LethalLib. Only the host's setting matters.", new AcceptableValueRange<int>(0, 5)));
+                new ConfigDescription("The most jumping spiders that can turn up outside in one day (0 = none). A jumping spider is friendly: it greets the crew, hops about, and takes tulip snakes off players who come near. Hit it and it lunges at you as a warning. Needs LethalLib. Only the host's setting matters.", new AcceptableValueRange<int>(0, 5)));
+            JumpingSpiderChance = Config.Bind(
+                "Jumping", "JumpingSpiderChance", 40,
+                new ConfigDescription("The chance (in percent), rolled each time you land, that jumping spiders can turn up on that moon at all. Only the host's setting matters.", new AcceptableValueRange<int>(0, 100)));
+            JumpingSpiderRarity = Config.Bind(
+                "Jumping", "JumpingSpiderRarity", 30,
+                new ConfigDescription("Its spawn weight among the moon's daytime creatures on a day when it can turn up; the game picks it like any other creature (manticoils weigh about 60 to 100, bees 12 to 70). Higher = more likely and sooner. Only the host's setting matters.", new AcceptableValueRange<int>(0, 100)));
             JumpingSpiderPrey = Config.Bind(
                 "Jumping", "JumpingSpiderPrey", true,
                 "A jumping spider hunts manticoils: it creeps up, pounces and eats its catch. (It takes tulip snakes off players either way.) Only the host's setting matters.");
@@ -944,7 +952,7 @@ namespace SpiderCocoon
             {
                 Log.LogWarning("Could not patch monster targeting: " + e.Message);
             }
-            Log.LogInfo("Hung to Dry 1.13.0 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
+            Log.LogInfo("Hung to Dry 1.13.1 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
         }
     }
 
@@ -7148,7 +7156,7 @@ namespace SpiderCocoon
             if ((Mathf.Abs(r.Target) > 0.001f || Mathf.Abs(r.Current) > 0.001f) && Time.time >= r.NextLog)
             {
                 r.NextLog = Time.time + 1f;
-                Plugin.Log.LogInfo("Depth (remote): target " + r.Target.ToString("F2") + ", now " + r.Current.ToString("F2") + ", hidden " + r.Hidden
+                Plugin.Dbg("Depth (remote): target " + r.Target.ToString("F2") + ", now " + r.Current.ToString("F2") + ", hidden " + r.Hidden
                     + ", model y " + (s.meshContainer != null ? s.meshContainer.position.y.ToString("F2") : "?") + ", spider y " + s.transform.position.y.ToString("F2")
                     + ", state " + s.currentBehaviourStateIndex + ", model active " + (s.meshContainer != null && s.meshContainer.gameObject.activeInHierarchy));
             }
@@ -7814,7 +7822,7 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer) return;
                 TrapdoorMinimum.PlaceAll();
                 AbandonedCocoons.PlaceAll();
-                JumpingSpiderSpawn.PlaceAll();
+                JumpingSpiderSpawn.NewDay();
             }
             catch (Exception e) { Plugin.Log.LogError("Guaranteed trapdoor spiders (level loaded) failed: " + e); }
         }
@@ -11029,7 +11037,7 @@ namespace SpiderCocoon
                 if (td.Depth > 0.001f) { Active.Add(id); }
                 else if (!Active.Remove(id)) continue; // one last zero when it has surfaced
                 ids.Add(id); depths.Add(td.Depth); hid.Add(td.Hidden.Count > 0 || td.WantHide); rolls.Add(0f); ops.Add(1f);
-                if (Time.time >= nextLog) { nextLog = Time.time + 1f; Plugin.Log.LogInfo("Depth message sent: spider " + id + " depth " + td.Depth.ToString("F2") + ", hidden " + (td.Hidden.Count > 0)); }
+                if (Time.time >= nextLog) { nextLog = Time.time + 1f; Plugin.Dbg("Depth message sent: spider " + id + " depth " + td.Depth.ToString("F2") + ", hidden " + (td.Hidden.Count > 0)); }
             }
             foreach (Ceiling.CS cs in Ceiling.AllStates())
             {
@@ -11063,7 +11071,7 @@ namespace SpiderCocoon
                     Trapdoor.RemoteInfo r;
                     if (!Trapdoor.Remote.TryGetValue(id, out r)) { r = new Trapdoor.RemoteInfo(); Trapdoor.Remote[id] = r; }
                     if (Mathf.Abs(r.Target - depth) > 0.05f && (Mathf.Abs(depth) <= 0.001f || Mathf.Abs(r.Target) <= 0.001f))
-                        Plugin.Log.LogInfo("Depth message received: spider " + id + " depth " + depth.ToString("F2") + ", hidden " + hidden);
+                        Plugin.Dbg("Depth message received: spider " + id + " depth " + depth.ToString("F2") + ", hidden " + hidden);
                     r.Target = depth; r.Hidden = hidden; r.Stamp = Time.time; r.RollTarget = roll; r.OpTarget = op;
                 }
             }
