@@ -11,8 +11,9 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.12.0")]
+    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.13.0")]
     [BepInDependency("ainavt.lc.lethalconfig", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("evaisa.lethallib", BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -162,17 +163,14 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> AbandonedCocoonScaleToCrew;
         internal static ConfigEntry<float> AbandonedCocoonSpiderScale;
         internal static ConfigEntry<int> AbandonedCocoonSpiderBite;
+        internal static ConfigEntry<bool> FixManticoilDeath;
         internal static ConfigEntry<int> JumpingSpiders;
-        internal static ConfigEntry<int> JumpingSpidersOnTreeMoons;
-        internal static ConfigEntry<int> JumpingSpiderBite;
-        internal static ConfigEntry<int> JumpingSpiderHuntChance;
-        internal static ConfigEntry<bool> JumpingSpiderTrees;
         internal static ConfigEntry<bool> JumpingSpiderPrey;
+        internal static ConfigEntry<bool> JumpingSpiderLatch;
+        internal static ConfigEntry<bool> JumpingSpiderTrees;
         internal static ConfigEntry<bool> JumpingSpiderHunger;
         internal static ConfigEntry<float> JumpingSpiderHungerPerMinute;
-        internal static ConfigEntry<float> JumpingSpiderEatSeconds;
-        internal static ConfigEntry<bool> FixManticoilDeath;
-        internal static ConfigEntry<float> JumpingSpiderScale;
+        internal static ConfigEntry<float> JumpingSpiderSnakeDelay;
         internal static ConfigEntry<float> VenomedCutMultiplier;
         internal static ConfigEntry<float> KnifeCutMultiplier;
         internal static ConfigEntry<float> CutDownSeconds;                      // how long the key must be held
@@ -504,34 +502,25 @@ namespace SpiderCocoon
                 new ConfigDescription("Advanced. How much damage a bite from one of the small spiders that burst out of an abandoned cocoon does. They only bite: they cannot wrap or hang anyone.", new AcceptableValueRange<int>(0, 100)));
             JumpingSpiders = Config.Bind(
                 "Jumping", "JumpingSpiders", 2,
-                new ConfigDescription("How many jumping spiders wait hidden outside on every moon (0 = none; the default is 2). A jumping spider is a small spider that stays behind cover, freezes while anyone is looking at it, creeps closer when nobody is, then leaps at a player and bites. Only the host's setting matters.", new AcceptableValueRange<int>(0, 5)));
-            JumpingSpidersOnTreeMoons = Config.Bind(
-                "Jumping", "JumpingSpidersOnTreeMoons", 0,
-                new ConfigDescription("On a moon with trees, at least this many jumping spiders are always placed (up to JumpingSpiders if that is higher), each starting up its own tree and at least 30 m from the others. 0 = no minimum. Only the host's setting matters.", new AcceptableValueRange<int>(0, 5)));
-            JumpingSpiderBite = Config.Bind(
-                "Jumping", "JumpingSpiderBite", 25,
-                new ConfigDescription("How much damage a jumping spider's bite does when its leap lands. It does not wrap or hang anyone.", new AcceptableValueRange<int>(0, 100)));
-            JumpingSpiderHuntChance = Config.Bind(
-                "Jumping", "JumpingSpiderHuntChance", 60,
-                new ConfigDescription("A jumping spider that has noticed a player turns to stare at them for a few seconds without attacking. Then it decides: this is the chance (in percent) that it starts hunting. Otherwise it loses interest and goes back to waiting.", new AcceptableValueRange<int>(0, 100)));
-            JumpingSpiderTrees = Config.Bind(
-                "Jumping", "JumpingSpiderTrees", true,
-                "On moons with trees, a jumping spider waits up a tree, hops from tree to tree towards a player it is hunting (while nobody is looking at it), leaps down at them from about 10 m, and climbs a tree again afterwards. Off = it always stays on the ground.");
+                new ConfigDescription("How many jumping spiders roam outside on every moon (0 = none; the default is 2). A jumping spider is friendly: it greets the crew, hops about, and takes tulip snakes off players who come near. Hit it and it lunges at you as a warning. Needs LethalLib. Only the host's setting matters.", new AcceptableValueRange<int>(0, 5)));
             JumpingSpiderPrey = Config.Bind(
                 "Jumping", "JumpingSpiderPrey", true,
-                "A jumping spider hunts manticoils (the small flying creatures) and tulip snakes: it stalks the nearest one, leaps and kills it. It leaps at a tulip snake even when the snake is clinging to a player, to knock it off (the player is not bitten). Other than for a snake on a player, it only does this while no player is close to it.");
-            JumpingSpiderScale = Config.Bind(
-                "Jumping", "JumpingSpiderScale", 0.5f,
-                "Advanced. How big a jumping spider is, as a share of a normal spider (0.2 to 1).");
+                "A jumping spider hunts manticoils: it creeps up, pounces and eats its catch. (It takes tulip snakes off players either way.) Only the host's setting matters.");
+            JumpingSpiderLatch = Config.Bind(
+                "Jumping", "JumpingSpiderLatch", true,
+                "After greeting you, a jumping spider sometimes hops on to your head, rides there harmlessly for a few seconds and jumps off. Only the host's setting matters.");
+            JumpingSpiderTrees = Config.Bind(
+                "Jumping", "JumpingSpiderTrees", true,
+                "On moons with trees, a jumping spider sometimes leaps on to a trunk, hops between trunks and comes down again. Only the host's setting matters.");
             JumpingSpiderHunger = Config.Bind(
                 "Jumping", "JumpingSpiderHunger", true,
-                "Each jumping spider has a hunger meter. A well-fed one ignores players completely (it does not even stare at them); it only goes after manticoils and tulip snakes once it is a little hungry, and only goes after players when it is properly hungry. Killing prey feeds it: it stands over its kill for a few seconds, eating. Off = the old behaviour (it hunts whatever it sees, less often when other prey is around).");
+                "A jumping spider has an appetite: it only hunts manticoils when it is hungry, and a good meal keeps it content for several minutes. Off = it hunts again a minute or two after every meal. Only the host's setting matters.");
             JumpingSpiderHungerPerMinute = Config.Bind(
                 "Jumping", "JumpingSpiderHungerPerMinute", 6f,
-                new ConfigDescription("How fast a jumping spider gets hungry, in points per minute (the meter runs 0 to 100; it hunts prey from 25 and players from 60). A prey kill takes off 45.", new AcceptableValueRange<float>(0f, 30f)));
-            JumpingSpiderEatSeconds = Config.Bind(
-                "Jumping", "JumpingSpiderEatSeconds", 8f,
-                new ConfigDescription("How many seconds a jumping spider stands over its kill, eating.", new AcceptableValueRange<float>(2f, 30f)));
+                new ConfigDescription("How fast a jumping spider gets hungry, in points per minute (the meter runs 0 to 100; it hunts from 50 and a manticoil takes off 55). Only the host's setting matters.", new AcceptableValueRange<float>(1f, 30f)));
+            JumpingSpiderSnakeDelay = Config.Bind(
+                "Jumping", "JumpingSpiderSnakeDelay", 15f,
+                new ConfigDescription("How many seconds a tulip snake has to have been on a player before a jumping spider will take it off. Only the host's setting matters.", new AcceptableValueRange<float>(0f, 60f)));
             FixManticoilDeath = Config.Bind(
                 "Manticoil", "FixManticoilDeath", true,
                 "A dead manticoil's body keeps rolling and turning on the ground and never lies still (and one that dies in flight keeps playing its 'falling from the sky' animation). With this on, a flying one is switched to its landed pose and every dead manticoil is stopped where it lies about 2.5 seconds after it dies.");
@@ -828,6 +817,11 @@ namespace SpiderCocoon
             CocoonRunner.Ensure(); // exists from startup so the network messages are ready before the first catch
             Harmony harmony = new Harmony("Militus.HungToDry");
             harmony.PatchAll();
+            if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(JumpingSpiderEntity.LibGuid))
+            {
+                try { JumpingSpiderEntity.Register(); }
+                catch (Exception e) { Log.LogError("Jumping Spider enemy: registration failed: " + e); }
+            }
             AdvancedHider.Apply(Config);
             try
             {
@@ -950,7 +944,7 @@ namespace SpiderCocoon
             {
                 Log.LogWarning("Could not patch monster targeting: " + e.Message);
             }
-            Log.LogInfo("Hung to Dry 1.12.0 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
+            Log.LogInfo("Hung to Dry 1.13.0 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
         }
     }
 
@@ -1131,6 +1125,7 @@ namespace SpiderCocoon
             try { BurrowSpots.Tick(); } catch (Exception e) { TickErr("BurrowSpots.Tick", e); }
             try { Cocoon.RemoveDeadVictims(); } catch (Exception e) { TickErr("Cocoon.RemoveDeadVictims", e); }
             try { Cocoon.TickVenomCleanup(); } catch (Exception e) { TickErr("Cocoon.TickVenomCleanup", e); }
+            try { Cocoon.TickPoisonPrewarm(); } catch (Exception e) { TickErr("Cocoon.TickPoisonPrewarm", e); }
             try { Cocoon.TickCorpseDump(); } catch (Exception e) { TickErr("Cocoon.TickCorpseDump", e); }
             try { Cocoon.TickStandIns(); } catch (Exception e) { TickErr("Cocoon.TickStandIns", e); }
             try { TrapdoorBurrow.TickAll(); } catch (Exception e) { TickErr("TrapdoorBurrow.TickAll", e); }
@@ -1788,7 +1783,7 @@ namespace SpiderCocoon
         }
 
         private static bool swayLogged;
-        private static readonly FieldInfo CameraUpField = AccessTools.Field(typeof(PlayerControllerB), "cameraUp");
+        internal static readonly FieldInfo CameraUpField = AccessTools.Field(typeof(PlayerControllerB), "cameraUp");
 
         // The last few seconds of the venom: the player cannot hold still. The view drifts left and right and up and down,
         // building up until they drop. The body is no longer pushed sideways.
@@ -1817,6 +1812,32 @@ namespace SpiderCocoon
             catch (Exception) { }
         }
 
+
+        // The first time the game's poison screen effect switches on costs a ~60 ms frame (measured: first bite on a fresh game start; gone when
+        // the effect had been switched on once before). So, once per game session and a few seconds after the ship lands, it is switched on for
+        // four frames at a barely visible strength, so the cost falls then and not on the first bite.
+        private static bool poisonWarmed;
+        private static float poisonWarmAt = -1f;
+        internal static void TickPoisonPrewarm()
+        {
+            if (poisonWarmed) return;
+            if (Plugin.VenomSeconds.Value < 0.5f) { poisonWarmed = true; return; }
+            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            StartOfRound sor = StartOfRound.Instance;
+            if (me == null || sor == null || !me.isPlayerControlled || me.isPlayerDead || !sor.shipHasLanded || Venomed.Contains((int)me.playerClientId)) { poisonWarmAt = -1f; return; }
+            if (poisonWarmAt < 0f) { poisonWarmAt = Time.time + 6f; return; }
+            if (Time.time < poisonWarmAt) return;
+            poisonWarmed = true;
+            CocoonRunner.Run(PrewarmPoisonRoutine(me));
+            Plugin.Dbg("Venom: switched the poison screen effect on briefly to warm it up (first-bite hitch).");
+        }
+
+        private static IEnumerator PrewarmPoisonRoutine(PlayerControllerB me)
+        {
+            bool ov = me.overridePoisonValue; float po = me.poison;
+            for (int i = 0; i < 4 && me != null; i++) { me.overridePoisonValue = true; me.poison = 0.02f; yield return null; }
+            if (me != null) { me.overridePoisonValue = ov; me.poison = po; }
+        }
         private static void ApplyVenomLook(PlayerControllerB victim, float k)
         {
             VenomHeartbeat(victim, k);
@@ -4379,10 +4400,9 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(AbandonedCocoons.WarnName, AbandonedCocoons.OnWarn);
                 mm.RegisterNamedMessageHandler(AbandonedCocoons.SmallName, AbandonedCocoons.OnSmall);
                 mm.RegisterNamedMessageHandler(MaskCorpse.Name, MaskCorpse.OnMessage);
-                mm.RegisterNamedMessageHandler(Jumper.Name, Jumper.OnMessage);
-                mm.RegisterNamedMessageHandler(Jumper.BiteName, Jumper.OnBite);
-                mm.RegisterNamedMessageHandler(Jumper.ModeName, Jumper.OnMode);
-                mm.RegisterNamedMessageHandler(Jumper.ClingName, Jumper.OnCling);
+                mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoveName, JumpingSpiderAI.OnMove);
+                mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoodName, JumpingSpiderAI.OnMood);
+                mm.RegisterNamedMessageHandler(JumpingSpiderAI.GrabName, JumpingSpiderAI.OnGrab);
                 mm.RegisterNamedMessageHandler(VersionCheck.Name, VersionCheck.OnMessage);
                 mm.RegisterNamedMessageHandler(ReleaseName, OnRelease);
                 mm.RegisterNamedMessageHandler(StealRequestName, OnStealRequest);
@@ -6143,7 +6163,6 @@ namespace SpiderCocoon
             DeadBodyInfo ___currentlyHeldBody)
         {
             if (__instance.isEnemyDead || ___onWall) return false;
-            if (Jumper.Is(__instance)) return false; // a jumping spider hurts only with its leap
             if (Spiderling.Is(__instance)) { Spiderling.Bite(__instance, other, ref ___timeSinceHittingPlayer, ___spoolingPlayerBody); return false; }
 
             // A trapdoor spider never bites from its burrow or while it holds someone: it catches by the grip only.
@@ -7795,16 +7814,10 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer) return;
                 TrapdoorMinimum.PlaceAll();
                 AbandonedCocoons.PlaceAll();
-                Jumper.PlaceAll();
+                JumpingSpiderSpawn.PlaceAll();
             }
             catch (Exception e) { Plugin.Log.LogError("Guaranteed trapdoor spiders (level loaded) failed: " + e); }
         }
-    }
-
-    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.KillEnemy))]
-    internal static class JumperDeathPatch
-    {
-        private static void Postfix(SandSpiderAI __instance) { Jumper.OnDeath(__instance); }
     }
 
     // A manticoil killed in flight stays in its flying animator state: the 'fall from the sky' clip loops on the ground and the body
@@ -8155,6 +8168,243 @@ namespace SpiderCocoon
             float minZ = float.MaxValue; foreach (Vector3 p in q.V) if (p.z < minZ) minZ = p.z;
             return new Vector3(0f, 0.02f, minZ);
         }
+    }
+
+    // The new jumping spider model (made in Blender, jumper_model\make_jumper.py), read from jumper_spider.obj + jumper_parts.txt next to the
+    // mod's DLL: one object per moving part, vertices relative to the part's joint. Worn by the jumping spider (JumpingSpiderEnemy.cs).
+    internal static class JumperModel
+    {
+        private sealed class Part { public Vector3 End; public bool HasEnd; public string Name, Parent; public Vector3 Joint; public List<Vector3> V = new List<Vector3>(), N = new List<Vector3>(); public List<List<int>> Subs = new List<List<int>>(); public List<string> Mats = new List<string>(); public Mesh Mesh; }
+        private struct Mat { public Color C; public float Smooth, Metal, Glow; }
+        private static List<Part> parts;
+        private static Dictionary<string, Mat> mats;
+        private static readonly Dictionary<string, Material> built = new Dictionary<string, Material>();
+        private static readonly List<GameObject> previews = new List<GameObject>();
+
+        // Where a part's far end is (the shin's end is the foot), model space.
+        internal static bool EndOf(string name, out Vector3 end)
+        {
+            end = Vector3.zero;
+            if (parts != null) foreach (Part q in parts) if (q.Name == name && q.HasEnd) { end = q.End; return true; }
+            return false;
+        }
+
+        private static string Load()
+        {
+            if (parts != null) return null;
+            string dir = System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+            string obj = System.IO.Path.Combine(dir, "jumper_spider.obj"), txt = System.IO.Path.Combine(dir, "jumper_parts.txt");
+            if (!System.IO.File.Exists(obj) || !System.IO.File.Exists(txt)) return "model files not found next to the mod";
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            var list = new List<Part>(); var byName = new Dictionary<string, Part>(); var mm = new Dictionary<string, Mat>();
+            foreach (string raw in System.IO.File.ReadAllLines(txt))
+            {
+                string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length < 2 || w[0] == "#") continue;
+                if (w[0] == "part") { Part q = new Part { Name = w[1], Parent = w[2], Joint = new Vector3(float.Parse(w[3], ci), float.Parse(w[4], ci), float.Parse(w[5], ci)) }; if (w.Length > 8) { q.End = new Vector3(float.Parse(w[6], ci), float.Parse(w[7], ci), float.Parse(w[8], ci)); q.HasEnd = true; } list.Add(q); byName[q.Name] = q; }
+                else if (w[0] == "material") mm[w[1]] = new Mat { C = new Color(float.Parse(w[2], ci), float.Parse(w[3], ci), float.Parse(w[4], ci), 1f), Smooth = float.Parse(w[5], ci), Metal = float.Parse(w[6], ci), Glow = float.Parse(w[7], ci) };
+            }
+            var pos = new List<Vector3>(); var nrm = new List<Vector3>();
+            Part cur = null; Dictionary<long, int> map = null; List<int> sub = null;
+            foreach (string raw in System.IO.File.ReadAllLines(obj))
+            {
+                string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length < 2) continue;
+                if (w[0] == "v") pos.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci)));
+                else if (w[0] == "vn") nrm.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci)));
+                else if (w[0] == "o") { byName.TryGetValue(w[1], out cur); map = new Dictionary<long, int>(); sub = null; }
+                else if (w[0] == "usemtl" && cur != null) { sub = new List<int>(); cur.Subs.Add(sub); cur.Mats.Add(w[1]); }
+                else if (w[0] == "f" && cur != null && sub != null)
+                {
+                    int[] ids = new int[w.Length - 1];
+                    for (int k = 1; k < w.Length; k++)
+                    {
+                        string[] t = w[k].Split('/');
+                        int vi = int.Parse(t[0], ci) - 1, ni = int.Parse(t[2], ci) - 1;
+                        long key = vi * 1000003L + ni; int id;
+                        if (!map.TryGetValue(key, out id)) { id = cur.V.Count; map[key] = id; cur.V.Add(pos[vi]); cur.N.Add(nrm[ni]); }
+                        ids[k - 1] = id;
+                    }
+                    for (int k = 1; k + 1 < ids.Length; k++) { sub.Add(ids[0]); sub.Add(ids[k + 1]); sub.Add(ids[k]); }   // mirrored: reverse
+                }
+            }
+            int tris = 0;
+            foreach (Part q in list)
+            {
+                Mesh m = new Mesh { name = "HungToDry_jumper_" + q.Name };
+                m.vertices = q.V.ToArray(); m.normals = q.N.ToArray(); m.subMeshCount = q.Subs.Count;
+                for (int i = 0; i < q.Subs.Count; i++) { m.SetTriangles(q.Subs[i], i); tris += q.Subs[i].Count / 3; }
+                m.RecalculateBounds(); q.Mesh = m;
+            }
+            parts = list; mats = mm;
+            Plugin.Log.LogInfo("Jumping spider model: loaded " + list.Count + " parts, " + mm.Count + " materials, " + tris + " triangles.");
+            return null;
+        }
+
+        // A copy of the game spider's own material (so the shader and its settings are surely in the game), with its pictures taken off.
+        private static Material MaterialFor(string name, Material template)
+        {
+            Material m; if (built.TryGetValue(name, out m) && m != null) return m;
+            Mat d; if (!mats.TryGetValue(name, out d)) d = new Mat { C = Color.magenta };
+            m = template != null ? new Material(template) : new Material(Shader.Find("HDRP/Lit"));
+            m.name = "HungToDry_" + name;
+            foreach (string tex in new[] { "_BaseColorMap", "_MainTex", "_NormalMap", "_MaskMap", "_EmissiveColorMap", "_DetailMap" })
+                try { if (m.HasProperty(tex)) m.SetTexture(tex, null); } catch (Exception) { }
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", d.C);
+            try { m.color = d.C; } catch (Exception) { }
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", d.Smooth);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", d.Metal);
+            if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", d.Glow > 0f ? d.C.linear * 0.6f : Color.black);
+            built[name] = m;
+            return m;
+        }
+
+        // Drawn as ONE skinned mesh with every part as a bone and the colours looked up in a tiny palette picture, so a jumper costs two draws
+        // (dull and glossy) instead of one for every colour of every part (frame drops when looked at).
+        private static Mesh merged;
+        private static Material[] mergedMats;
+
+        // Shading painted into the palette picture: it is ShadeRows high, each colour's column running from ShadeLo to ShadeHi of itself.
+        // A vertex picks its height from which way it faces (tops lit, undersides darker) and a little noise, so the fur is mottled and
+        // graded instead of one flat colour. The eyes are not mottled; their glints glow so the face still reads in shade.
+        internal static float ShadeLo = 0.62f, ShadeHi = 1.28f, GlintGlow = 0.9f, EyeLift = 1f;
+        internal static float HairShade = 0.62f;                     // the hairs, as a share of their colour (they popped out as bright specks)
+        private const int ShadeRows = 32;
+        private static Texture2D palette; private static List<string> paletteNames;
+
+        private static void PaintPalette()
+        {
+            if (palette == null) return;
+            for (int i = 0; i < paletteNames.Count; i++)
+            {
+                Color c = mats[paletteNames[i]].C;
+                if (paletteNames[i] == "eye") c = Color.Lerp(c, new Color(0.09f, 0.10f, 0.17f), Mathf.Clamp01(EyeLift));
+                if (paletteNames[i].StartsWith("hair")) c *= HairShade;
+                for (int j = 0; j < ShadeRows; j++)
+                {
+                    float k = Mathf.Lerp(ShadeLo, ShadeHi, j / (ShadeRows - 1f));
+                    palette.SetPixel(i, j, new Color(Mathf.Clamp01(c.r * k), Mathf.Clamp01(c.g * k), Mathf.Clamp01(c.b * k), 1f));
+                }
+            }
+            palette.Apply();
+        }
+
+        private static float ShadeAt(string colour, Vector3 p, Vector3 normal)
+        {
+            // the row that leaves a colour as it is, for what should not vary
+            float plain = (1f - 0.62f) / (1.28f - 0.62f);
+            if (colour.StartsWith("eye")) return plain;
+            float coarse = Mathf.PerlinNoise(p.x * 6.3f + p.y * 2.1f + 11.7f, p.z * 6.3f - p.y * 3.4f + 4.2f);
+            float fine = Mathf.PerlinNoise(p.x * 17f - p.z * 5f + 31.3f, p.y * 17f + p.z * 9f + 7.9f);
+            return Mathf.Clamp01(0.55f + 0.30f * normal.y + (coarse - 0.5f) * 0.75f + (fine - 0.5f) * 0.45f);
+        }
+
+        // (re)paints the palette and sets the glow of the eye glints
+        private static void Reshade()
+        {
+            PaintPalette();
+            if (mergedMats != null && mergedMats.Length > 2 && mergedMats[2] != null && mergedMats[2].HasProperty("_EmissiveColor"))
+                mergedMats[2].SetColor("_EmissiveColor", new Color(0.9f, 0.95f, 1f) * GlintGlow);
+        }
+
+        private static void BuildMerged(Material template)
+        {
+            List<string> names = new List<string>(mats.Keys); names.Sort(StringComparer.Ordinal);
+            Texture2D pal = new Texture2D(names.Count, ShadeRows, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "HungToDry_jumper_palette" };
+            palette = pal; paletteNames = names; PaintPalette();
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var bw = new List<BoneWeight>();
+            var dull = new List<int>(); var gloss = new List<int>(); var glint = new List<int>(); var binds = new Matrix4x4[parts.Count];
+            for (int b = 0; b < parts.Count; b++)
+            {
+                Part q = parts[b]; binds[b] = Matrix4x4.Translate(-q.Joint);
+                var map = new Dictionary<long, int>();
+                for (int sm = 0; sm < q.Subs.Count; sm++)
+                {
+                    int ci = names.IndexOf(q.Mats[sm]); Mat d = mats[q.Mats[sm]];
+                    List<int> into = q.Mats[sm] == "eye_glint" ? glint : d.Smooth >= 0.65f ? gloss : dull;
+                    foreach (int old in q.Subs[sm])
+                    {
+                        long key = old * 64L + ci; int id;
+                        if (!map.TryGetValue(key, out id))
+                        {
+                            id = v.Count; map[key] = id;
+                            v.Add(q.V[old] + q.Joint); n.Add(q.N[old]); uv.Add(new Vector2((ci + 0.5f) / names.Count, (ShadeAt(q.Mats[sm], q.V[old] + q.Joint, q.N[old]) * (ShadeRows - 1) + 0.5f) / ShadeRows));
+                            bw.Add(new BoneWeight { boneIndex0 = b, weight0 = 1f });
+                        }
+                        into.Add(id);
+                    }
+                }
+            }
+            Mesh m = new Mesh { name = "HungToDry_jumper" };
+            if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.boneWeights = bw.ToArray(); m.bindposes = binds;
+            m.subMeshCount = 3; m.SetTriangles(dull, 0); m.SetTriangles(gloss, 1); m.SetTriangles(glint, 2);
+            m.RecalculateBounds();
+            merged = m;
+            mergedMats = new Material[3];
+            for (int i = 0; i < 3; i++)
+            {
+                Material mm = template != null ? new Material(template) : new Material(Shader.Find("HDRP/Lit"));
+                mm.name = i == 0 ? "HungToDry_jumper_dull" : i == 1 ? "HungToDry_jumper_gloss" : "HungToDry_jumper_glint";
+                foreach (string tex in new[] { "_NormalMap", "_MaskMap", "_EmissiveColorMap", "_DetailMap" })
+                    try { if (mm.HasProperty(tex)) mm.SetTexture(tex, null); } catch (Exception) { }
+                foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
+                    try { if (mm.HasProperty(tex)) { mm.SetTexture(tex, pal); mm.SetTextureScale(tex, Vector2.one); mm.SetTextureOffset(tex, Vector2.zero); } } catch (Exception) { }
+                if (mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", Color.white);
+                if (mm.HasProperty("_Smoothness")) mm.SetFloat("_Smoothness", i == 0 ? 0.25f : 0.9f);
+                if (mm.HasProperty("_Metallic")) mm.SetFloat("_Metallic", i == 0 ? 0f : 0.1f);
+                if (mm.HasProperty("_EmissiveColor")) mm.SetColor("_EmissiveColor", Color.black);
+                mergedMats[i] = mm;
+            }
+            Reshade();
+            Plugin.Log.LogInfo("Jumping spider model: merged into one mesh, " + v.Count + " vertices, " + (dull.Count + gloss.Count + glint.Count) / 3 + " triangles, 3 materials.");
+        }
+
+        private static GameObject CreateMerged(SandSpiderAI like, Vector3 at, Quaternion rot, float scale)
+        {
+            SkinnedMeshRenderer body = like != null ? like.spiderNormalMesh : null;
+            if (merged == null) BuildMerged(body != null ? body.sharedMaterial : null);
+            GameObject root = new GameObject("HungToDry.JumperModel");
+            var made = new Dictionary<string, Transform>(); var joint = new Dictionary<string, Vector3>(); var bones = new Transform[parts.Count];
+            for (int b = 0; b < parts.Count; b++)
+            {
+                Part q = parts[b];
+                GameObject g = new GameObject(q.Name);
+                Transform parent; Vector3 pj;
+                if (!made.TryGetValue(q.Parent, out parent)) parent = root.transform;
+                if (!joint.TryGetValue(q.Parent, out pj)) pj = Vector3.zero;
+                g.transform.SetParent(parent, false); g.transform.localPosition = q.Joint - pj;
+                made[q.Name] = g.transform; joint[q.Name] = q.Joint; bones[b] = g.transform;
+            }
+            GameObject skin = new GameObject("skin"); skin.transform.SetParent(root.transform, false);
+            SkinnedMeshRenderer r = skin.AddComponent<SkinnedMeshRenderer>();
+            r.sharedMesh = merged; r.bones = bones; r.rootBone = root.transform; r.sharedMaterials = mergedMats;
+            r.localBounds = new Bounds(new Vector3(0f, 0.7f, 0f), new Vector3(4f, 3f, 4f));
+            r.updateWhenOffscreen = false;
+            if (body != null) { skin.layer = body.gameObject.layer; r.renderingLayerMask = body.renderingLayerMask; }
+            root.transform.position = at; root.transform.rotation = rot; root.transform.localScale = Vector3.one * scale;
+            return root;
+        }
+
+        internal static GameObject Create(SandSpiderAI like, Vector3 at, Quaternion rot, float scale)
+        {
+            return CreateMerged(like, at, rot, scale);
+        }
+
+        // For the jumping spider that is its own enemy: the model hung on its root (feet at its origin). The material is borrowed from the
+        // game's bunker spider.
+        internal static GameObject WearOn(Transform on)
+        {
+            string err = Load(); if (err != null) { Plugin.Log.LogInfo("Jumping spider model: " + err); return null; }
+            SandSpiderAI like = null;
+            foreach (SandSpiderAI x in Resources.FindObjectsOfTypeAll<SandSpiderAI>()) if (x != null && x.spiderNormalMesh != null && x.spiderNormalMesh.sharedMaterial != null) { like = x; break; }
+            GameObject m = Create(like, on.position, on.rotation, WearScale);
+            m.transform.SetParent(on, true);
+            m.transform.localPosition = Vector3.zero; m.transform.localRotation = Quaternion.identity;
+            return m;
+        }
+
+        internal static float WearScale = 0.84f;   // world size of one model unit
     }
 
     internal static class TrapdoorBurrow
@@ -9264,13 +9514,6 @@ namespace SpiderCocoon
             }
             catch (Exception) { }
         }
-    }
-
-    [HarmonyPatch(typeof(SandSpiderAI), "LateUpdate")]
-    internal static class JumperPosePatch
-    {
-        [HarmonyPriority(Priority.Last)]
-        private static void Postfix(SandSpiderAI __instance) { try { Jumper.Pose(__instance); } catch (Exception) { } }
     }
 
     [HarmonyPatch(typeof(SandSpiderAI), "LateUpdate")]
@@ -13059,1125 +13302,10 @@ namespace SpiderCocoon
         }
     }
 
-    // JUMPING SPIDERS (new, off by default: JumpingSpiders = 0). A small bunker spider that waits hidden behind cover outside, freezes while any
-    // player is looking at it, creeps closer when nobody is, then rears up and makes one long leap at a player. A landed leap bites
-    // (JumpingSpiderBite damage, no venom, no wrap) and it runs back to cover for a while. The idea comes from the Puma's behaviour
-    // (stalk from cover, freeze when seen, pounce) but none of its code is used. The host runs the brain; the leap is a transform arc
-    // that every game sees through the spider's normal position sync; the bite damage is sent to the victim's own game.
-    internal static class Jumper
-    {
-        internal const string Name = "HungToDry.Jumper";
-        internal const string BiteName = "HungToDry.JumperBite";
-        private static readonly HashSet<ulong> Ids = new HashSet<ulong>();          // every game: which spiders are jumpers
-        private enum M { Hide, Curious, Stalk, Tell, Leap, Retreat }   // Hide = calm
-        private class J
-        {
-            public M Mode = M.Hide; public float Since; public float Unseen; public float Cool;
-            public Vector3 From, To, Dest; public float Dur; public bool Hit; public float NextPath; public bool Slow; public int Sent; public float CurLen;
-            public bool OnTree, ToTree; public Vector3 ClingPos, ClingN, TreeC, ToN, ToC; public float HopAt;
-            public int PS; public EnemyAI Prey; public bool PreyKilled; public float PreyCool; public float RePick, PSStart;
-            public Vector3 ToTC; public float ToTR; public float Hunger;   // the visible trunk (centre, radius) of the tree it is hopping to
-            public int TId = -1, PId = -1; public Vector3 TLast, TVel, PLast, PVel;   // what the targets are doing, to aim ahead of them
-        }
-        private static readonly Dictionary<ulong, J> Brains = new Dictionary<ulong, J>(); // host only
-
-        private const float HungerPrey = 25f, HungerPlayers = 60f, EatHunger = 45f;
-        private const float TreeLeapRange = 10f, CuriousRange = 32f, SpookRange = 3.5f, TriggerRange = 42f, LeapRange = 7f, PanicRange = 4.5f, TellSeconds = 0.8f, CooldownSeconds = 30f, SameVictimGap = 10f;
-        private static float lastBiteAt = -100f;  // host: when any jumping spider last bit anybody (the others hold back for SameVictimGap)
-        private static bool frozenLogged;
-        private static float dbgAt;
-
-        internal static bool Is(SandSpiderAI s)
-        {
-            try { return s != null && Ids.Count > 0 && s.NetworkObject != null && Ids.Contains(s.NetworkObjectId); }
-            catch (Exception) { return false; }
-        }
-
-        internal static void OnMessage(ulong sender, Unity.Netcode.FastBufferReader reader)
-        {
-            try { ulong id; reader.ReadValueSafe(out id); Ids.Add(id); }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider message failed: " + e.Message); }
-        }
-
-        internal static void OnBite(ulong sender, Unity.Netcode.FastBufferReader reader)
-        {
-            try
-            {
-                int dmg; reader.ReadValueSafe(out dmg);
-                PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-                if (me != null && !me.isPlayerDead && dmg > 0) me.DamagePlayer(dmg, true, true, CauseOfDeath.Mauling, 0);
-            }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider bite message failed: " + e.Message); }
-        }
-
-        internal static void RoundOver() { Ids.Clear(); Brains.Clear(); Modes.Clear(); Tinted.Clear(); ClingInfo.Clear(); VCache.Clear(); lastLevelKey = int.MinValue; }
-
-        // ---------- look (every game) ----------
-        // Reference: real jumping spiders (Phidippus): dark and fuzzy, a compact body, short stocky legs, the front legs lifted when
-        // they are about to jump, all legs stretched out in the air. The vanilla rig is posed to match.
-        internal const string ClingName = "HungToDry.JumperCling";
-        private static readonly Dictionary<ulong, Vector4> ClingInfo = new Dictionary<ulong, Vector4>();   // every game: the trunk each clinging jumper is on (centre xyz, radius)
-
-        internal static void OnCling(ulong sender, Unity.Netcode.FastBufferReader reader)
-        {
-            try { ulong id; float x, y, z, r; reader.ReadValueSafe(out id); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z); reader.ReadValueSafe(out r); ClingInfo[id] = new Vector4(x, y, z, r); }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider cling message failed: " + e.Message); }
-        }
-
-        private static void SendCling(ulong id, Vector3 c, float r)
-        {
-            ClingInfo[id] = new Vector4(c.x, c.y, c.z, r);
-            try
-            {
-                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
-                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(32, Unity.Collections.Allocator.Temp))
-                {
-                    w.WriteValueSafe(id); w.WriteValueSafe(c.x); w.WriteValueSafe(c.y); w.WriteValueSafe(c.z); w.WriteValueSafe(r);
-                    nm.CustomMessagingManager.SendNamedMessageToAll(ClingName, w);
-                }
-            }
-            catch (Exception) { }
-        }
-
-        internal const string ModeName = "HungToDry.JumperMode";
-        private static readonly Dictionary<ulong, int> Modes = new Dictionary<ulong, int>();      // 0 = normal, 1 = rearing up, 2 = in the air
-        private static readonly Dictionary<ulong, float> ModeSince = new Dictionary<ulong, float>();
-        private static readonly HashSet<int> Tinted = new HashSet<int>();
-
-        internal static void OnMode(ulong sender, Unity.Netcode.FastBufferReader reader)
-        {
-            try { ulong id; int m; reader.ReadValueSafe(out id); reader.ReadValueSafe(out m); SetMode(id, m); }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider mode message failed: " + e.Message); }
-        }
-
-        private static void SetMode(ulong id, int m)
-        {
-            int old; if (Modes.TryGetValue(id, out old) && old == m) return;
-            Modes[id] = m; ModeSince[id] = Time.time;
-        }
-
-        private static void Announce(ulong id, int m)
-        {
-            SetMode(id, m);
-            try
-            {
-                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
-                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
-                {
-                    w.WriteValueSafe(id); w.WriteValueSafe(m);
-                    nm.CustomMessagingManager.SendNamedMessageToAll(ModeName, w);
-                }
-            }
-            catch (Exception) { }
-        }
-
-        private static void Tint(SandSpiderAI s)
-        {
-            int key = s.GetInstanceID();
-            if (Tinted.Contains(key)) return;
-            Tinted.Add(key);
-            try
-            {
-                foreach (Renderer r in s.GetComponentsInChildren<Renderer>(true))
-                {
-                    if (!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) continue;
-                    foreach (Material m in r.materials) // instances: the shared spider material stays untouched
-                    {
-                        if (m == null) continue;
-                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * new Color(0.42f, 0.4f, 0.45f, 1f));
-                        else if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * new Color(0.42f, 0.4f, 0.45f, 1f));
-                    }
-                }
-            }
-            catch (Exception) { }
-        }
-
-        // A jumping spider stands taller and tighter than the bunker spider it is built on: the body is lifted a little and the legs'
-        // resting points are pulled in towards the body (they are children of the mesh container, so this is a one-off change of their
-        // local position; the game's own leg stepping then keeps the feet at the new, closer spots).
-        private const float BodyLift = 0.4f, LegPull = 0.7f;
-        private static readonly Dictionary<int, Vector3> BaseBody = new Dictionary<int, Vector3>();
-        private static readonly HashSet<int> LegsPulled = new HashSet<int>();
-
-        // Clinging to a trunk: each foot is planted on the trunk's surface. The trunk's axis is estimated from where the body touches it
-        // (the surface point, less a typical radius); each foot's ray runs towards that axis, so the outer feet wrap round the sides.
-        private static void PlantLegs(SandSpiderAI s)
-        {
-            Transform mc = s.meshContainer;
-            if (mc == null || s.legDefaultPositions == null || s.legTargets == null) return;
-            Vector3 up = mc.up;
-            if (Vector3.Dot(up, Vector3.up) > 0.6f) return;     // standing on the ground, not clinging
-            Vector4 ci;
-            if (ClingInfo.TryGetValue(s.NetworkObjectId, out ci))
-            {
-                // the trunk is a cylinder (centre, radius): each foot goes to the point of it that lies in its own direction from the axis
-                Vector3 C = new Vector3(ci.x, ci.y, ci.z); float R = ci.w;
-                for (int i = 0; i < s.legTargets.Length && i < s.legDefaultPositions.Length; i++)
-                {
-                    Transform d = s.legDefaultPositions[i]; Transform t = s.legTargets[i];
-                    if (d == null || t == null) continue;
-                    Vector3 f = d.position;
-                    Vector3 off = f - C; off.y = 0f;
-                    float mag = off.magnitude;
-                    Vector3 dir = mag > 0.01f ? off / mag : new Vector3(up.x, 0f, up.z).normalized;
-                    Vector3 pl = new Vector3(C.x + dir.x * (R + 0.03f), f.y, C.z + dir.z * (R + 0.03f));
-                    t.position = pl;
-                    if (s.legPositions != null && i < s.legPositions.Length) s.legPositions[i] = pl;
-                }
-                return;
-            }
-            RaycastHit body;
-            if (!Physics.Raycast(mc.position + up * 1.5f, -up, out body, 4f, TreeMask, QueryTriggerInteraction.Ignore)) return;
-            Vector3 axis = body.point - body.normal * 0.85f;
-            for (int i = 0; i < s.legTargets.Length && i < s.legDefaultPositions.Length; i++)
-            {
-                Transform d = s.legDefaultPositions[i]; Transform t = s.legTargets[i];
-                if (d == null || t == null) continue;
-                Vector3 o = d.position + up * 2f;
-                Vector3 dir = (axis - o).normalized;
-                Vector3 planted;
-                RaycastHit hit;
-                if (Physics.Raycast(o, dir, out hit, 6f, TreeMask, QueryTriggerInteraction.Ignore)) planted = hit.point + hit.normal * 0.04f;
-                else planted = d.position + (body.point - d.position) * 0.5f;
-                t.position = planted;
-                if (s.legPositions != null && i < s.legPositions.Length) s.legPositions[i] = planted;
-            }
-        }
-
-        private static void Shape(SandSpiderAI s)
-        {
-            if (s.meshContainer == null) return;
-            int key = s.GetInstanceID();
-            Transform ac = s.meshContainer.Find("AnimContainer");
-            if (ac != null)
-            {
-                Vector3 b;
-                if (!BaseBody.TryGetValue(key, out b)) { b = ac.localPosition; BaseBody[key] = b; }
-                int mm; float lift = (Modes.TryGetValue(s.NetworkObjectId, out mm) && mm == 4) ? 0.1f : BodyLift;   // crouched while eating
-                ac.localPosition = b + Vector3.up * lift;
-            }
-            if (!LegsPulled.Contains(key) && s.legDefaultPositions != null && s.legDefaultPositions.Length > 0)
-            {
-                LegsPulled.Add(key);
-                for (int i = 0; i < s.legDefaultPositions.Length; i++)
-                {
-                    Transform d = s.legDefaultPositions[i];
-                    if (d == null) continue;
-                    Vector3 lp = d.localPosition;
-                    d.localPosition = new Vector3(lp.x * LegPull, lp.y, lp.z * LegPull);
-                    if (s.legPositions != null && i < s.legPositions.Length) s.legPositions[i] = d.position;
-                }
-            }
-        }
-
-        // Called from the spider's LateUpdate on every game (after the rig's own pose is set, before the leg solver runs).
-        internal static void Pose(SandSpiderAI s)
-        {
-            if (s == null || s.isEnemyDead || s.NetworkObject == null || s.legTargets == null) return;
-            ulong id = s.NetworkObjectId;
-            if (!Ids.Contains(id)) return;
-            Tint(s);
-            Shape(s);
-            PlantLegs(s);
-            int m; if (!Modes.TryGetValue(id, out m) || m == 0) return;
-            float since = Time.time - ModeSince[id];
-            float w = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(since / (m == 1 || m == 4 ? 0.3f : (m == 3 ? 0.5f : 0.1f))));
-            float k = Mathf.Clamp(s.transform.localScale.x, 0.2f, 2f);
-            Transform mc = s.meshContainer != null ? s.meshContainer : s.transform;
-            Vector3 fwd = mc.forward; fwd.y = 0f;
-            fwd = fwd.sqrMagnitude < 0.01f ? s.transform.forward : fwd.normalized;
-            Vector3 right = Vector3.Cross(Vector3.up, fwd);
-            Vector3 body = new Vector3(mc.position.x, s.transform.position.y, mc.position.z);
-            if (m == 2) body = mc.position - Vector3.up * 0.3f * k; // in the air the legs hang from the body, not the ground
-            for (int i = 0; i < s.legTargets.Length; i++)
-            {
-                Transform t = s.legTargets[i];
-                if (t == null) continue;
-                string n = t.name;
-                float side = n.EndsWith("Left") ? -1f : 1f;
-                Vector3 pt;
-                if (m == 4)
-                {
-                    // eating: head down, the front legs working at the food
-                    if (!n.StartsWith("Front") && !n.StartsWith("Tall")) continue;
-                    float chew = 0.05f + 0.05f * Mathf.Sin(Time.time * 13f + side * 1.7f);
-                    pt = body + fwd * (n.StartsWith("Front") ? 0.75f : 0.55f) * k + right * side * 0.32f * k + Vector3.up * chew * k;
-                    t.position = Vector3.Lerp(t.position, pt, w * 0.9f);
-                    continue;
-                }
-                if (m == 3)
-                {
-                    // curious: the front legs are held up and sway a little, like a jumping spider sizing something up
-                    if (!n.StartsWith("Front")) continue;
-                    pt = body + fwd * 0.7f * k + right * side * 0.5f * k + Vector3.up * (0.6f + 0.15f * Mathf.Sin(Time.time * 2.2f + side * 1.7f)) * k;
-                    t.position = Vector3.Lerp(t.position, pt, w * 0.85f);
-                    continue;
-                }
-                if (n.StartsWith("Front") || n.StartsWith("Tall"))
-                    pt = m == 1 ? body + fwd * 0.95f * k + right * side * 0.45f * k + Vector3.up * 1.05f * k
-                               : body + fwd * 1.9f * k + right * side * 0.7f * k + Vector3.up * 0.5f * k;
-                else if (n.StartsWith("Second"))
-                    pt = m == 1 ? body + fwd * 0.8f * k + right * side * 0.9f * k + Vector3.up * 0.45f * k
-                               : body + fwd * 1.3f * k + right * side * 1.3f * k + Vector3.up * 0.1f * k;
-                else if (n.StartsWith("Back"))
-                {
-                    if (m == 1) continue;   // the hind legs stay planted: they push off
-                    pt = body - fwd * 1.9f * k + right * side * 0.6f * k + Vector3.up * 0.3f * k;
-                }
-                else
-                {
-                    if (m == 1) continue;
-                    pt = body - fwd * 0.3f * k + right * side * 1.5f * k + Vector3.up * 0.0f;
-                }
-                t.position = Vector3.Lerp(t.position, pt, w);
-            }
-        }
-
-        private static int lastLevelKey = int.MinValue;
-
-        // Host only, from the level-generation patch.
-        internal static void PlaceAll()
-        {
-            try
-            {
-                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
-                StartOfRound sor = StartOfRound.Instance;
-                if (nm == null || !nm.IsServer || sor == null || sor.currentLevel == null) return;
-                bool treeMoon = TreePerch.Trees().Length >= 10;
-                int want = Mathf.Max(Plugin.JumpingSpiders.Value, treeMoon ? Plugin.JumpingSpidersOnTreeMoons.Value : 0);
-                if (want <= 0) return;
-                int key = sor.randomMapSeed * 31 + sor.currentLevelID;
-                if (key == lastLevelKey) return;
-                lastLevelKey = key;
-                if (!sor.currentLevel.spawnEnemiesAndScrap) return;
-                EnemyType spiderType = null;
-                foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
-                    if (t != null && t.enemyPrefab != null && t.enemyPrefab.GetComponentInChildren<SandSpiderAI>() != null) { spiderType = t; break; }
-                if (spiderType == null) { Plugin.Log.LogWarning("Jumping spiders: no bunker spider type found."); return; }
-                if (treeMoon && Plugin.JumpingSpidersOnTreeMoons.Value > 0) Plugin.Log.LogInfo("Jumping spiders: this moon has trees (" + TreePerch.Trees().Length + "), at least " + Plugin.JumpingSpidersOnTreeMoons.Value + " are placed.");
-                List<Vector3> taken = new List<Vector3>();
-                for (int i = 0; i < want; i++)
-                {
-                    Vector3 spot;
-                    if (!PickCover(out spot, taken, treeMoon)) { Plugin.Log.LogInfo("Jumping spiders: no spot found for number " + (i + 1) + "."); break; }
-                    taken.Add(spot);
-                    GameObject go = UnityEngine.Object.Instantiate(spiderType.enemyPrefab, spot, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
-                    Unity.Netcode.NetworkObject no = go.GetComponentInChildren<Unity.Netcode.NetworkObject>();
-                    if (no == null) { UnityEngine.Object.Destroy(go); break; }
-                    no.Spawn(true);
-                    Register(no, go.GetComponentInChildren<SandSpiderAI>(), spot);
-                    Plugin.Log.LogInfo("Jumping spider " + (i + 1) + " of " + want + " placed at " + spot.ToString("F1") + ".");
-                }
-            }
-            catch (Exception e) { Plugin.Log.LogError("Jumping spiders failed: " + e); }
-        }
-
-        // A dead spider's body is left where it was (the game stops moving it), so one that dies up a tree would hang in the air.
-        // On every game: the body falls to the ground and the feet follow it.
-        internal static void OnDeath(SandSpiderAI s)
-        {
-            try { if (Is(s) && s.meshContainer != null) CocoonRunner.Run(FallRoutine(s)); }
-            catch (Exception) { }
-        }
-
-        private static System.Collections.IEnumerator FallRoutine(SandSpiderAI s)
-        {
-            if (s == null || s.meshContainer == null) yield break;
-            Vector3 p = s.meshContainer.position;
-            Vector3 ground = p;
-            RaycastHit hit;
-            if (Physics.Raycast(p + Vector3.up * 0.3f, Vector3.down, out hit, 60f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) ground = hit.point;
-            if (p.y - ground.y < 0.5f) yield break;                 // already on the ground
-            float v = 0f, t = 0f;
-            while (s != null && s.meshContainer != null && t < 4f)
-            {
-                float dt = Time.deltaTime; t += dt; v += 20f * dt;
-                p.y = Mathf.Max(ground.y, p.y - v * dt);
-                s.meshContainer.position = p; s.meshContainerPosition = p;
-                for (int i = 0; s.legTargets != null && s.legDefaultPositions != null && i < s.legTargets.Length && i < s.legDefaultPositions.Length; i++)
-                    if (s.legTargets[i] != null && s.legDefaultPositions[i] != null) s.legTargets[i].position = s.legDefaultPositions[i].position;
-                if (p.y <= ground.y + 0.001f) break;
-                yield return null;
-            }
-            if (s != null) Plugin.Dbg("Jumping spider: its body fell to the ground after it died.");
-        }
-
-        // Host: tells every game, shrinks it, takes its brain away from the game's own spider AI.
-        internal static void Register(Unity.Netcode.NetworkObject no, SandSpiderAI s, Vector3 home)
-        {
-            ulong id = no.NetworkObjectId;
-            Ids.Add(id);
-            try
-            {
-                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
-                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
-                {
-                    w.WriteValueSafe(id);
-                    nm.CustomMessagingManager.SendNamedMessageToAll(Name, w);
-                }
-            }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider: could not tell the other games: " + e.Message); }
-            AbandonedCocoons.SendSmall(id, Mathf.Clamp(Plugin.JumpingSpiderScale.Value, 0.2f, 1f)); // also marks it a Spiderling (no wrap, no hang, no other mod behaviour)
-            J nj = new J { Mode = M.Hide, Dest = home, Hunger = UnityEngine.Random.Range(55f, 90f) };
-            Brains[id] = nj;
-            if (s != null)
-            {
-                if (RoundManager.Instance != null && RoundManager.Instance.SpawnedEnemies != null) RoundManager.Instance.SpawnedEnemies.Add(s);
-                try { s.SwitchToBehaviourState(3); } catch (Exception) { } // a state the game's own spider code has no case for: it does nothing by itself
-                Vector3 tp, tn, tc;
-                if (Plugin.JumpingSpiderTrees.Value && PickTrunk(home, 0f, 30f, new Vector3(1e6f, 0f, 1e6f), false, Vector3.zero, out tp, out tn, out tc)) { Cling(s, nj, tp, tn, tc, lastTC, lastTR); Plugin.Log.LogInfo("Jumping spider: waits up a tree at " + nj.ClingPos.ToString("F1") + " (" + Flat(nj.ClingPos, tc).ToString("0.00") + " m from the trunk axis, " + (nj.ClingPos.y - s.transform.position.y).ToString("0.0") + " m above its foot)."); }
-                CocoonRunner.Run(DebugSpawn.MakeOutdoors(s));
-            }
-        }
-
-        // A spot out of sight of the ship (behind a rock, a tree, a slope), well away from it.
-        private static bool TreeNear(Vector3 at, float r)
-        {
-            foreach (GameObject t in TreePerch.Trees()) if (t != null && Flat(t.transform.position, at) < r) return true;
-            return false;
-        }
-
-        // On a moon with trees: the spot must have a tree within 25 m (so the jumper starts up one); jumpers start at least 30 m apart.
-        private static bool PickCover(out Vector3 spot, List<Vector3> taken, bool treeMoon)
-        {
-            spot = Vector3.zero;
-            StartOfRound sor = StartOfRound.Instance;
-            Vector3 ship = sor.elevatorTransform != null ? sor.elevatorTransform.position : Vector3.zero;
-            GameObject[] nodes = GameObject.FindGameObjectsWithTag("OutsideAINode");
-            if (nodes.Length == 0) return false;
-            Vector3 fallback = Vector3.zero; bool haveFallback = false;
-            for (int k = 0; k < 100; k++)
-            {
-                GameObject n = nodes[UnityEngine.Random.Range(0, nodes.Length)];
-                if (n == null || Vector3.Distance(n.transform.position, ship) < 45f) continue;
-                UnityEngine.AI.NavMeshHit nh;
-                if (!UnityEngine.AI.NavMesh.SamplePosition(n.transform.position, out nh, 3f, UnityEngine.AI.NavMesh.AllAreas)) continue;
-                bool apart = true;
-                foreach (Vector3 q in taken) if (Vector3.Distance(q, nh.position) < 30f) { apart = false; break; }
-                if (!apart && k < 80) continue;
-                if (treeMoon && k < 70 && !TreeNear(nh.position, 25f)) continue;
-                bool hidden = Physics.Linecast(ship + Vector3.up * 1.6f, nh.position + Vector3.up * 0.5f, sor.collidersAndRoomMaskAndDefault);
-                if (hidden) { spot = nh.position; return true; }
-                if (!haveFallback) { fallback = nh.position; haveFallback = true; }
-            }
-            if (haveFallback) { spot = fallback; return true; }
-            return false;
-        }
-
-        private static void RunAway(SandSpiderAI s, J j, PlayerControllerB tgt)
-        {
-            Vector3 away = s.transform.position - (tgt != null ? tgt.transform.position : s.transform.position + s.transform.forward); away.y = 0f;
-            if (away.sqrMagnitude < 0.01f) away = -s.transform.forward;
-            Vector3 want = s.transform.position + away.normalized * 28f;
-            Vector3 nav = RoundManager.Instance != null ? RoundManager.Instance.GetNavMeshPosition(want, default(UnityEngine.AI.NavMeshHit), 12f) : want;
-            j.Dest = nav == Vector3.zero ? want : nav;
-            j.Mode = M.Retreat; j.Since = 0f; j.Cool = CooldownSeconds;
-        }
-
-        // ---------- trees (the Puma hops from tree to tree; so does the jumper, on moons that have trees) ----------
-        private const int TreeMask = 33554432;   // the game's tree layer
-        private static Vector3 lastTC; private static float lastTR = 0.85f;   // the trunk (centre, radius) PickTrunk last chose
-        private static readonly float[] TreeHeights = { 9.5f, 7.5f, 5.5f, 4f };   // how high above the ground it perches: as high as the trunk reaches, up to the first
-        private static readonly Collider[] treeBuf = new Collider[64];
-        private static readonly System.Reflection.FieldInfo FRot = HarmonyLib.AccessTools.Field(typeof(SandSpiderAI), "meshContainerTargetRotation");
-        private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
-
-        // The trees' colliders are plain upright cylinders about twice as wide as the trunk is higher up, and trunks lean and taper, so
-        // the spider is placed against the VISIBLE trunk: the tree meshes are static-batched, unreadable on the CPU, so their vertices
-        // are read back from the GPU once (they are in world space) and the trunk's centre and radius at a height are fitted to the
-        // vertices nearest the tree's axis.
-        private static readonly Dictionary<int, Vector3[]> VCache = new Dictionary<int, Vector3[]>();
-
-        private static Vector3[] TreeVerts(GameObject tree)
-        {
-            try
-            {
-                MeshFilter mf = tree.GetComponentInChildren<MeshFilter>();
-                if (mf == null || mf.sharedMesh == null) return null;
-                Mesh m = mf.sharedMesh;
-                int key = m.GetInstanceID();
-                Vector3[] arr;
-                if (VCache.TryGetValue(key, out arr)) return arr;
-                arr = null;
-                if (m.name.IndexOf("Combined", StringComparison.OrdinalIgnoreCase) >= 0 && m.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Position)
-                    && m.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.Position) == UnityEngine.Rendering.VertexAttributeFormat.Float32)
-                {
-                    int stream = m.GetVertexAttributeStream(UnityEngine.Rendering.VertexAttribute.Position);
-                    int off = m.GetVertexAttributeOffset(UnityEngine.Rendering.VertexAttribute.Position);
-                    int stride = m.GetVertexBufferStride(stream);
-                    using (UnityEngine.GraphicsBuffer gb = m.GetVertexBuffer(stream))
-                    {
-                        UnityEngine.Rendering.AsyncGPUReadbackRequest req = UnityEngine.Rendering.AsyncGPUReadback.Request(gb);
-                        req.WaitForCompletion();
-                        if (!req.hasError)
-                        {
-                            byte[] raw = req.GetData<byte>().ToArray();
-                            arr = new Vector3[m.vertexCount];
-                            for (int i = 0; i < arr.Length; i++)
-                            {
-                                int o = i * stride + off;
-                                arr[i] = new Vector3(BitConverter.ToSingle(raw, o), BitConverter.ToSingle(raw, o + 4), BitConverter.ToSingle(raw, o + 8));
-                            }
-                            Plugin.Dbg("Jumping spider: read back " + arr.Length + " tree vertices from the GPU.");
-                        }
-                    }
-                }
-                VCache[key] = arr;
-                return arr;
-            }
-            catch (Exception e) { Plugin.Dbg("Jumping spider: tree vertices unavailable: " + e.Message); return null; }
-        }
-
-        // Centre and radius of the visible trunk at world height y (false when the mesh is not available or has too few points there).
-        private static bool VisibleTrunk(GameObject tree, float y, out Vector3 C, out float R)
-        {
-            C = tree.transform.position; R = 0f;
-            Vector3[] vs = TreeVerts(tree);
-            if (vs == null) return false;
-            Vector3 b = tree.transform.position;
-            List<Vector3> near = new List<Vector3>();
-            for (int i = 0; i < vs.Length; i++) { Vector3 v = vs[i]; if (Mathf.Abs(v.y - y) < 1.5f && Flat(v, b) < 3.5f) near.Add(v); }
-            if (near.Count < 6) return false;
-            near.Sort((u, w) => Flat(u, b).CompareTo(Flat(w, b)));
-            int k = Mathf.Clamp(near.Count / 4, 4, near.Count);
-            Vector3 cen = Vector3.zero; for (int i = 0; i < k; i++) cen += near[i]; cen /= k;
-            // second pass round the first centre: the closest half of the points within 1.2 m of it
-            List<Vector3> ring = new List<Vector3>();
-            foreach (Vector3 v in near) if (Flat(v, cen) < 1.2f) ring.Add(v);
-            if (ring.Count >= 4)
-            {
-                ring.Sort((u, w) => Flat(u, cen).CompareTo(Flat(w, cen)));
-                int k2 = Mathf.Max(4, ring.Count / 2);
-                Vector3 c2 = Vector3.zero; for (int i = 0; i < k2; i++) c2 += ring[i]; c2 /= k2;
-                float r2 = 0f; for (int i = 0; i < k2; i++) r2 += Flat(ring[i], c2); r2 /= k2;
-                cen = c2; R = r2;
-            }
-            else { float r1 = 0f; for (int i = 0; i < k; i++) r1 += Flat(near[i], cen); R = r1 / k; }
-            R = Mathf.Clamp(R, 0.15f, 1.1f);
-            C = new Vector3(cen.x, y, cen.z);
-            return true;
-        }
-
-        // The spot on this tree's trunk, h metres above the ground, on the side facing 'outward': the visible trunk if its mesh can be read,
-        // else the collider. tc/tr = the trunk's centre and radius there.
-        private static bool TrunkFit(GameObject tree, Vector3 outward, float h, out Vector3 p, out Vector3 n, out Vector3 tc, out float tr)
-        {
-            p = Vector3.zero; n = outward; tc = tree.transform.position; tr = 0.85f;
-            float gy = tree.transform.position.y;
-            UnityEngine.AI.NavMeshHit nh;
-            if (UnityEngine.AI.NavMesh.SamplePosition(tree.transform.position, out nh, 10f, UnityEngine.AI.NavMesh.AllAreas)) gy = nh.position.y;
-            Vector3 C; float R;
-            if (VisibleTrunk(tree, gy + h, out C, out R)) { n = outward; p = C + outward * R; tc = C; tr = R; return true; }
-            if (TrunkPoint(tree.transform.position, outward, h, out p, out n)) { tc = p - n * 0.85f; tr = 0.85f; return true; }
-            return false;
-        }
-
-        // A point on a trunk's surface, h metres above the ground, on the side that faces 'outward'.
-        private static bool TrunkPoint(Vector3 c, Vector3 outward, float h, out Vector3 p, out Vector3 n)
-        {
-            p = Vector3.zero; n = outward;
-            float gy = c.y;
-            UnityEngine.AI.NavMeshHit nh;
-            if (UnityEngine.AI.NavMesh.SamplePosition(c, out nh, 10f, UnityEngine.AI.NavMesh.AllAreas)) gy = nh.position.y;
-            Vector3 o = new Vector3(c.x, gy + h, c.z) + outward * 3f;
-            RaycastHit[] hits = Physics.RaycastAll(o, -outward, 6f, TreeMask, QueryTriggerInteraction.Ignore);
-            if (hits == null || hits.Length == 0) return false;
-            RaycastHit hit = hits[0]; float nearest = 1e9f;
-            foreach (RaycastHit hh in hits) { float da = Flat(hh.point, c); if (da < nearest) { nearest = da; hit = hh; } } // the trunk is what is nearest the axis; branches stick out
-            p = hit.point; n = hit.normal; n.y = 0f;
-            n = n.sqrMagnitude < 0.01f ? outward : n.normalized;
-            return true;
-        }
-
-        // The best trunk within maxD of 'from' (not the one at center0): nearest to the target when there is one, else random.
-        private static bool PickTrunk(Vector3 from, float minD, float maxD, Vector3 center0, bool hasTarget, Vector3 target, out Vector3 p, out Vector3 n, out Vector3 c)
-        {
-            p = Vector3.zero; n = Vector3.forward; c = Vector3.zero;
-            GameObject[] trees = TreePerch.Trees();
-            float bestScore = 1e9f; bool found = false;
-            Vector3 bestTC = Vector3.zero; float bestTR = 0.85f;
-            float curToT = hasTarget ? Flat(center0, target) : 0f;
-            for (int i = 0; i < trees.Length; i++)
-            {
-                GameObject tg = trees[i];
-                if (tg == null) continue;
-                Vector3 cc = tg.transform.position;
-                if (Flat(from, cc) > maxD) continue;
-                if (Flat(from, cc) < minD || Flat(cc, center0) < 2.5f) continue;
-                float score;
-                if (hasTarget) { float dT = Flat(cc, target); if (dT > curToT - 2f) continue; score = dT; }
-                else score = UnityEngine.Random.value;
-                if (score >= bestScore) continue;
-                Vector3 outward = from - cc; outward.y = 0f;
-                outward = outward.sqrMagnitude < 0.01f ? Vector3.forward : outward.normalized;
-                Vector3 pp, nn, ptc; float ptr;
-                pp = Vector3.zero; nn = outward; ptc = cc; ptr = 0.85f;
-                bool okTrunk = false;
-                foreach (float hgt in TreeHeights) { if (TrunkFit(tg, outward, hgt, out pp, out nn, out ptc, out ptr)) { okTrunk = true; break; } }
-                if (!okTrunk) continue;
-                bestScore = score; found = true; p = pp; n = nn; c = cc; bestTC = ptc; bestTR = ptr;
-            }
-            if (found) { lastTC = bestTC; lastTR = bestTR; }
-            return found;
-        }
-
-        // Settles the spider on a trunk: the body flat against it, head up. The nav agent waits at the foot of the tree.
-        private static void Cling(SandSpiderAI s, J j, Vector3 p, Vector3 n, Vector3 c, Vector3 tc, float tr)
-        {
-            j.OnTree = true; j.ClingN = n; j.TreeC = c; j.ClingPos = p + n * 0.12f;
-            SendCling(s.NetworkObjectId, tc, tr);
-            try
-            {
-                UnityEngine.AI.NavMeshHit nh;
-                Vector3 foot = UnityEngine.AI.NavMesh.SamplePosition(new Vector3(c.x, p.y, c.z), out nh, 14f, UnityEngine.AI.NavMesh.AllAreas) ? nh.position : s.transform.position;
-                s.agent.enabled = true;
-                if (!s.agent.Warp(foot)) { Plugin.Log.LogWarning("Jumping spider: could not put the nav agent at the tree's foot " + foot.ToString("F1")); s.transform.position = foot; }
-                s.agent.speed = 0f;
-            }
-            catch (Exception) { }
-            s.meshContainerPosition = j.ClingPos; s.meshContainerTarget = j.ClingPos; s.spiderSpeed = 60f;
-        }
-
-        // Every frame while it clings: the body stays on the trunk, turned to look at 'look' (or straight up).
-        private static void ClingHold(SandSpiderAI s, J j, bool haveLook, Vector3 look)
-        {
-            s.meshContainerPosition = j.ClingPos; s.meshContainerTarget = j.ClingPos; s.spiderSpeed = 60f;
-            Vector3 f = Vector3.up;
-            if (haveLook) { Vector3 d = Vector3.ProjectOnPlane(look - j.ClingPos, j.ClingN); if (d.sqrMagnitude > 0.1f) f = d.normalized; }
-            try { if (FRot != null) FRot.SetValue(s, Quaternion.LookRotation(f, j.ClingN)); } catch (Exception) { }
-        }
-
-        // Starts an arc to a trunk (a hop between trees, or a climb from the ground).
-        private static void StartHop(SandSpiderAI s, J j, Vector3 p, Vector3 n, Vector3 c)
-        {
-            j.From = s.meshContainer.position; j.To = p + n * 0.12f; j.ToN = n; j.ToC = c; j.ToTC = lastTC; j.ToTR = lastTR;
-            j.ToTree = true; j.Hit = true;
-            j.Dur = Mathf.Clamp(Vector3.Distance(j.From, j.To) / 9f, 0.5f, 1.2f);
-            j.Mode = M.Leap; j.Since = 0f;
-            try { s.agent.enabled = false; } catch (Exception) { }
-            Plugin.Dbg("Jumping spider: hops to another tree (" + Vector3.Distance(j.From, j.To).ToString("0.0") + " m).");
-        }
-
-        // ---------- prey: manticoils ----------
-        private static DoublewingAI[] preyCache;
-        private static FlowerSnakeEnemy[] snakeCache;
-        private static float preyAt = -10f;
-
-        // How many other creatures it could eat within 45 m (manticoils, tulip snakes): the more there are, the less it bothers the players.
-        private static int Food(Vector3 from)
-        {
-            if (!Plugin.JumpingSpiderPrey.Value) return 0;
-            FindPrey(from, 1f); // refreshes the lists
-            int n = 0;
-            if (preyCache != null) foreach (DoublewingAI e in preyCache) if (e != null && !e.isEnemyDead && e.isOutside && Flat(from, e.transform.position) < 45f) n++;
-            if (snakeCache != null) foreach (FlowerSnakeEnemy e in snakeCache) if (e != null && !e.isEnemyDead && Flat(from, e.transform.position) < 45f) n++;
-            return n;
-        }
-        private static float Mercy(int food) { return food >= 4 ? 0.2f : (food == 3 ? 0.35f : (food == 2 ? 0.55f : (food == 1 ? 0.8f : 1f))); }
-
-        // Where to aim a leap so it meets a moving target: its position plus where it will have got to by the time the leap arrives.
-        private static Vector3 LeadAim(Vector3 pos, Vector3 vel, Vector3 from, float speed)
-        {
-            Vector3 aim = pos;
-            for (int i = 0; i < 3; i++)
-            {
-                float d = Vector3.Distance(from, aim);
-                float t = Mathf.Clamp(d / speed, 0.3f, 0.7f) + 0.1f;
-                Vector3 off = vel * t;
-                if (off.magnitude > 4f) off = off.normalized * 4f;
-                aim = pos + off;
-            }
-            return aim;
-        }
-
-        private static bool WantsPlayers(J j) { return !Plugin.JumpingSpiderHunger.Value || j.Hunger >= HungerPlayers; }
-
-        private static bool OnPlayer(EnemyAI e) { FlowerSnakeEnemy f = e as FlowerSnakeEnemy; return f != null && f.clingingToPlayer != null; }
-        private static string PreyName(EnemyAI e) { return e is FlowerSnakeEnemy ? "tulip snake" : "manticoil"; }
-
-        private static EnemyAI FindPrey(Vector3 from, float maxD)
-        {
-            if (Time.time - preyAt > 1f)
-            {
-                preyAt = Time.time;
-                try { preyCache = UnityEngine.Object.FindObjectsOfType<DoublewingAI>(); } catch (Exception) { preyCache = null; }
-                try { snakeCache = UnityEngine.Object.FindObjectsOfType<FlowerSnakeEnemy>(); } catch (Exception) { snakeCache = null; }
-            }
-            EnemyAI best = null; float bd = maxD;
-            if (preyCache != null)
-                foreach (DoublewingAI e in preyCache)
-                {
-                    if (e == null || e.isEnemyDead || !e.isOutside) continue;
-                    float d = Flat(from, e.transform.position);
-                    if (d < bd) { bd = d; best = e; }
-                }
-            if (snakeCache != null)
-                foreach (FlowerSnakeEnemy e in snakeCache)
-                {
-                    if (e == null || e.isEnemyDead) continue;
-                    if (!e.isOutside && !(e.clingingToPlayer != null && !e.clingingToPlayer.isInsideFactory)) continue;
-                    float d = Flat(from, e.transform.position) - (e.clingingToPlayer != null ? 6f : 0f); // one on a player is the better catch
-                    if (d < bd) { bd = d; best = e; }
-                }
-            return best;
-        }
-
-        private static void KillPrey(EnemyAI e)
-        {
-            try { e.HitEnemyOnLocalClient(10, Vector3.zero, null, true); } catch (Exception) { }
-            try { if (!e.isEnemyDead) e.KillEnemyOnOwnerClient(false); } catch (Exception) { }
-            Plugin.Log.LogInfo("Jumping spider: catches a " + PreyName(e) + (OnPlayer(e) ? " that was clinging to a player" : "") + (e.isEnemyDead ? "." : " (it is still alive)."));
-        }
-
-        // A manticoil nearby (and no player close) is prey: stalk it (no freezing: it cannot look back), leap at it, kill it.
-        // States: PS 0 none, 1 approach, 2 rear up, 3 leap, 4 settle after. Returns true when it handled this frame.
-        private static bool PreyStep(SandSpiderAI s, J j, PlayerControllerB tgt, float best)
-        {
-            if (!Plugin.JumpingSpiderPrey.Value) { j.PS = 0; return false; }
-            Vector3 me = s.meshContainer.position;
-            if (j.Mode == M.Leap && j.PS != 3) return false;          // a hop between trees is under way
-            if (j.PS == 0)
-            {
-                if (j.Mode != M.Hide && j.Mode != M.Curious && j.Mode != M.Stalk) return false;
-                if (Time.time < j.PreyCool) return false;
-                if (Plugin.JumpingSpiderHunger.Value && j.Hunger < HungerPrey) return false;
-                EnemyAI e = FindPrey(me, 40f);
-                if (e == null) return false;
-                if (tgt != null && best < 14f && !OnPlayer(e)) return false;
-                j.Prey = e; j.PS = 1; j.Since = 0f; j.PreyKilled = false; j.PSStart = Time.time;
-                if (j.Mode != M.Stalk) j.Mode = M.Stalk;
-                Plugin.Log.LogInfo("Jumping spider: spots a " + PreyName(e) + (OnPlayer(e) ? " clinging to a player" : "") + ", hunts it.");
-            }
-            EnemyAI pr = j.Prey;
-            if (pr == null || (pr.isEnemyDead && j.PS < 3))
-            {
-                j.PS = 0; j.Prey = null; j.PreyCool = Time.time + 3f; return false;
-            }
-            Vector3 pp = pr.transform.position;
-            float dP = Flat(me, pp);
-            {
-                float pdt = Time.deltaTime;
-                if (j.PId == pr.GetInstanceID() && pdt > 0f) { Vector3 v = (pp - j.PLast) / pdt; if (v.magnitude > 14f) v = v.normalized * 14f; j.PVel = Vector3.Lerp(j.PVel, v, 0.2f); }
-                else { j.PVel = Vector3.zero; j.PId = pr.GetInstanceID(); }
-                j.PLast = pp;
-            }
-            switch (j.PS)
-            {
-                case 1:
-                {
-                    if (dP > 55f || Time.time - j.PSStart > 25f || (tgt != null && best < 10f && !OnPlayer(pr))) { j.PS = 0; j.Prey = null; j.PreyCool = Time.time + 5f; return false; }
-                    if (Time.time >= j.RePick)
-                    {
-                        // a snake clinging to a player beats whatever it was after
-                        j.RePick = Time.time + 2f;
-                        EnemyAI e2 = FindPrey(me, 40f);
-                        if (e2 != null && e2 != pr && OnPlayer(e2) && !OnPlayer(pr)) { j.Prey = e2; pr = e2; pp = pr.transform.position; dP = Flat(me, pp); Plugin.Log.LogInfo("Jumping spider: switches to a tulip snake clinging to a player."); }
-                    }
-                    float leapR = j.OnTree ? 11f : 8f;
-                    if (j.OnTree)
-                    {
-                        Stop(s);
-                        if (dP > leapR && Time.time >= j.HopAt)
-                        {
-                            Vector3 hp, hn, hc;
-                            if (PickTrunk(me, 4f, 16f, j.TreeC, true, pp, out hp, out hn, out hc)) { StartHop(s, j, hp, hn, hc); return true; }
-                            j.HopAt = Time.time + 3f;
-                        }
-                    }
-                    else
-                    {
-                        Vector3 nav = RoundManager.Instance != null ? RoundManager.Instance.GetNavMeshPosition(pp, default(UnityEngine.AI.NavMeshHit), 8f) : pp;
-                        Move(s, j, nav == Vector3.zero ? pp : nav, 4.8f);
-                    }
-                    bool clear = !Physics.Linecast(me + Vector3.up * 0.5f, pp, StartOfRound.Instance.collidersAndRoomMaskAndDefault);
-                    if (dP <= leapR && clear) { j.PS = 2; j.Since = 0f; Stop(s); }
-                    return true;
-                }
-                case 2:
-                    Stop(s);
-                    Face(s, pp);
-                    if (j.Since >= 0.5f)
-                    {
-                        Vector3 to = LeadAim(pp, j.PVel, me, 14f);
-                        if (!j.OnTree && to.y > me.y + 2.5f) to.y = me.y + 2.5f;
-                        j.From = me; j.To = to; j.PreyKilled = false;
-                        j.Dur = Mathf.Clamp(Vector3.Distance(me, to) / 14f, 0.3f, 0.7f);
-                        j.PS = 3; j.Since = 0f; j.OnTree = false; j.ToTree = false;
-                        try { s.agent.enabled = false; } catch (Exception) { }
-                        Plugin.Log.LogInfo("Jumping spider: leaps at the " + PreyName(pr) + " (" + Vector3.Distance(me, to).ToString("0.0") + " m).");
-                    }
-                    return true;
-                case 3:
-                {
-                    float t = Mathf.Clamp01(j.Since / j.Dur);
-                    float dist = Vector3.Distance(j.From, j.To);
-                    Vector3 pos = Vector3.Lerp(j.From, j.To, t) + Vector3.up * Mathf.Sin(Mathf.PI * t) * (0.6f + 0.06f * dist);
-                    Vector3 look = j.To - j.From; look.y = 0f;
-                    if (look.sqrMagnitude > 0.01f) s.transform.rotation = Quaternion.LookRotation(look, Vector3.up);
-                    s.transform.position = pos;
-                    s.meshContainerPosition = pos; s.meshContainerTarget = pos; s.spiderSpeed = 80f;
-                    Face(s, j.To);
-                    if (!j.PreyKilled && Vector3.Distance(pos, pp + Vector3.up * 0.3f) < 2.2f) { j.PreyKilled = true; KillPrey(pr); }
-                    if (t >= 1f)
-                    {
-                        UnityEngine.AI.NavMeshHit nh; Vector3 land = j.To;
-                        if (UnityEngine.AI.NavMesh.SamplePosition(j.To, out nh, 10f, UnityEngine.AI.NavMesh.AllAreas)) land = nh.position;
-                        try { s.agent.enabled = true; s.agent.Warp(land); } catch (Exception) { s.transform.position = land; }
-                        s.meshContainerPosition = land; s.meshContainerTarget = land; LookOverride(s, false);
-                        j.PS = (j.PreyKilled && Plugin.JumpingSpiderHunger.Value) ? 5 : 4; j.Since = 0f;
-                        Plugin.Log.LogInfo("Jumping spider: lands" + (j.PreyKilled ? " with its prey." : ", the prey got away."));
-                    }
-                    return true;
-                }
-                case 5:
-                {
-                    // walk up to the corpse
-                    Vector3 cp = pr.transform.position;
-                    Vector3 cnav = RoundManager.Instance != null ? RoundManager.Instance.GetNavMeshPosition(cp, default(UnityEngine.AI.NavMeshHit), 6f) : cp;
-                    if (Flat(me, cp) > 0.9f && j.Since < 3.5f) { Move(s, j, cnav == Vector3.zero ? cp : cnav, 3.4f); return true; }
-                    j.PS = 6; j.Since = 0f; Stop(s);
-                    Plugin.Log.LogInfo("Jumping spider: stands over its kill and starts eating (hunger " + j.Hunger.ToString("0") + ").");
-                    return true;
-                }
-                case 6:
-                {
-                    // eating: head down at the body; a player coming right up to it scares it off the meal
-                    Stop(s);
-                    Face(s, pr.transform.position);
-                    j.Hunger = Mathf.Max(0f, j.Hunger - Time.deltaTime * EatHunger / Mathf.Max(1f, Plugin.JumpingSpiderEatSeconds.Value));
-                    if (tgt != null && best < 3f)
-                    {
-                        j.PS = 0; j.Prey = null; j.PreyCool = Time.time + 10f;
-                        RunAway(s, j, tgt);
-                        Plugin.Log.LogInfo("Jumping spider: a player came too close, it abandons its meal.");
-                        return true;
-                    }
-                    if (j.Since >= Plugin.JumpingSpiderEatSeconds.Value)
-                    {
-                        j.PS = 0; j.Prey = null; j.PreyCool = Time.time + 6f; j.Mode = M.Hide; j.Cool = 0f;
-                        Plugin.Log.LogInfo("Jumping spider: finishes eating (hunger " + j.Hunger.ToString("0") + ").");
-                        EndRetreat(s, j);
-                    }
-                    return true;
-                }
-                default:
-                    Stop(s);
-                    if (j.Since >= (j.PreyKilled ? 3f : 1.5f))
-                    {
-                        j.PS = 0; j.Prey = null; j.PreyCool = Time.time + 6f; j.Mode = M.Hide; j.Cool = 0f;
-                        EndRetreat(s, j);
-                    }
-                    return true;
-            }
-        }
-
-        // Done running: climb the nearest tree if there is one, else wait where it is.
-        private static void EndRetreat(SandSpiderAI s, J j)
-        {
-            Stop(s);
-            Vector3 p, n, c;
-            if (Plugin.JumpingSpiderTrees.Value && PickTrunk(s.transform.position, 3f, 14f, new Vector3(1e6f, 0f, 1e6f), false, Vector3.zero, out p, out n, out c)) { StartHop(s, j, p, n, c); return; }
-            j.Mode = M.Hide;
-        }
-
-        private static bool Watched(SandSpiderAI s)
-        {
-            Vector3 eye = (s.meshContainer != null ? s.meshContainer.position : s.transform.position) + Vector3.up * 0.4f;
-            foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
-            {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
-                try { if (p.HasLineOfSightToPosition(eye, 55f, 60, 2.5f)) return true; } catch (Exception) { }
-            }
-            return false;
-        }
-
-        private static void Stop(SandSpiderAI s)
-        {
-            s.movingTowardsTargetPlayer = false;
-            s.agent.speed = 0f;
-            s.spiderSpeed = 3f; s.meshContainerTarget = s.transform.position; // the body settles on the stopped agent
-        }
-
-        private static void Move(SandSpiderAI s, J j, Vector3 dest, float speed)
-        {
-            s.movingTowardsTargetPlayer = false;
-            LookOverride(s, false);
-            if (!s.agent.enabled || !s.agent.isOnNavMesh) return;
-            s.agent.isStopped = false;
-            s.agent.speed = speed; s.spiderSpeed = speed + 0.6f;
-            // The game points the visible body at the next path corner from its AI interval, which a jumper does not run: do it here, or the
-            // agent (and its waypoint line) moves while the body stands still.
-            s.meshContainerTarget = s.transform.position;
-            try
-            {
-                Vector3 st = s.agent.steeringTarget; st.y = s.meshContainer.position.y;
-                if (MLook != null && (st - s.meshContainer.position).sqrMagnitude > 0.05f) MLook.Invoke(s, new object[] { st });
-            }
-            catch (Exception) { }
-            if (Time.time >= j.NextPath) { j.NextPath = Time.time + 0.25f; s.agent.SetDestination(dest); }
-        }
-
-        // The visible body (meshContainer) turns towards meshContainerTargetRotation, which the game sets from its path or, when
-        // overrideSpiderLookRotation is on, from SetSpiderLookAtPosition. Turning only the root object did nothing the player could see.
-        private static readonly System.Reflection.FieldInfo FOverride = HarmonyLib.AccessTools.Field(typeof(SandSpiderAI), "overrideSpiderLookRotation");
-        private static readonly System.Reflection.MethodInfo MLook = HarmonyLib.AccessTools.Method(typeof(SandSpiderAI), "SetSpiderLookAtPosition");
-
-        private static void LookOverride(SandSpiderAI s, bool on)
-        {
-            try { if (FOverride != null) FOverride.SetValue(s, on); } catch (Exception) { }
-        }
-
-        private static void Face(SandSpiderAI s, Vector3 at)
-        {
-            Vector3 d = at - s.transform.position; d.y = 0f;
-            if (d.sqrMagnitude < 0.01f) return;
-            s.transform.rotation = Quaternion.Slerp(s.transform.rotation, Quaternion.LookRotation(d, Vector3.up), 10f * Time.deltaTime);
-            try
-            {
-                LookOverride(s, true);
-                Vector3 look = at; look.y = s.meshContainer != null ? s.meshContainer.position.y : at.y;
-                if (MLook != null) MLook.Invoke(s, new object[] { look });
-            }
-            catch (Exception) { }
-        }
-
-        // Every frame, from the end of the spider's own Update (host only).
-        internal static void Drive(SandSpiderAI s)
-        {
-            if (s == null || s.isEnemyDead || !s.IsOwner || s.NetworkObject == null) return;
-            J j;
-            if (!Brains.TryGetValue(s.NetworkObjectId, out j)) return;
-            float dt = Time.deltaTime;
-            j.Since += dt;
-            if (Plugin.JumpingSpiderHunger.Value) j.Hunger = Mathf.Min(100f, j.Hunger + dt * Plugin.JumpingSpiderHungerPerMinute.Value / 60f);
-
-            PlayerControllerB tgt = null; float best = 80f;
-            foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
-            {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead || p.isInsideFactory || Cocoon.IsCocooned(p)) continue;
-                float d = Vector3.Distance(p.transform.position, s.meshContainer != null ? s.meshContainer.position : s.transform.position);
-                if (d < best) { best = d; tgt = p; }
-            }
-            s.targetPlayer = null;
-            // Stunned (stun grenade, zap gun): the game's own AI would stand still, but the jumper is driven from here. Freeze where it is
-            // (up a tree it keeps clinging) and hold its timers; a leap already under way finishes.
-            if (s.stunNormalizedTimer > 0f && j.Mode != M.Leap && j.PS != 3)
-            {
-                j.Since -= dt;
-                Stop(s);
-                if (j.OnTree) ClingHold(s, j, false, Vector3.zero);
-                return;
-            }
-            if (tgt != null)
-            {
-                Vector3 pn = tgt.transform.position;
-                if (j.TId == (int)tgt.playerClientId && dt > 0f) { Vector3 v = (pn - j.TLast) / dt; v.y = 0f; if (v.magnitude > 12f) v = v.normalized * 12f; j.TVel = Vector3.Lerp(j.TVel, v, 0.25f); }
-                else { j.TVel = Vector3.zero; j.TId = (int)tgt.playerClientId; }
-                j.TLast = pn;
-            }
-
-            int announce = j.PS == 6 ? 4 : j.PS == 2 ? 1 : (j.PS == 3 ? 2 : (j.Mode == M.Tell ? 1 : (j.Mode == M.Leap ? 2 : (j.Mode == M.Curious ? 3 : 0))));
-            if (announce != j.Sent) { j.Sent = announce; Announce(s.NetworkObjectId, announce); }
-            if (PreyStep(s, j, tgt, best))
-            {
-                if (j.OnTree && j.Mode != M.Leap) ClingHold(s, j, false, Vector3.zero);
-                return;
-            }
-            switch (j.Mode)
-            {
-                case M.Hide:
-                    Stop(s);
-                    if (j.Cool > 0f) j.Cool -= dt;
-                    else if (tgt != null && best < CuriousRange && WantsPlayers(j))
-                    {
-                        j.Mode = M.Curious; j.Since = 0f; j.CurLen = UnityEngine.Random.Range(5f, 12f);
-                        Plugin.Log.LogInfo("Jumping spider: gets curious (" + best.ToString("0.0") + " m from " + tgt.playerUsername + ", for " + j.CurLen.ToString("0.0") + " s).");
-                    }
-                    break;
-
-                case M.Curious:
-                {
-                    if (tgt == null || best > CuriousRange + 8f || !WantsPlayers(j)) { j.Mode = M.Hide; Stop(s); break; }
-                    Face(s, tgt.transform.position);
-                    if (best < SpookRange && !j.OnTree)
-                    {
-                        // too close for comfort: it backs off instead of attacking
-                        RunAway(s, j, tgt);
-                        Plugin.Log.LogInfo("Jumping spider: spooked, the player came too close.");
-                        break;
-                    }
-                    // it stares; while nobody is looking at it, it inches closer (never nearer than 12 m)
-                    if (best > 12f && !j.OnTree && !Watched(s)) Move(s, j, tgt.transform.position, 1.3f); else Stop(s);
-                    if (j.Since >= j.CurLen)
-                    {
-                        int food = Food(s.meshContainer.position);
-                        float chance = Plugin.JumpingSpiderHuntChance.Value * (Plugin.JumpingSpiderHunger.Value ? 1f : Mercy(food));
-                        Plugin.Log.LogInfo("Jumping spider: decides (" + chance.ToString("0") + " % to hunt, " + food + " other things to eat nearby, hunger " + j.Hunger.ToString("0") + ").");
-                        if (UnityEngine.Random.Range(0f, 100f) < chance)
-                        {
-                            j.Mode = M.Stalk; j.Since = 0f; j.Unseen = 0f; Stop(s);
-                            Plugin.Log.LogInfo("Jumping spider: decides to hunt.");
-                        }
-                        else
-                        {
-                            j.Mode = M.Hide; j.Cool = 25f + 10f * Mathf.Min(food, 4); Stop(s);
-                            Plugin.Log.LogInfo("Jumping spider: loses interest.");
-                        }
-                    }
-                    break;
-                }
-
-                case M.Stalk:
-                {
-                    if (tgt == null || best > TriggerRange + 15f) { j.Mode = M.Hide; Stop(s); break; }
-                    if (!WantsPlayers(j)) { j.Mode = M.Hide; j.Cool = 10f; Stop(s); Plugin.Log.LogInfo("Jumping spider: no longer hungry, loses interest in the players."); break; }
-                    if (!Plugin.JumpingSpiderHunger.Value && best > 10f && Food(s.meshContainer.position) >= 2) { j.Mode = M.Hide; j.Cool = 30f; Stop(s); Plugin.Log.LogInfo("Jumping spider: plenty to eat nearby, leaves the players alone."); break; }
-                    bool watched = Watched(s);
-                    if (Time.time - dbgAt > 1.5f) { dbgAt = Time.time; Plugin.Dbg("Jumping spider: stalk d=" + best.ToString("0.0") + " watched=" + watched + " unseen=" + j.Unseen.ToString("0.0") + " pos=" + s.transform.position.ToString("F1") + " mesh=" + s.meshContainer.position.ToString("F1")); }
-                    if (watched) { j.Unseen = 0f; Stop(s); Face(s, tgt.transform.position); if (!frozenLogged) { frozenLogged = true; Plugin.Dbg("Jumping spider: freezes, somebody is looking at it."); } }
-                    else
-                    {
-                        frozenLogged = false;
-                        j.Unseen += dt;
-                        if (j.OnTree)
-                        {
-                            Stop(s);
-                            if (j.Unseen > 1.0f && Time.time >= j.HopAt && best > TreeLeapRange)
-                            {
-                                Vector3 hp, hn, hc;
-                                if (PickTrunk(s.meshContainer.position, 4f, 16f, j.TreeC, true, tgt.transform.position, out hp, out hn, out hc)) StartHop(s, j, hp, hn, hc);
-                                else { j.HopAt = Time.time + 3f; /* no tree nearer: it waits up here until the player comes within leaping range */ }
-                            }
-                        }
-                        else if (j.Unseen > 1.0f) Move(s, j, tgt.transform.position, 4.6f); else Stop(s);
-                    }
-                    bool clear = !Physics.Linecast(s.meshContainer.position + Vector3.up * 0.5f, tgt.gameplayCamera.transform.position, StartOfRound.Instance.collidersAndRoomMaskAndDefault);
-                    if (j.Mode == M.Stalk && best <= (j.OnTree ? TreeLeapRange : LeapRange) && best > 1.2f && clear && Time.time - lastBiteAt > SameVictimGap && (j.Unseen > 0.6f || best <= PanicRange))
-                    {
-                        j.Mode = M.Tell; j.Since = 0f; Stop(s);
-                        Plugin.Log.LogInfo("Jumping spider: rears up (" + best.ToString("0.0") + " m from " + tgt.playerUsername + ").");
-                    }
-                    break;
-                }
-
-                case M.Tell:
-                    Stop(s);
-                    if (tgt == null) { j.Mode = M.Hide; break; }
-                    Face(s, tgt.transform.position);
-                    // a quick shiver, so the warning shows: the whole spider shakes a hair sideways
-                    s.transform.position += s.transform.right * Mathf.Sin(Time.time * 60f) * 0.004f;
-                    if (j.Since >= TellSeconds)
-                    {
-                        Vector3 from = s.meshContainer.position;
-                        Vector3 to = LeadAim(tgt.transform.position, j.TVel, from, 13f);
-                        Vector3 flat = to - from; flat.y = 0f;
-                        if (flat.magnitude > 9f) to = from + flat.normalized * 9f;
-                        j.From = from; j.To = to;
-                        j.Dur = Mathf.Clamp(Vector3.Distance(from, to) / 13f, 0.35f, 0.7f);
-                        j.Hit = false; j.ToTree = false; j.OnTree = false; j.Mode = M.Leap; j.Since = 0f;
-                        try { s.agent.enabled = false; } catch (Exception) { }
-                        Plugin.Log.LogInfo("Jumping spider: leaps (" + Vector3.Distance(from, to).ToString("0.0") + " m).");
-                    }
-                    break;
-
-                case M.Leap:
-                {
-                    float t = Mathf.Clamp01(j.Since / j.Dur);
-                    float dist = Vector3.Distance(j.From, j.To);
-                    Vector3 pos = Vector3.Lerp(j.From, j.To, t) + Vector3.up * Mathf.Sin(Mathf.PI * t) * (1f + 0.08f * dist);
-                    Vector3 look = j.To - j.From; look.y = 0f;
-                    if (look.sqrMagnitude > 0.01f) s.transform.rotation = Quaternion.LookRotation(look, Vector3.up);
-                    s.transform.position = pos;
-                    s.meshContainerPosition = pos; s.meshContainerTarget = pos; s.spiderSpeed = 80f; // the body is carried along with the arc
-                    Face(s, j.To);
-                    if (!j.Hit)
-                        foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
-                        {
-                            if (p == null || !p.isPlayerControlled || p.isPlayerDead || Cocoon.IsCocooned(p)) continue;
-                            Vector3 dd = p.transform.position + Vector3.up * 0.9f - pos;
-                            if (dd.magnitude < 1.5f) { j.Hit = true; lastBiteAt = Time.time; j.Hunger = Mathf.Max(0f, j.Hunger - 10f); Bite(s, p); break; }
-                        }
-                    if (t >= 1f && j.ToTree)
-                    {
-                        j.ToTree = false;
-                        Cling(s, j, j.To - j.ToN * 0.12f, j.ToN, j.ToC, j.ToTC, j.ToTR);
-                        LookOverride(s, false);
-                        j.Mode = (j.Cool <= 0f && tgt != null && best < TriggerRange) ? M.Stalk : M.Hide; j.Since = 0f; j.Unseen = 0f; j.HopAt = Time.time + 1.2f;   // after a bite it waits out its cooldown (Hide counts it down) instead of hunting again at once
-                        Plugin.Dbg("Jumping spider: lands on a trunk at " + j.ClingPos.ToString("F1") + " (" + Flat(j.ClingPos, j.TreeC).ToString("0.00") + " m from the trunk axis).");
-                        break;
-                    }
-                    if (t >= 1f)
-                    {
-                        UnityEngine.AI.NavMeshHit nh; Vector3 land = j.To;
-                        if (UnityEngine.AI.NavMesh.SamplePosition(j.To, out nh, 4f, UnityEngine.AI.NavMesh.AllAreas)) land = nh.position;
-                        try { s.agent.enabled = true; s.agent.Warp(land); } catch (Exception) { s.transform.position = land; }
-                        s.meshContainerPosition = land; s.meshContainerTarget = land; LookOverride(s, false);
-                        Vector3 away = (tgt != null ? s.transform.position - tgt.transform.position : -s.transform.forward); away.y = 0f;
-                        if (away.sqrMagnitude < 0.01f) away = -s.transform.forward;
-                        Vector3 want = s.transform.position + away.normalized * 28f;
-                        Vector3 nav = RoundManager.Instance != null ? RoundManager.Instance.GetNavMeshPosition(want, default(UnityEngine.AI.NavMeshHit), 12f) : want;
-                        j.Dest = nav == Vector3.zero ? want : nav;
-                        j.Mode = M.Retreat; j.Since = 0f; j.Cool = CooldownSeconds;
-                        Plugin.Log.LogInfo("Jumping spider: landed" + (j.Hit ? " and bit." : ", missed.") + " Runs for cover.");
-                    }
-                    break;
-                }
-
-                case M.Retreat:
-                    Move(s, j, j.Dest, 6.5f);
-                    if (Time.time - dbgAt > 1.5f) { dbgAt = Time.time; Plugin.Dbg("Jumping spider: retreat pos=" + s.transform.position.ToString("F1") + " mesh=" + s.meshContainer.position.ToString("F1")); }
-                    if (j.Since > 4f && (tgt == null || best > 18f || Vector3.Distance(s.transform.position, j.Dest) < 2f)) EndRetreat(s, j);
-                    else if (j.Since > 12f) EndRetreat(s, j);
-                    break;
-            }
-            if (j.OnTree && j.Mode != M.Leap)
-                ClingHold(s, j, tgt != null && (j.Mode == M.Curious || j.Mode == M.Stalk || j.Mode == M.Tell), tgt != null ? tgt.transform.position + Vector3.up : Vector3.zero);
-        }
-
-        private static void Bite(SandSpiderAI s, PlayerControllerB p)
-        {
-            int dmg = Plugin.JumpingSpiderBite.Value;
-            Plugin.Log.LogInfo("Jumping spider: bites " + p.playerUsername + " for " + dmg + ".");
-            try
-            {
-                PlayerControllerB me = GameNetworkManager.Instance.localPlayerController;
-                if (p == me) { if (dmg > 0) p.DamagePlayer(dmg, true, true, CauseOfDeath.Mauling, 0); }
-                else
-                {
-                    Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
-                    using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(8, Unity.Collections.Allocator.Temp))
-                    {
-                        w.WriteValueSafe(dmg);
-                        nm.CustomMessagingManager.SendNamedMessage(BiteName, p.actualClientId, w);
-                    }
-                }
-                s.HitPlayerServerRpc((int)p.playerClientId); // the bite animation and sound on every game (no venom: it is marked a small spider)
-            }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider: the bite failed: " + e.Message); }
-        }
-    }
-
-    // The game's own spider AI stays out of a jumper's way (host); the mod's brain drives it from the end of every Update.
-    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.DoAIInterval))]
-    internal static class JumperNoAiPatch
-    {
-        private static bool Prefix(SandSpiderAI __instance) { return !Jumper.Is(__instance); }
-    }
-
-    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.Update))]
-    internal static class JumperDrivePatch
-    {
-        private static void Postfix(SandSpiderAI __instance)
-        {
-            try { if (Jumper.Is(__instance)) Jumper.Drive(__instance); }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider drive failed: " + e.Message); }
-        }
-    }
-
     [HarmonyPatch(typeof(StartOfRound), "ResetShip")]
     internal static class AbandonedResetPatch
     {
-        private static void Postfix() { AbandonedCocoons.ResetRecord(); Jumper.RoundOver(); }
+        private static void Postfix() { AbandonedCocoons.ResetRecord(); }
     }
 
     // A player corpse that stands in for a Masked a trapdoor spider has taken: removed Masked, floppy ragdoll in the spider's grip.

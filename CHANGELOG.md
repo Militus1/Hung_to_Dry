@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.13.0
+The jumping spider is now a creature of its own, and a much friendlier one. Everyone in the lobby needs 1.13.0, and the mod now needs LethalLib.
+
+**Jumping spider**
+- **A new creature:** it replaces the jumping spider variant from 1.12.0, with its own model, legs and manners. It does not hunt the crew.
+- **Curious:** it comes up to look at you and waves, then waits a while before greeting again.
+- **A helpful sort:** walk up to one with a tulip snake on you and it leaps over and picks the snake off. It has to see you from close by, and it leaves a snake alone for the first 15 seconds (`JumpingSpiderSnakeDelay`).
+- **Warning only:** hit it and it rears up and lunges at you, stopping short, then backs off. Three hits kill it.
+- **Hunter:** when it is hungry it creeps up on manticoils, pounces and eats its catch, and a good meal keeps it content for a while (`JumpingSpiderPrey`, `JumpingSpiderHunger`).
+- **Passenger:** now and then it hops on to your head, rides along harmlessly and jumps off again (`JumpingSpiderLatch`).
+- **Climber:** it hops about as it roams, and on moons with trees it leaps from trunk to trunk (`JumpingSpiderTrees`).
+- **Settings:** `JumpingSpiders` (how many per moon, default 2) keeps your value, as do the other settings named above that 1.12.0 already had. The rest of its jumping spider settings are gone.
+
+**Fixes**
+- **First bite:** the brief freeze at your first venomous bite after starting the game is gone.
+
 ## 1.12.0
 Bunker spiders now fight over Masked enemies, and a cocoon left behind does not stay quiet. Everyone in the lobby needs 1.12.0. No settings were renamed.
 

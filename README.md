@@ -17,9 +17,19 @@ It turns the bunker spider from a monster you avoid into a monster you have to d
 
 Some patrol, some wait, some stalk you, and some never show themselves until it's too late. Keep an eye on what else is lurking around a hanging victim, and don't assume a spider that has gone quiet has gone away. Spiders don't always wait where you expect them, either. The rest is better found out by playing.
 
+## The jumping spider
+
+![A jumping spider waving from a dancing employee's head](https://raw.githubusercontent.com/Militus1/Hung_to_Dry/main/images/jumping_spider.png)
+
+Not everything with eight legs is out to get you. The jumping spider roams outside, greets the crew, hunts manticoils and picks tulip snakes off anyone who brings one near. It might even ride on your head for a bit. Be nice to it: hit it and it will tell you off.
+
 ## Playing with friends
 
 **Everyone in the lobby needs the mod, on the same version.** If someone joins with a different version, the host and that player both see a warning with the two version numbers. When you join someone else's lobby, the host's gameplay settings replace yours for as long as you are in it, so everyone plays by the same rules. Your own config file is never changed, and your values come back when you leave. Your keys, camera and display settings stay yours.
+
+## Requirements
+
+BepInEx and [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/) (a mod manager installs both for you).
 
 ## Settings
 

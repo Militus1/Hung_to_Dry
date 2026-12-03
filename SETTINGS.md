@@ -293,3 +293,17 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `FixManticoilDeath` | true | A dead manticoil's body keeps rolling and turning on the ground and never lies still (and one that dies in flight keeps playing its 'falling from the sky' animation). With this on, a flying one is switched to its landed pose and every dead manticoil is stopped where it lies about 2.5 seconds after it dies. |
+
+## Added in 1.13.0
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `JumpingSpiders` | 2 | How many jumping spiders roam outside on every moon (0 to 5). Needs LethalLib. Only the host's setting matters. |
+| `JumpingSpiderPrey` | true | A jumping spider hunts manticoils: it creeps up, pounces and eats its catch. It takes tulip snakes off players either way. Only the host's setting matters. |
+| `JumpingSpiderLatch` | true | After greeting you, it sometimes hops on to your head, rides there harmlessly for a few seconds and jumps off. Only the host's setting matters. |
+| `JumpingSpiderTrees` | true | On moons with trees, it sometimes leaps on to a trunk, hops between trunks and comes down again. Only the host's setting matters. |
+| `JumpingSpiderHunger` | true | It only hunts manticoils when it is hungry, and a good meal keeps it content for several minutes. Off = it hunts again a minute or two after every meal. Only the host's setting matters. |
+| `JumpingSpiderHungerPerMinute` | 6 | How fast it gets hungry (the meter runs 0 to 100; it hunts from 50 and a manticoil takes off 55). Only the host's setting matters. |
+| `JumpingSpiderSnakeDelay` | 15 | How many seconds a tulip snake has to have been on a player before the spider will take it off. It also has to see the player from close by (about 7 m). Only the host's setting matters. |

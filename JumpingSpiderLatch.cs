@@ -1,0 +1,178 @@
+// The jumping spider riding on a player. Sometimes, after greeting someone, it crouches, hops up on to their head and sits there for a
+// while, turning and tipping with their head and doing no harm. Then it jumps off: at a manticoil if there is one to catch, otherwise to
+// a spot by an outdoor AI node. A hit, the ship, the facility or a stun make it get off at once. The host decides; every game places it on
+// its own drawn copy of the player.
+using System;
+using GameNetcodeStuff;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace SpiderCocoon
+{
+    public partial class JumpingSpiderAI
+    {
+        // tuning, live with the kit: chance and times on the host, the fit ('LatchUp', 'LatchBack') on each game
+        internal static float LatchChance = 0.4f;                    // after a greeting
+        internal static float LatchSeconds = 12f, LatchRest = 180f;  // the longest ride (it stays half to all of it); rest before the next
+        internal static float LatchUp = -0.08f, LatchBack = 0.38f;   // where its feet-level origin sits from the head: up and back, metres
+        private const float ReadySeconds = 0.6f;
+
+        private float latchReadyAt, latchLen; private bool dislodged;
+        private Vector3 riderOutside;          // host: where the player it is on (or hopping to) last was outdoors
+
+        private static bool Outdoors(PlayerControllerB p) { return p != null && !p.isInsideFactory && !p.isInHangarShipRoom; }
+
+        private static Vector3 HeadOf(PlayerControllerB p)
+        {
+            if (p == GameNetworkManager.Instance.localPlayerController && p.gameplayCamera != null) return p.gameplayCamera.transform.position;
+            return p.playerGlobalHead != null ? p.playerGlobalHead.position : p.transform.position + Vector3.up * 1.6f;
+        }
+
+        // On the player's head, looking where they look, up or down (limited, so it never flips over). (The camera's forward carries the
+        // player's yaw and pitch also on another player's game; the body's does not.)
+        private static void Seat(PlayerControllerB p, out Vector3 at, out Quaternion rot)
+        {
+            Vector3 fwd = p.gameplayCamera != null ? p.gameplayCamera.transform.forward : p.transform.forward;
+            Vector3 flat = fwd; flat.y = 0f;
+            flat = flat.sqrMagnitude < 0.01f ? p.transform.forward : flat.normalized;
+            float pitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg, -45f, 45f);
+            rot = Quaternion.AngleAxis(pitch, Vector3.Cross(Vector3.up, flat).normalized) * Quaternion.LookRotation(flat, Vector3.up);
+            at = HeadOf(p) + rot * Vector3.up * LatchUp - flat * LatchBack;
+        }
+
+        private bool Ridden(PlayerControllerB p)
+        {
+            foreach (JumpingSpiderAI a in All.Values) if (a != null && a != this && !a.isEnemyDead && a.victim == p && (a.mood == Mood.Ready || a.mood == Mood.Mount || a.mood == Mood.Latch)) return true;
+            return false;
+        }
+
+        // host, as a greeting ends: perhaps hop on
+        private bool MaybeLatch(PlayerControllerB p)
+        {
+            if (!Plugin.JumpingSpiderLatch.Value || Time.time < latchReadyAt || !Fair(p) || Ridden(p) || held.Count > 0 || UnityEngine.Random.value >= LatchChance) return false;
+            return BeginLatch(p);
+        }
+
+        private bool BeginLatch(PlayerControllerB p)
+        {
+            if (agent == null || !agent.enabled || !agent.isOnNavMesh || Ridden(p)) return false;
+            if (Vector3.Distance(p.transform.position, transform.position) > LeapReach + 1f || !Clear(p)) return false;
+            victim = p; watching = p; looking = null; hopping = false; dislodged = false; riderOutside = p.transform.position;
+            agent.ResetPath(); agent.speed = 0f; agent.velocity = Vector3.zero; moveTowardsDestination = false;
+            SetMood(Mood.Ready);
+            return true;
+        }
+
+        private void ReadyUpdate()
+        {
+            if (!Fair(victim) || stunNormalizedTimer > 0f || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2f) { watching = null; SetMood(Mood.Calm); return; }
+            Vector3 to = victim.transform.position - transform.position; to.y = 0f;
+            if (Time.time - moodAt < ReadySeconds || (Time.time - moodAt < 2f && Vector3.Angle(transform.forward, to) > 12f)) return;
+            Vector3 seat; Quaternion r; Seat(victim, out seat, out r);
+            leapFrom = transform.position; leapTo = seat;
+            float len = Vector3.Distance(leapFrom, leapTo);
+            leapDur = Mathf.Clamp(len / 9f, 0.45f, 0.8f); leapArc = 0.7f + 0.09f * len;
+            agent.enabled = false; latchReadyAt = Time.time + LatchRest;
+            SetMood(Mood.Mount);
+            Plugin.Dbg("Jumping Spider: hops on to " + victim.playerUsername + " (" + len.ToString("0.0") + " m).");
+        }
+
+        // the end of the hop up
+        private void Mounted()
+        {
+            if (Fair(victim) && !dislodged)
+            {
+                latchLen = LatchSeconds * UnityEngine.Random.Range(0.5f, 1f);
+                watching = null;
+                SetMood(Mood.Latch);
+                Plugin.Dbg("Jumping Spider: is riding on " + victim.playerUsername + " for " + latchLen.ToString("0") + " s.");
+            }
+            else GetOff("the player slipped away");
+        }
+
+        private void LatchUpdate()
+        {
+            PlayerControllerB p = victim;
+            if (Outdoors(p)) riderOutside = p.transform.position;
+            if (p == null || !p.isPlayerControlled || p.isPlayerDead) GetOff("the player is gone");
+            else if (Cocoon.IsCocooned(p)) GetOff("the player is wrapped");
+            else if (p.isInsideFactory || p.isInHangarShipRoom) GetOff("the player went inside");
+            else if (stunNormalizedTimer > 0f) GetOff("it was stunned");
+            else if (dislodged) GetOff("it was hit");
+            else if (Time.time - moodAt >= latchLen) JumpOff();
+        }
+
+        // off at once: a short drop behind the player
+        private void GetOff(string why)
+        {
+            Vector3 from = transform.position, pp = victim != null ? victim.transform.position : from;
+            // gone into the facility or the ship (which moves them at once): get off where they were, not where they are now
+            if (victim != null && !Outdoors(victim)) { pp = riderOutside; from = riderOutside + Vector3.up * 1.7f; transform.position = from; }
+            Vector3 back = victim != null ? -victim.transform.forward : -transform.forward; back.y = 0f;
+            Vector3 to = Ground(pp + back.normalized * 1.8f, 8f);
+            StartExit(from, to, 0.5f, 0.6f);
+            if (dislodged) { fleeUntil = Time.time + 5f; fleeFrom = pp; }
+            Plugin.Dbg("Jumping Spider: gets off (" + why + ").");
+        }
+
+        // time to go
+        private void JumpOff()
+        {
+            Vector3 from = transform.position, pp = victim.transform.position;
+            DoublewingAI bird = null; float bd = 16f;
+            foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
+            {
+                DoublewingAI d = e as DoublewingAI;
+                if (!Plugin.JumpingSpiderPrey.Value || !Hungry || !Catchable(d)) continue;
+                float far = Vector3.Distance(PreyAt(d), from);
+                if (far < bd && far > 3f && ArcClear(from, Ground(PreyAt(d), 6f), 1.8f)) { bd = far; bird = d; }
+            }
+            if (bird != null)
+            {
+                ignored = victim; ignoreSince = Time.time;
+                prey = bird; preyLast = PreyAt(bird); preyVel = Vector3.zero; caught = false; pouncing = true;
+                leapFrom = from; leapTo = Ground(PreyAt(bird), 6f);
+                leapDur = Mathf.Clamp(bd / 10f, 0.5f, 1.1f); leapArc = 1.8f + 0.12f * bd;
+                SetMood(Mood.Pounce);
+                Plugin.Dbg("Jumping Spider: springs off at a manticoil (" + bd.ToString("0.0") + " m).");
+                return;
+            }
+            ignored = victim; ignoreSince = Time.time;
+            if (UnityEngine.Random.value < ClimbChance && TryClimb()) { Plugin.Dbg("Jumping Spider: jumps off the player into a tree."); return; }
+            Vector3 to = Vector3.zero; bool found = false; float best = -1f;
+            if (allAINodes != null)
+                for (int tries = 0; tries < 60; tries++)
+                {
+                    GameObject n = allAINodes[UnityEngine.Random.Range(0, allAINodes.Length)];
+                    if (n == null) continue;
+                    NavMeshHit h;
+                    if (!NavMesh.SamplePosition(n.transform.position, out h, 3f, NavMesh.AllAreas)) continue;
+                    float d = Vector3.Distance(from, h.position);
+                    if (d < 5f || d > 13f || Vector3.Distance(pp, h.position) < 3f || !ArcClear(from, h.position, 1.8f + 0.18f * d)) continue;
+                    float score = UnityEngine.Random.value;
+                    if (score > best) { best = score; to = h.position; found = true; }
+                }
+            if (!found) to = Ground(pp + Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward * 6f, 8f);
+            float len = Vector3.Distance(from, to);
+            StartExit(from, to, Mathf.Clamp(len / 9f, 0.6f, 1.1f), 1.8f + 0.18f * len);     // pushes off high and comes down on the spot
+            Plugin.Dbg("Jumping Spider: jumps off to " + (found ? "an AI node" : "the ground") + " " + len.ToString("0.0") + " m away.");
+        }
+
+        private void StartExit(Vector3 from, Vector3 to, float dur, float arc)
+        {
+            ignored = victim; ignoreSince = Time.time; watching = null;
+            leapFrom = from; leapTo = to; leapDur = dur; leapArc = arc; hopping = true;
+            SetMood(Mood.Hop);
+        }
+
+        // every game, from LateUpdate: keep it on the head
+        private void LatchDraw()
+        {
+            if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !Outdoors(victim)) return;
+            Vector3 at; Quaternion rot; Seat(victim, out at, out rot);
+            transform.SetPositionAndRotation(at, rot);
+            if (IsOwner) serverPosition = at;
+        }
+
+    }
+}

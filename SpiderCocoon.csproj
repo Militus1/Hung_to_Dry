@@ -7,6 +7,8 @@
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- no debug symbols: otherwise the DLL carries the full path of the build folder -->
+    <DebugType>none</DebugType>
   </PropertyGroup>
 
   <!-- ============ EDIT THESE TWO LINES ============ -->
@@ -24,6 +26,8 @@
     <Reference Include="$(BepInExCore)\0Harmony.dll" Private="false" />
     <!-- Optional: LethalConfig (the in-game settings menu). The mod works without it. -->
     <Reference Include="$(BepInExCore)\..\plugins\AinaVT-LethalConfig\LethalConfig\LethalConfig.dll" Private="false" />
+    <!-- LethalLib: the jumping spider is registered as an enemy of its own through it (optional at run time) -->
+    <Reference Include="$(BepInExCore)\..\plugins\Evaisa-LethalLib\LethalLib\LethalLib.dll" Private="false" />
 
     <!-- The game's own code and the Unity / Netcode libraries it uses -->
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Assembly-CSharp.dll" Private="false" />

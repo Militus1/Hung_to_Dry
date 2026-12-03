@@ -1,0 +1,281 @@
+// The jumping spider as an enemy of its own, registered through LethalLib and put together in code (no Unity
+// editor, no asset bundle). It stands, wanders between the level's outdoor AI nodes, stops to look at a nearby player, can be hit and
+// killed, and wears the new model. The game's own spawning never picks it (rarity 0): JumpingSpiderSpawn.cs places it. TEST: 'call JumpingSpiderEntity.TestSpawn x y z'.
+// It replaces the earlier jumping spider variant of the bunker spider. Its leaps and manners are in JumpingSpiderAttack.cs.
+using System;
+using System.Collections.Generic;
+using GameNetcodeStuff;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace SpiderCocoon
+{
+    internal static class JumpingSpiderEntity
+    {
+        internal const string LibGuid = "evaisa.lethallib";
+        private static EnemyType type;
+
+        // Only called when LethalLib is loaded (its types are only touched from here).
+        internal static void Register()
+        {
+            GameObject prefab = LethalLib.Modules.NetworkPrefabs.CreateNetworkPrefab("HungToDryJumpingSpider");
+
+            type = ScriptableObject.CreateInstance<EnemyType>();
+            type.name = "HungToDryJumpingSpider";
+            type.enemyName = "Jumping Spider";
+            type.enemyPrefab = prefab;
+            type.isOutsideEnemy = true;
+            type.PowerLevel = 1f;
+            type.DiversityPowerLevel = 1;
+            type.MaxCount = 3;
+            type.probabilityCurve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+            type.numberSpawnedFalloff = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+            type.canDie = true;
+            type.canBeStunned = true;
+            type.canBeDestroyed = true;
+            type.disableAnimatorWhenFar = false;
+            type.WaterType = EnemyWaterType.LandOnly;
+            type.audioClips = new AudioClip[0];
+            type.miscAnimations = new MiscAnimation[0];
+
+            NavMeshAgent agent = prefab.AddComponent<NavMeshAgent>();
+            agent.radius = 0.5f; agent.height = 1.2f; agent.speed = 2.7f; agent.angularSpeed = 360f; agent.acceleration = 20f; agent.stoppingDistance = 0.3f;
+
+            JumpingSpiderAI ai = prefab.AddComponent<JumpingSpiderAI>();
+            ai.enemyType = type;
+            ai.agent = agent;
+            ai.enemyBehaviourStates = new EnemyBehaviourState[0];
+            ai.AIIntervalTime = 0.2f;
+            ai.updatePositionThreshold = 0.25f;
+            ai.syncMovementSpeed = 0.2f;
+            ai.enemyHP = 3;
+
+            ai.creatureSFX = Sound(prefab.transform, "SFX");
+            ai.creatureVoice = Sound(prefab.transform, "Voice");
+
+            Transform eye = Child(prefab.transform, "Eye", new Vector3(0f, 0.8f, 0.5f), -1);
+            ai.eye = eye;
+
+            // what players hit, and what hurts them
+            Transform body = Child(prefab.transform, "Collision", new Vector3(0f, 0.55f, 0f), LayerMask.NameToLayer("Enemies"));
+            body.gameObject.tag = "Enemy";
+            BoxCollider box = body.gameObject.AddComponent<BoxCollider>(); box.isTrigger = true; box.size = new Vector3(1.4f, 1.1f, 1.8f);
+            Rigidbody rb = body.gameObject.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
+            body.gameObject.AddComponent<EnemyAICollisionDetect>().mainScript = ai;
+
+            Transform scan = Child(prefab.transform, "ScanNode", new Vector3(0f, 0.8f, 0f), LayerMask.NameToLayer("ScanNode"));
+            BoxCollider sc = scan.gameObject.AddComponent<BoxCollider>(); sc.isTrigger = true; sc.size = Vector3.one;
+            ScanNodeProperties node = scan.gameObject.AddComponent<ScanNodeProperties>();
+            node.headerText = "Jumping Spider"; node.subText = ""; node.nodeType = 1; node.maxRange = 25; node.minRange = 1; node.requiresLineOfSight = true;
+
+            TerminalNode info = ScriptableObject.CreateInstance<TerminalNode>();
+            info.creatureName = "Jumping Spider";
+            info.displayText = "Jumping Spider\n\nA large, bright, curious spider. It greets the crew, hunts manticoils and picks tulip snakes off anyone who brings one near. Hit it and it lunges at you as a warning.\n\n";
+            info.clearPreviousText = true; info.maxCharactersToType = 35;
+
+            LethalLib.Modules.Enemies.RegisterEnemy(type, 0, LethalLib.Modules.Levels.LevelTypes.All, LethalLib.Modules.Enemies.SpawnType.Outside, info);
+            Plugin.Log.LogInfo("Jumping Spider registered with LethalLib.");
+        }
+
+        private static Transform Child(Transform parent, string name, Vector3 at, int layer)
+        {
+            GameObject g = new GameObject(name);
+            g.transform.SetParent(parent, false); g.transform.localPosition = at;
+            if (layer >= 0) g.layer = layer;
+            return g.transform;
+        }
+
+        private static AudioSource Sound(Transform parent, string name)
+        {
+            AudioSource a = Child(parent, name, new Vector3(0f, 0.6f, 0f), -1).gameObject.AddComponent<AudioSource>();
+            a.playOnAwake = false; a.spatialBlend = 1f; a.maxDistance = 30f; a.rolloffMode = AudioRolloffMode.Linear;
+            return a;
+        }
+
+        // Host: one spider at this spot. False if there is no such enemy (LethalLib missing, or registration failed).
+        internal static bool SpawnAt(Vector3 at)
+        {
+            if (type == null || RoundManager.Instance == null) return false;
+            RoundManager.Instance.SpawnEnemyGameObject(at, UnityEngine.Random.Range(0f, 360f), -1, type);
+            return true;
+        }
+
+    }
+
+    public partial class JumpingSpiderAI : EnemyAI
+    {
+        private GameObject model;
+        private float nextMove;
+        private bool laid;
+        internal bool HasModel { get { return model != null; } }
+        private SpiderLegs legs;
+        private SpiderLife life;
+
+        public override void Start()
+        {
+            try { model = JumperModel.WearOn(transform); }     // before base.Start, which collects the renderers it shows and hides
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: no model (" + e.Message + ")"); }
+            try { if (model != null) { legs = new SpiderLegs(model.transform); if (!legs.Ready) Plugin.Log.LogWarning("Jumping Spider: the model's legs were not all found."); } }
+            catch (Exception e) { legs = null; Plugin.Log.LogWarning("Jumping Spider: no walking legs (" + e.Message + ")"); }
+            gameObject.hideFlags = HideFlags.None;
+            var born = gameObject.GetComponent<Unity.Netcode.NetworkObject>();        // the copy keeps the hidden-prefab flags otherwise
+            base.Start();
+            if (NetworkObject != null) All[NetworkObjectId] = this;
+            try { if (model != null) life = new SpiderLife(model.transform, legs, born != null ? born.NetworkObjectId : 0UL); }
+            catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: no idle movement (" + e.Message + ")"); }
+            Plugin.Dbg("Jumping Spider: appeared at " + transform.position.ToString("F1") + " (model=" + HasModel + ", owner=" + IsOwner + ", onNavMesh=" + (agent != null && agent.enabled && agent.isOnNavMesh) + ", AI nodes=" + (allAINodes != null ? allAINodes.Length : 0) + ", renderers=" + GetComponentsInChildren<Renderer>(true).Length + ").");
+        }
+
+        // ---- movement ----
+        // The turn used to come in steps: the spider was re-aimed only 5 times a second, and the other games were told its direction only
+        // after it had turned 6 degrees. Now the host turns it every frame at a steady rate and tells the others where it is and which way
+        // it faces 20 times a second; they play that back a moment later, evenly in between.
+        internal static float TurnRate = 200f;           // degrees per second
+        private const float WalkSpeed = 2.7f, SendEvery = 0.05f, PlayBehind = 0.12f;
+        internal const string MoveName = "HungToDry.JumpingSpiderMove";
+        private static readonly Dictionary<ulong, JumpingSpiderAI> All = new Dictionary<ulong, JumpingSpiderAI>();
+        private struct Snap { public float T; public Vector3 P; public float Yaw; }
+        private readonly List<Snap> snaps = new List<Snap>();
+        private PlayerControllerB watching;
+        private float nextSend;
+
+        public override void Update()
+        {
+            // off the ground (leaping, riding, on a trunk) the game must leave it alone: otherwise its update switches the navigation back
+            // on every frame for the host, which drags the spider down to the ground
+            inSpecialAnimation = !isEnemyDead && (InFlight || mood == Mood.Latch || mood == Mood.Perch);
+            base.Update();
+            AttackUpdate();
+            if (InFlight || mood == Mood.Latch || mood == Mood.Perch) return;      // the leap or the ride places and turns it; the other games draw the arc themselves
+            if (agent != null) agent.updateRotation = false;
+            if (isEnemyDead || !IsOwner || StartOfRound.Instance == null) return;
+            Vector3 want = Vector3.zero;
+            if (mood == Mood.Aim) want = hopTo - transform.position;
+            else if (mood == Mood.Ready && victim != null) want = victim.transform.position - transform.position;
+            else if ((mood == Mood.Coil || (mood == Mood.Stalk && agent != null && agent.velocity.sqrMagnitude < 0.3f)) && prey != null) want = PreyAt(prey) - transform.position;
+            else if (mood == Mood.Eat) want = Vector3.zero;
+            else if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) want = watching.transform.position - transform.position;
+            else if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) want = agent.velocity;
+            want.y = 0f;
+            if (want.sqrMagnitude > 0.01f)
+            {
+                Quaternion to = Quaternion.LookRotation(want, Vector3.up);
+                float off = Quaternion.Angle(Quaternion.Euler(0f, transform.eulerAngles.y, 0f), to);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, to, TurnRate * Time.deltaTime);
+                // walking: slow down while still facing well away from where it is going, so it does not slide sideways
+                if (watching == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm) agent.speed = WalkSpeed * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
+            }
+            if (Time.time >= nextSend) { nextSend = Time.time + SendEvery; SendMove(); }
+        }
+
+        private void SendMove()
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2) return;
+                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(32, Unity.Collections.Allocator.Temp))
+                {
+                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y);
+                    nm.CustomMessagingManager.SendNamedMessageToAll(MoveName, w, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        internal static void OnMove(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                ulong id; Vector3 p; float yaw; reader.ReadValueSafe(out id); reader.ReadValueSafe(out p); reader.ReadValueSafe(out yaw);
+                JumpingSpiderAI a;
+                if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
+                a.snaps.Add(new Snap { T = Time.time, P = p, Yaw = yaw });
+                if (a.snaps.Count > 40) a.snaps.RemoveAt(0);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider movement message failed: " + e.Message); }
+        }
+
+        private void LateUpdate()
+        {
+            if (!IsOwner && !isEnemyDead && snaps.Count > 0)
+            {
+                float t = Time.time - PlayBehind;
+                Snap a = snaps[0], b = snaps[0];
+                for (int i = snaps.Count - 1; i >= 0; i--) if (snaps[i].T <= t) { a = snaps[i]; b = snaps[Mathf.Min(i + 1, snaps.Count - 1)]; break; }
+                float k = b.T - a.T > 0.0001f ? Mathf.Clamp01((t - a.T) / (b.T - a.T)) : 1f;
+                transform.position = Vector3.Lerp(a.P, b.P, k);
+                transform.rotation = Quaternion.Euler(0f, Mathf.LerpAngle(a.Yaw, b.Yaw, k), 0f);
+            }
+            AttackDraw();
+            if (life != null && !isEnemyDead)
+            {
+                try { life.Tick(); }
+                catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: the idle movement stopped (" + e.Message + ")"); }
+            }
+            if (legs != null && !isEnemyDead)
+            {
+                try { legs.Tick(); }
+                catch (Exception e) { legs = null; Plugin.Log.LogWarning("Jumping Spider: the legs stopped (" + e.Message + ")"); }
+            }
+            CarryDraw();
+        }
+
+        public override void DoAIInterval()
+        {
+            if (AttackInterval()) return;
+            if (!isEnemyDead && agent != null && agent.enabled && agent.isOnNavMesh)
+            {
+                PlayerControllerB near = SocialWatch();      // someone it stops for: a greeting, or just a look
+                watching = near;
+                if (near != null)
+                {
+                    moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+                    agent.speed = 0f; agent.ResetPath();
+                    nextMove = Time.time + 1f;
+                }
+                else
+                {
+                    if (agent.speed <= 0f) agent.speed = WalkSpeed;
+                    if (Time.time >= nextMove && allAINodes != null && allAINodes.Length > 0)
+                    {
+                        nextMove = Time.time + UnityEngine.Random.Range(4f, 10f);
+                        for (int tries = 0; tries < 20; tries++)
+                        {
+                            GameObject n = allAINodes[UnityEngine.Random.Range(0, allAINodes.Length)];
+                            if (n == null) continue;
+                            float d = Vector3.Distance(n.transform.position, transform.position);
+                            if (d > 6f && d < 30f && SetDestinationToPosition(n.transform.position, true)) break;
+                        }
+                    }
+                }
+            }
+            base.DoAIInterval();   // sets the agent's destination and tells the other games where it is
+        }
+
+        public override void HitEnemy(int force = 1, PlayerControllerB playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
+        {
+            base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
+            if (isEnemyDead) return;
+            if (mood == Mood.Latch || mood == Mood.Mount) dislodged = true;
+            if (mood == Mood.Perch && IsOwner) ComeDown("hit");
+            Provoke();
+            enemyHP -= force;
+            if (enemyHP <= 0 && IsOwner) KillEnemyOnOwnerClient();
+        }
+
+        public override void KillEnemy(bool destroy = false)
+        {
+            if (isEnemyDead == false) StopAttack();
+            base.KillEnemy(destroy);
+            if (!laid && isEnemyDead && model != null)
+            {
+                laid = true;   // dead: on its back
+                if (legs != null) legs.Rest();
+                if (life != null) life.Rest();
+                model.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+                model.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+            }
+        }
+    }
+}

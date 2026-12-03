@@ -1,0 +1,260 @@
+// The jumping spider's own eight legs. Every game works them out for itself from where the body is (nothing extra is sent over the network):
+// a foot stays planted on the ground until its resting spot (which moves and turns with the body) has got too far from it, then it steps
+// there in a short arc. The legs go in two alternating sets of four (left 1, right 2, left 3, right 4, then the others), and each leg is
+// bent to reach its foot: the first piece swings sideways at the hip, the next two bend like a knee.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SpiderCocoon
+{
+    internal sealed class SpiderLegs
+    {
+        // tuning (model units; the model is about 1.9 wide), set live with the kit: 'set SpiderLegs.StepAt 0.25'
+        internal static float StepAt = 0.24f;       // a foot steps once its resting spot is this far from it
+        internal static float StepTime = 0.13f;     // seconds a step takes
+        internal static float Stride = 0.30f;       // how far (model units) the body goes over a planted foot while walking: sets the step rate
+        internal static float StepHigh = 0.16f;     // how high the foot lifts
+        internal static float Lead = 0.7f;          // how much of the body's movement during a step the foot aims ahead by
+        internal static float Crouch = 0.10f;      // how much lower the body is held than modelled, which gives the legs room to reach
+        internal static float WaveSide = 0.62f, WaveHeight = 1.70f, WaveForward = 0.84f;   // where the waving foot is held (model units from the spider's middle on the ground)
+        private const float MaxYaw = 40f;           // how far a hip swings from its resting direction
+
+        private sealed class Leg
+        {
+            public string Name; public int Set, N; public bool Front, Left;
+            public Transform Coxa, Femur, Shin;
+            public Vector3 Hip, Knee0, Knee1, Toe;                 // resting joints, model space
+            public float L1, L2; public Quaternion Basis1, Basis2;
+            public Vector3 Foot, From, To; public float T = -1f;  // world; T >= 0 while stepping
+            public Vector3 LastHome, Here; public bool Has; public float Dur = 0.13f;
+        }
+
+        private readonly Transform model;
+        private Transform body; private Vector3 bodyRest;
+        internal float Greeting;                                  // set by SpiderLife: 0..1 while it is greeting (the other legs fidget)
+        private float nextFidget;
+        internal float PerchW, TrunkRadius;                       // on a trunk: the feet round the bark
+        internal float LatchW;                                     // riding on a head
+        internal float TellW, AirW;                               // rearing up before a leap, and in the air
+        internal float Wave, WaveClock; internal bool WaveLeft;   // set by SpiderLife: how far one front leg is raised to wave, and which
+        private bool Waving(Leg l) { return l.Front && l.Left == WaveLeft && Wave > 0f; }
+        private readonly List<Leg> legs = new List<Leg>();
+        private Vector3 lastPos; private Quaternion lastRot; private bool started; private int lastSet = 1; private Vector3 smoothVel;
+        internal bool Ready { get { return legs.Count == 8; } }
+
+        internal SpiderLegs(Transform model)
+        {
+            this.model = model;
+            var found = new Dictionary<string, Transform>();
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true)) found[t.name] = t;
+            if (found.TryGetValue("body", out body)) bodyRest = body.localPosition;
+            foreach (string side in new[] { "L", "R" })
+                for (int n = 1; n <= 4; n++)
+                {
+                    string key = "leg" + n + "_" + side;
+                    Transform c, f, s; Vector3 toe;
+                    if (!found.TryGetValue(key + "_coxa", out c) || !found.TryGetValue(key + "_femur", out f) || !found.TryGetValue(key + "_shin", out s) || !JumperModel.EndOf(key + "_shin", out toe)) continue;
+                    Leg l = new Leg { Name = key, N = n, Front = n == 1, Left = side == "L", Coxa = c, Femur = f, Shin = s, Set = ((n % 2 == 1) == (side == "L")) ? 0 : 1 };
+                    l.Hip = model.InverseTransformPoint(c.position); l.Knee0 = model.InverseTransformPoint(f.position); l.Knee1 = model.InverseTransformPoint(s.position); l.Toe = toe;
+                    l.L1 = Vector3.Distance(l.Knee0, l.Knee1); l.L2 = Vector3.Distance(l.Knee1, l.Toe);
+                    Vector3 flat = l.Toe - l.Knee0; flat.y = 0f;
+                    Vector3 normal = Vector3.Cross(flat.normalized, Vector3.up);
+                    l.Basis1 = Quaternion.Inverse(Quaternion.LookRotation((l.Knee1 - l.Knee0).normalized, normal));
+                    l.Basis2 = Quaternion.Inverse(Quaternion.LookRotation((l.Toe - l.Knee1).normalized, normal));
+                    legs.Add(l);
+                }
+        }
+
+        private static Vector3 OnGround(Vector3 p, Vector3 up, float scale)
+        {
+            RaycastHit h;
+            int mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0;
+            if (Physics.Raycast(p + up * (1.1f * scale), -up, out h, 2.6f * scale, mask, QueryTriggerInteraction.Ignore)) return h.point + up * (0.03f * scale);
+            return p;
+        }
+
+        // Every frame, after the body has been put where it belongs.
+        internal void Tick()
+        {
+            if (model == null || legs.Count == 0) return;
+            float dt = Time.deltaTime; if (dt <= 0f) return;
+            float scale = model.lossyScale.x; Vector3 up = Vector3.up;
+            Vector3 pos = model.position;
+            Vector3 vel = started ? (pos - lastPos) / dt : Vector3.zero;
+            float turn = started ? Mathf.DeltaAngle(lastRot.eulerAngles.y, model.eulerAngles.y) / dt : 0f;
+            bool jumped = !started || (pos - lastPos).magnitude > 1.5f;
+            lastPos = pos; lastRot = model.rotation; started = true;
+            if (vel.magnitude > 12f) vel = Vector3.zero;
+            vel.y = 0f;
+            smoothVel = Vector3.Lerp(smoothVel, vel, 1f - Mathf.Exp(-18f * dt)); vel = smoothVel;
+            // Walking (or turning fast) it is a continuous gait: one set of four is always in the air, the quicker it goes the quicker the
+            // steps, and each foot is put down ahead of its resting spot by as much as the body will pass over it. (Waiting for a foot to
+            // fall behind did not keep up: measured, nearly every step of a walking spider was an emergency one.)
+            float speed = vel.magnitude / Mathf.Max(0.01f, scale);                       // model units per second
+            float effort = speed + Mathf.Abs(turn) * Mathf.Deg2Rad * 0.9f;
+            bool moving = effort > 0.9f;
+            float swing = moving ? Mathf.Clamp(Stride / effort, 0.055f, StepTime) : StepTime;
+
+            bool busy0 = false, busy1 = false;
+            foreach (Leg l in legs) if (l.T >= 0f) { if (l.Set == 0) busy0 = true; else busy1 = true; }
+
+            // where each foot would like to be now (not yet on the ground), a little ahead of the movement and the turn
+            Leg worst = null; float worstBy = 0f;
+            foreach (Leg l in legs)
+            {
+                Vector3 rest = model.TransformPoint(l.Toe);
+                Vector3 arm = rest - pos;
+                // in the air: where its resting spot will be when it lands, and half a stance further; planted: judged from a little ahead
+                float ahead = !moving ? StepTime * Lead : l.T >= 0f ? (1f - Mathf.Clamp01(l.T)) * l.Dur + 0.5f * l.Dur : 1.5f * swing;
+                Vector3 home = pos + Quaternion.AngleAxis(Mathf.Clamp(turn * ahead, -25f, 25f), up) * arm + vel * ahead;
+                l.LastHome = home; l.Here = rest;
+                if (jumped || !l.Has) { l.Foot = OnGround(rest, up, scale); l.T = -1f; l.Has = true; continue; }
+                if (l.T >= 0f) continue;
+                Vector3 off = rest - l.Foot; off.y = 0f;
+                float by = off.magnitude / (StepAt * scale);
+                if (by > worstBy && by > 1f) { worstBy = by; worst = l; }
+            }
+            // the set that holds the furthest-behind foot steps next, as a set, unless the other set is still in the air
+            // (a foot left more than twice as far behind steps whatever happens, so no leg is ever stretched out)
+            if (moving)
+            {
+                if (!busy0 && !busy1 && !jumped)
+                {
+                    lastSet ^= 1;
+                    foreach (Leg l in legs)
+                        if (l.Set == lastSet) { Vector3 off = l.LastHome - l.Foot; off.y = 0f; if (off.magnitude > 0.07f * scale) Begin(l, up, scale, swing); }
+                }
+            }
+            else if (worst != null && !(worst.Set == 0 ? busy1 : busy0))
+            {
+                lastSet = worst.Set;
+                foreach (Leg l in legs)
+                {
+                    if (l.Set != worst.Set || l.T >= 0f) continue;
+                    Vector3 off = l.LastHome - l.Foot; off.y = 0f;
+                    if (off.magnitude > StepAt * scale * 0.45f) Begin(l, up, scale, swing);
+                }
+            }
+            foreach (Leg l in legs)
+            {
+                if (l.T >= 0f) continue;
+                Vector3 off = l.Here - l.Foot; off.y = 0f;
+                if (off.magnitude > StepAt * scale * 2.2f) { Begin(l, up, scale, swing); }
+            }
+
+            if (Greeting > 0.6f && !moving && Time.time >= nextFidget)
+            {
+                float live = Mathf.Clamp(SpiderLife.Liveliness, 0.1f, 2f);
+                nextFidget = Time.time + UnityEngine.Random.Range(0.28f, 0.7f) / live;
+                Leg f = legs[UnityEngine.Random.Range(0, legs.Count)];
+                if (!Waving(f) && f.T < 0f)
+                {
+                    Vector3 off = model.rotation * new Vector3(UnityEngine.Random.Range(-0.1f, 0.1f), 0f, UnityEngine.Random.Range(-0.1f, 0.1f)) * scale;
+                    f.LastHome = f.Here + off; Begin(f, up, scale, 0.17f);
+                }
+            }
+            foreach (Leg l in legs)
+            {
+                // a waving front leg is off the ground: keep its planted spot under it for when it comes down
+                if ((Waving(l) && Wave > 0.05f) || (l.Front && TellW > 0.05f) || AirW > 0.05f || LatchW > 0.05f || PerchW > 0.05f) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
+                if (l.T >= 0f)
+                {
+                    l.T += dt / l.Dur;
+                    float k = Mathf.Clamp01(l.T);
+                    l.To = new Vector3(l.LastHome.x, l.To.y, l.LastHome.z);     // keep aiming at where it will be needed
+                    l.Foot = Vector3.Lerp(l.From, l.To, k * k * (3f - 2f * k)) + up * (Mathf.Sin(k * Mathf.PI) * StepHigh * scale);
+                    if (l.T >= 1f) { l.Foot = l.To; l.T = -1f; }
+                }
+                Bend(l);
+            }
+        }
+
+        private void Begin(Leg l, Vector3 up, float scale, float swing)
+        {
+            Vector3 aim = l.LastHome;
+            l.Dur = swing; l.From = l.Foot; l.To = OnGround(aim, up, scale); l.T = 0f;
+        }
+
+        private void Bend(Leg l)
+        {
+            Vector3 foot = model.InverseTransformPoint(l.Foot);
+            if (Waving(l))
+            {
+                // one front leg held up high like a raised hand (from the user's photo): beside the head, the tip well above the eyes and a
+                // little towards the player it faces, with a small wave at the top
+                float ph = WaveClock * 6.5f;
+                Vector3 hold = new Vector3(Mathf.Sign(l.Toe.x) * (WaveSide + 0.06f * Mathf.Sin(ph)), WaveHeight + 0.07f * Mathf.Cos(ph * 2f), WaveForward + 0.08f * Mathf.Sin(ph));
+                foot = Vector3.Lerp(foot, hold, Wave);
+            }
+            if (l.Front && !Waving(l) && Greeting > 0f)
+            {
+                float tap = Mathf.Max(0f, Mathf.Sin(WaveClock * 3f + 1.3f));
+                foot += new Vector3(Mathf.Sign(l.Toe.x) * 0.10f, tap * tap * 0.24f * SpiderLife.Liveliness, 0.08f) * Greeting;   // (out to the side, clear of the head)
+            }
+            if (l.Front && TellW > 0f)
+            {
+                // rearing up: both front legs thrown up and apart, quivering
+                Vector3 high = new Vector3(Mathf.Sign(l.Toe.x) * (0.70f + 0.02f * Mathf.Sin(Time.time * 43f + l.Toe.x * 9f)), 1.62f + 0.03f * Mathf.Sin(Time.time * 51f), 0.92f);
+                foot = Vector3.Lerp(foot, high, TellW);
+            }
+            if (AirW > 0f)
+            {
+                // in the air: front legs reaching ahead to grab, the middle pairs out to the sides, the back pair trailing from the push
+                float x = l.N == 1 ? 0.60f : l.N == 2 ? 1.02f : l.N == 3 ? 1.06f : 0.52f;
+                float y = l.N == 1 ? 0.78f : l.N == 2 ? 0.58f : l.N == 3 ? 0.52f : 0.34f;
+                float z = l.N == 1 ? 1.50f : l.N == 2 ? 0.72f : l.N == 3 ? -0.48f : -1.22f;
+                foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * x, y, z), AirW);
+            }
+            if (LatchW > 0f)
+            {
+                // riding: hugging, feet down on the shoulders and upper back, fanned out front to back as when it stands
+                float x = l.N == 1 ? 0.56f : l.N == 2 ? 0.62f : l.N == 3 ? 0.60f : 0.42f;
+                float y = l.N == 1 ? -0.18f : l.N == 2 ? -0.24f : l.N == 3 ? -0.20f : -0.12f;
+                float z = l.N == 1 ? 0.62f : l.N == 2 ? 0.36f : l.N == 3 ? -0.12f : -0.46f;
+                foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * x, y, z), LatchW);
+            }
+            if (PerchW > 0f)
+            {
+                // on a trunk: each foot on the bark, following the trunk round (not found by a ray: the collider is not where the bark is drawn)
+                float r = Mathf.Max(0.3f, TrunkRadius / Mathf.Max(0.01f, model.lossyScale.x));
+                float x = l.Toe.x * 0.9f, side = Mathf.Min(Mathf.Abs(x), r * 0.94f);
+                float drop = r - Mathf.Sqrt(r * r - side * side);
+                foot = Vector3.Lerp(foot, new Vector3(x, 0.02f - Mathf.Min(drop, 0.6f), l.Toe.z * 0.95f), PerchW);
+            }
+            // hip: swing sideways towards the foot
+            Vector3 a = l.Toe - l.Hip; a.y = 0f; Vector3 b = foot - l.Hip; b.y = 0f;
+            float yaw = Mathf.Clamp(Vector3.SignedAngle(a, b, Vector3.up), -MaxYaw, MaxYaw);
+            Quaternion hip = Quaternion.AngleAxis(yaw, Vector3.up);
+            Vector3 s = model.InverseTransformPoint(l.Coxa.position) + hip * (l.Knee0 - l.Hip);
+            // knee: two pieces from there to the foot, bent upwards
+            Vector3 to = foot - s; float d = to.magnitude; if (d < 0.001f) return;
+            Vector3 dir = to / d;
+            float reach = l.L1 + l.L2 - 0.002f;
+            if (d > reach) d = reach;
+            d = Mathf.Max(d, Mathf.Abs(l.L1 - l.L2) + 0.002f);
+            float cos = Mathf.Clamp((l.L1 * l.L1 + d * d - l.L2 * l.L2) / (2f * l.L1 * d), -1f, 1f);
+            // A knee bends upwards. A raised, waving front leg points up itself, so 'upwards' no longer says which way the knee goes and it
+            // went in through the head: while waving, the knee is bent out to the leg's own side instead.
+            Vector3 pole = Vector3.up;
+            float raised = Mathf.Max(Waving(l) ? Wave : 0f, l.Front ? Mathf.Max(TellW, AirW) : 0f);
+            if (raised > 0f) pole = Vector3.Slerp(Vector3.up, new Vector3(Mathf.Sign(l.Toe.x), 0.05f, 0.35f).normalized, Mathf.Clamp01(raised * 1.6f));
+            Vector3 axis = Vector3.Cross(dir, pole); if (axis.sqrMagnitude < 0.0001f) axis = Vector3.Cross(dir, Vector3.forward);
+            axis.Normalize();
+            Vector3 d1 = Quaternion.AngleAxis(Mathf.Acos(cos) * Mathf.Rad2Deg, axis) * dir;
+            Vector3 knee = s + d1 * l.L1;
+            Vector3 d2 = (s + dir * d - knee).normalized;
+            Quaternion world = model.rotation;
+            l.Coxa.rotation = world * hip;
+            l.Femur.rotation = world * (Quaternion.LookRotation(d1, axis) * l.Basis1);
+            l.Shin.rotation = world * (Quaternion.LookRotation(d2, axis) * l.Basis2);
+        }
+
+        // Dead (or switched off): the legs as modelled.
+        internal void Rest()
+        {
+            foreach (Leg l in legs) { l.Coxa.localRotation = Quaternion.identity; l.Femur.localRotation = Quaternion.identity; l.Shin.localRotation = Quaternion.identity; l.Has = false; }
+            started = false;
+        }
+    }
+}

@@ -1,0 +1,540 @@
+// What the jumping spider does with its leap. It is a neutral creature: it does not hunt players. Hit it and it warns you off: it creeps
+// round to face you, rears up and lunges, stopping short, then backs away. And it picks tulip snakes off players: bring one near enough
+// with a snake on you and it rears up for a moment, leaps at you, takes every snake off, drops back to the ground and carries on. The host
+// decides everything and announces each change once (with the leap's start, end, time and height); every game draws it from that.
+using System;
+using GameNetcodeStuff;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace SpiderCocoon
+{
+    public partial class JumpingSpiderAI
+    {
+        internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch }
+        // tuning, live with the kit on the host: 'set JumpingSpiderAI.SnakeRange 20'
+        internal static float TellTime = 0.85f;      // the rearing-up warning
+        internal static float HelpTell = 0.35f;      // the shorter one before it goes for a tulip snake
+        internal static float LeapReach = 7f, NoticeRange = 12f, WarnShort = 1.6f;   // a warning lunge stops this far short of the player
+        internal static float SnakeRange = 7f;       // how near (and in plain sight) a player with a tulip snake on them must come for it to help
+        internal const string MoodName = "HungToDry.JumpingSpiderMood";
+        private const float LandTime = 0.45f;
+
+        private Mood mood = Mood.Calm;
+        private float moodAt, fleeUntil, nextTry, nextSnakeLook;
+        private bool helping, plucked;
+        private Vector3 leapFrom, leapTo, fleeFrom; private float leapDur = 0.6f, leapArc = 1.4f;
+        private PlayerControllerB victim;
+
+        private static bool Fair(PlayerControllerB p)
+        {
+            return p != null && p.isPlayerControlled && !p.isPlayerDead && !p.isInsideFactory && !p.isInHangarShipRoom && !Cocoon.IsCocooned(p);
+        }
+
+        private PlayerControllerB Nearest(float range)
+        {
+            PlayerControllerB best = null; float bd = range;
+            if (StartOfRound.Instance != null)
+                foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+                {
+                    if (!Fair(p)) continue;
+                    float d = Vector3.Distance(p.transform.position, transform.position);
+                    if (d < bd) { bd = d; best = p; }
+                }
+            return best;
+        }
+
+        private static bool Flying(Mood m) { return m == Mood.Air || m == Mood.Drop || m == Mood.Hop || m == Mood.Pounce || m == Mood.Mount || m == Mood.Climb; }
+        private bool InFlight { get { return Flying(mood); } }
+        private bool Acting { get { return mood == Mood.Tell || mood == Mood.Aim || mood == Mood.Coil || mood == Mood.Ready || mood == Mood.Latch || mood == Mood.Perch || InFlight || mood == Mood.Landed; } }
+
+        // ---- tulip snakes ----
+        private static bool On(FlowerSnakeEnemy f, PlayerControllerB p) { return f != null && !f.isEnemyDead && f.clingingToPlayer == p; }
+
+        // when each tulip snake got on to whoever it is on (host). A snake that has only just landed is left alone for a while.
+        private static readonly System.Collections.Generic.Dictionary<int, float> ClungSince = new System.Collections.Generic.Dictionary<int, float>();
+        internal static void NoteCling(FlowerSnakeEnemy f) { if (f != null) ClungSince[f.GetInstanceID()] = Time.time; }
+
+        private static bool Ripe(FlowerSnakeEnemy f)
+        {
+            float since;
+            if (!ClungSince.TryGetValue(f.GetInstanceID(), out since)) { NoteCling(f); since = Time.time; }
+            return Time.time - since >= Plugin.JumpingSpiderSnakeDelay.Value;
+        }
+
+        // does this player still have a snake it would take?
+        private static bool HasSnake(PlayerControllerB p)
+        {
+            if (RoundManager.Instance != null)
+                foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies) { FlowerSnakeEnemy f = e as FlowerSnakeEnemy; if (On(f, p) && Ripe(f)) return true; }
+            return false;
+        }
+
+        // the nearest player it can see, close by, who has had a tulip snake on them long enough
+        private PlayerControllerB Snaked()
+        {
+            PlayerControllerB best = null; float bd = SnakeRange;
+            if (RoundManager.Instance == null) return null;
+            foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
+            {
+                FlowerSnakeEnemy f = e as FlowerSnakeEnemy;
+                if (f == null || f.isEnemyDead || !Fair(f.clingingToPlayer) || !Ripe(f)) continue;
+                Vector3 to = f.clingingToPlayer.transform.position - transform.position;
+                if (to.y > 7f || to.y < -5f) continue;
+                if (to.magnitude < bd && Clear(f.clingingToPlayer)) { bd = to.magnitude; best = f.clingingToPlayer; }
+            }
+            return best;
+        }
+
+        private bool LookForSnakes()
+        {
+            if (Time.time < nextSnakeLook || Time.time < nextTry || stunNormalizedTimer > 0f) return false;
+            nextSnakeLook = Time.time + 0.4f;
+            PlayerControllerB p = Snaked();
+            if (p == null) return false;
+            victim = p; watching = p; helping = true; looking = null; fleeUntil = 0f;
+            SetMood(Mood.Help);
+            Plugin.Dbg("Jumping Spider: sees a tulip snake on " + p.playerUsername + ", goes to help.");
+            return true;
+        }
+
+        private int PluckSnakes(PlayerControllerB p)
+        {
+            var list = new System.Collections.Generic.List<FlowerSnakeEnemy>();
+            foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies) { FlowerSnakeEnemy f = e as FlowerSnakeEnemy; if (On(f, p) && Ripe(f)) list.Add(f); }
+            Feed(SnakeFills * list.Count);
+            Grab(list.ConvertAll(x => (EnemyAI)x), HoldFor);   // into the mouth (JumpingSpiderCarry.cs); the bite kills them
+            foreach (FlowerSnakeEnemy f in list)
+            {
+                try { f.HitEnemyOnLocalClient(1, Vector3.zero, null, true); }
+                catch (Exception x) { Plugin.Log.LogWarning("Jumping Spider: could not take a tulip snake off: " + x.Message); }
+            }
+            return list.Count;
+        }
+
+        private void SetMood(Mood m)
+        {
+            mood = m; moodAt = Time.time;
+            SendMood();
+        }
+
+        private float nextMoodSend;
+        private void SendMood()
+        {
+            nextMoodSend = Time.time + 1f;
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2) return;
+                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(128, Unity.Collections.Allocator.Temp))
+                {
+                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe((byte)mood);
+                    w.WriteValueSafe(leapFrom); w.WriteValueSafe(leapTo); w.WriteValueSafe(leapDur); w.WriteValueSafe(leapArc); w.WriteValueSafe(victim != null ? (int)victim.playerClientId : -1); w.WriteValueSafe(clingN); w.WriteValueSafe(clingR);
+                    nm.CustomMessagingManager.SendNamedMessageToAll(MoodName, w);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        internal static void OnMood(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                ulong id; byte m; Vector3 f, t; float dur, arc;
+                reader.ReadValueSafe(out id); reader.ReadValueSafe(out m); reader.ReadValueSafe(out f); reader.ReadValueSafe(out t); reader.ReadValueSafe(out dur); reader.ReadValueSafe(out arc);
+                int who; reader.ReadValueSafe(out who);
+                Vector3 cn; reader.ReadValueSafe(out cn); float cr; reader.ReadValueSafe(out cr);
+                JumpingSpiderAI a;
+                if (!All.TryGetValue(id, out a) || a == null || a.IsOwner || a.mood == (Mood)m) return;
+                a.clingN = cn; a.clingR = cr; a.leapFrom = f; a.leapTo = t; a.leapDur = Mathf.Max(0.1f, dur); a.leapArc = arc;
+                bool was = a.InFlight, will = Flying((Mood)m);
+                if (was && !will) { a.snaps.Clear(); a.serverPosition = t; a.transform.position = t; }
+                if (will) { a.snaps.Clear(); a.serverPosition = t; }       // so nothing older pulls it back
+                a.victim = who >= 0 && who < StartOfRound.Instance.allPlayerScripts.Length ? StartOfRound.Instance.allPlayerScripts[who] : null;
+                if (a.mood == Mood.Latch) { a.snaps.Clear(); a.transform.rotation = Quaternion.Euler(0f, a.transform.eulerAngles.y, 0f); }
+                a.mood = (Mood)m; a.moodAt = Time.time;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider mood message failed: " + e.Message); }
+        }
+
+        private Vector3 ArcAt(float t)
+        {
+            return Vector3.Lerp(leapFrom, leapTo, t) + Vector3.up * (Mathf.Sin(Mathf.PI * t) * leapArc);
+        }
+
+        // ---- being friendly (host) ----
+        // A calm spider greets (stops, looks up, waves) a player who comes up to it, but only once in a while: after a greeting it will not
+        // greet again for GreetCooldown seconds. Someone who comes up during that time just gets a look, and it goes on its way.
+        internal static float GreetCooldown = 300f;      // 5 minutes
+        internal static float GreetSeconds = 9f, LookSeconds = 2.5f, SocialRange = 6f;
+        private float greetReadyAt, lookUntil, greetGone, ignoreSince;
+        private PlayerControllerB looking, ignored;
+
+        // From the calm part of the AI interval: whom to stand and look at now (null = carry on roaming).
+        private PlayerControllerB SocialWatch()
+        {
+            if (ignored != null && (!Fair(ignored) || Vector3.Distance(ignored.transform.position, transform.position) > SocialRange + 3f || Time.time - ignoreSince > 40f)) ignored = null;
+            if (mood == Mood.Greet) return victim;
+            if (looking != null)
+            {
+                if (Time.time < lookUntil && Fair(looking) && Vector3.Distance(looking.transform.position, transform.position) < SocialRange + 2f) return looking;
+                ignored = looking; ignoreSince = Time.time; looking = null; nextMove = 0f;     // had its look: off it goes
+                return null;
+            }
+            PlayerControllerB p = Nearest(SocialRange);
+            if (p == null || p == ignored) return null;
+            if (Time.time >= greetReadyAt)
+            {
+                victim = p; greetGone = 0f; SetMood(Mood.Greet);
+                Plugin.Dbg("Jumping Spider: greets " + p.playerUsername + ".");
+            }
+            else
+            {
+                looking = p; lookUntil = Time.time + LookSeconds;
+                Plugin.Dbg("Jumping Spider: looks at " + p.playerUsername + " (greeted too recently, " + (greetReadyAt - Time.time).ToString("0") + " s to go).");
+            }
+            return p;
+        }
+
+        private void GreetUpdate()
+        {
+            bool there = Fair(victim) && Vector3.Distance(victim.transform.position, transform.position) < SocialRange + 2f;
+            greetGone = there ? 0f : greetGone + Time.deltaTime;
+            watching = victim;
+            if (Time.time - moodAt < GreetSeconds && greetGone < 1.2f) return;
+            greetReadyAt = Time.time + GreetCooldown;
+            if (there && MaybeLatch(victim)) return;
+            ignored = victim; ignoreSince = Time.time; watching = null; nextMove = 0f;
+            SetMood(Mood.Calm);
+            Plugin.Dbg("Jumping Spider: done greeting; not again for " + GreetCooldown.ToString("0") + " s.");
+        }
+
+        // ---- hopping about (host) ----
+        // Now and then, while roaming, it picks a spot near one of the moon's outdoor AI nodes, turns to it, crouches and jumps there.
+        internal static float HopEveryMin = 10f, HopEveryMax = 25f;   // seconds between hops
+        internal static float HopNear = 3f, HopFar = 10f;             // how far one goes
+        private const float AimLeast = 0.45f, AimMost = 1.6f;         // crouching: at least / at most this long
+        private float nextHop; private bool hopping; private Vector3 hopTo;
+
+        private void MaybeHop()
+        {
+            if (Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f) return;
+            if (nextHop <= 0f) { nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax); return; }
+            if (Time.time < nextHop || agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+            Vector3 to;
+            if (!HopSpot(out to)) { nextHop = Time.time + 3f; return; }
+            nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
+            if (UnityEngine.Random.value < ClimbChance && TryClimb()) return;
+            hopTo = to; hopping = true; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+            agent.speed = 0f; agent.velocity = Vector3.zero; agent.ResetPath();
+            SetMood(Mood.Aim);
+        }
+
+        // a random spot to jump to: by an AI node in range, walkable from here (so it cannot strand itself), nobody standing there,
+        // and nothing in the way of the arc
+        private bool HopSpot(out Vector3 spot)
+        {
+            spot = Vector3.zero;
+            if (allAINodes == null) return false;
+            Vector3 from = transform.position;
+            var found = new System.Collections.Generic.List<Vector3>();
+            foreach (GameObject n in allAINodes)
+            {
+                if (n == null) continue;
+                Vector3 to = n.transform.position - from;
+                if (to.magnitude > HopFar + 2f) continue;
+                // not onto the node itself every time: somewhere around it
+                Vector2 r = UnityEngine.Random.insideUnitCircle * 2f;
+                NavMeshHit h;
+                if (!NavMesh.SamplePosition(n.transform.position + new Vector3(r.x, 0f, r.y), out h, 2.5f, NavMesh.AllAreas)) continue;
+                Vector3 d = h.position - from; float flat = new Vector2(d.x, d.z).magnitude;
+                if (flat < HopNear || d.magnitude > HopFar || d.y > 4f || d.y < -6f) continue;
+                PlayerControllerB p = Nearest(40f);
+                if (p != null && Vector3.Distance(p.transform.position, h.position) < 2.5f) continue;
+                found.Add(h.position);
+            }
+            NavMeshPath path = new NavMeshPath();
+            for (int tries = 0; tries < 8 && found.Count > 0; tries++)
+            {
+                int i = UnityEngine.Random.Range(0, found.Count);
+                Vector3 to = found[i]; found.RemoveAt(i);
+                if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+                if (!ArcClear(from, to, HopArc(from, to))) continue;
+                spot = to; return true;
+            }
+            return false;
+        }
+
+        private static float HopArc(Vector3 from, Vector3 to) { return 0.8f + 0.12f * Vector3.Distance(from, to) + Mathf.Max(0f, to.y - from.y) * 0.5f; }
+
+        private bool ArcClear(Vector3 from, Vector3 to, float arc)
+        {
+            Vector3 last = from + Vector3.up * 0.6f;
+            for (int i = 1; i <= 8; i++)
+            {
+                float t = i / 8f;
+                Vector3 next = Vector3.Lerp(from, to, t) + Vector3.up * (Mathf.Sin(Mathf.PI * t) * arc + 0.6f);
+                if (Physics.Linecast(last, next, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
+                last = next;
+            }
+            return true;
+        }
+
+        // crouched: turn to the spot, then go
+        private void AimUpdate()
+        {
+            if (stunNormalizedTimer > 0f) { hopping = false; SetMood(Mood.Calm); return; }
+            Vector3 to = hopTo - transform.position; to.y = 0f;
+            float held = Time.time - moodAt;
+            if (held < AimLeast || (held < AimMost && Vector3.Angle(transform.forward, to) > 8f)) return;
+            leapFrom = transform.position; leapTo = hopTo;
+            float len = Vector3.Distance(leapFrom, leapTo);
+            leapDur = Mathf.Clamp(len / 9f, 0.45f, 0.9f); leapArc = HopArc(leapFrom, leapTo);
+            agent.enabled = false;
+            SetMood(Mood.Hop);
+            Plugin.Dbg("Jumping Spider: hops " + len.ToString("0.0") + " m to " + leapTo.ToString("F1") + ".");
+        }
+
+        // A leap can end where there is no ground to walk on (no navigation mesh near the target). Left like that it would hang there for
+        // good, so after a moment off the mesh it hops down to the nearest ground outside.
+        private float strandedSince;
+        private bool Rescued()
+        {
+            if (Acting || agent == null || (agent.enabled && agent.isOnNavMesh)) { strandedSince = 0f; return false; }
+            if (strandedSince <= 0f) { strandedSince = Time.time; return false; }
+            if (Time.time - strandedSince < 2f) return false;
+            strandedSince = Time.time;                                   // (try again in a moment if nothing is found)
+            NavMeshHit h;
+            if (!NavMesh.SamplePosition(transform.position, out h, 40f, NavMesh.AllAreas) || h.position.y < -100f) return false;
+            leapFrom = transform.position; leapTo = h.position;
+            float len = Vector3.Distance(leapFrom, leapTo);
+            leapDur = Mathf.Clamp(len / 9f, 0.45f, 1.1f); leapArc = 0.6f;
+            hopping = true; helping = false; pouncing = false; prey = null; watching = null;
+            agent.enabled = false;
+            SetMood(Mood.Hop);
+            Plugin.Dbg("Jumping Spider: was off the ground, hops down to " + leapTo.ToString("F1") + ".");
+            return true;
+        }
+
+        // Host, every frame.
+        private void AttackUpdate()
+        {
+            if (!IsOwner || isEnemyDead) return;
+            if (mood != Mood.Calm && Time.time >= nextMoodSend) SendMood();
+            if (Rescued()) return;
+            GetHungrier();
+            switch (mood)
+            {
+                case Mood.Calm:
+                    if (!LookForSnakes() && !LookForPrey()) MaybeHop();
+                    break;
+                case Mood.Stalk:
+                    StalkUpdate();
+                    break;
+                case Mood.Coil:
+                    CoilUpdate();
+                    break;
+                case Mood.Eat:
+                    EatUpdate();
+                    break;
+                case Mood.Ready:
+                    ReadyUpdate();
+                    break;
+                case Mood.Latch:
+                    LatchUpdate();
+                    break;
+                case Mood.Perch:
+                    PerchUpdate();
+                    break;
+                case Mood.Aim:
+                    AimUpdate();
+                    break;
+                case Mood.Greet:
+                    if (!LookForSnakes()) GreetUpdate();
+                    break;
+                case Mood.Annoyed:
+                case Mood.Help:
+                {
+                    PlayerControllerB p = victim;
+                    float limit = mood == Mood.Help ? SnakeRange + 5f : NoticeRange;
+                    if (!Fair(p) || Vector3.Distance(p.transform.position, transform.position) > limit || Time.time - moodAt > 25f
+                        || (mood == Mood.Help && !HasSnake(p))) { helping = false; watching = null; nextTry = Time.time + 1f; SetMood(Mood.Calm); break; }
+                    watching = p;
+                    if (Time.time < nextTry || stunNormalizedTimer > 0f) break;
+                    float d = Vector3.Distance(p.transform.position, transform.position);
+                    Vector3 face = p.transform.position - transform.position; face.y = 0f;
+                    if (d <= LeapReach && Vector3.Angle(transform.forward, face) < 25f && Clear(p))
+                    {
+                        helping = mood == Mood.Help; SetMood(Mood.Tell);
+                        if (agent.enabled && agent.isOnNavMesh) { agent.ResetPath(); agent.speed = 0f; agent.velocity = Vector3.zero; }
+                        Plugin.Dbg("Jumping Spider: rears up " + (helping ? "to get the snake off " : "to warn off ") + p.playerUsername + " (" + d.ToString("0.0") + " m).");
+                    }
+                    break;
+                }
+                case Mood.Tell:
+                    watching = victim;
+                    if (stunNormalizedTimer > 0f || !Fair(victim) || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2.5f)
+                    { helping = false; nextTry = Time.time + 1.5f; SetMood(Mood.Calm); break; }
+                    if (Time.time - moodAt >= (helping ? HelpTell : TellTime)) Leap();
+                    break;
+                case Mood.Air:
+                case Mood.Drop:
+                case Mood.Hop:
+                case Mood.Pounce:
+                case Mood.Mount:
+                case Mood.Climb:
+                {
+                    float t = Mathf.Clamp01((Time.time - moodAt) / leapDur);
+                    if (mood == Mood.Mount && Outdoors(victim)) { riderOutside = victim.transform.position; Quaternion r; Seat(victim, out leapTo, out r); }     // they move: aim at where they are
+                    Vector3 pos = ArcAt(t);
+                    transform.position = pos;
+                    Vector3 go = leapTo - leapFrom; go.y = 0f;
+                    if (go.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(go, Vector3.up);
+                    if (mood == Mood.Air && helping && !plucked && t > 0.8f && Fair(victim) && Vector3.Distance(pos, victim.transform.position + Vector3.up * 1.2f) < 3.2f)
+                    {
+                        plucked = true;
+                        int n = PluckSnakes(victim);
+                        Plugin.Dbg("Jumping Spider: takes " + n + " tulip snake(s) off " + victim.playerUsername + ".");
+                    }
+                    if (mood == Mood.Pounce) PounceUpdate(pos, t);
+                    if (t < 1f) break;
+                    if (mood == Mood.Climb) Clung(); else if (mood == Mood.Mount) Mounted(); else if (mood == Mood.Air && helping) Fall(); else Land();
+                    break;
+                }
+                case Mood.Landed:
+                    if (Time.time - moodAt < LandTime) break;
+                    if (pouncing) { AfterPounce(); break; }
+                    if (hopping) { hopping = false; nextMove = Time.time + 0.8f; SetMood(Mood.Calm); break; }
+                    if (helping) { nextTry = Time.time + 1.5f; }
+                    else { fleeUntil = Time.time + 4f; fleeFrom = victim != null ? victim.transform.position : transform.position; nextTry = Time.time + 6f; }
+                    helping = false; watching = null; ignored = victim; ignoreSince = Time.time;
+                    SetMood(Mood.Calm);
+                    break;
+            }
+        }
+
+        private bool Clear(PlayerControllerB p)
+        {
+            Vector3 a = transform.position + Vector3.up * 0.9f, b = p.transform.position + Vector3.up * 1.2f;
+            return !Physics.Linecast(a, b, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+        }
+
+        private Vector3 Ground(Vector3 at, float within)
+        {
+            NavMeshHit h; return NavMesh.SamplePosition(at, out h, within, NavMesh.AllAreas) ? h.position : at;
+        }
+
+        private void Leap()
+        {
+            Vector3 from = transform.position, pp = victim.transform.position;
+            Vector3 go = pp - from; go.y = 0f; float d = go.magnitude; go = d > 0.01f ? go / d : transform.forward;
+            // to help: right up at them; to warn: a lunge that stops well short
+            Vector3 to = helping ? pp + Vector3.up * 1.15f - go * 0.35f : Ground(from + go * Mathf.Max(0.8f, d - WarnShort), 3f);
+            leapFrom = from; leapTo = to;
+            float len = Vector3.Distance(from, to);
+            leapDur = Mathf.Clamp(len / (helping ? 10f : 8f), 0.4f, 0.75f); leapArc = (helping ? 0.7f : 0.9f) + 0.09f * len;
+            plucked = false; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+            agent.enabled = false;
+            SetMood(Mood.Air);
+            Plugin.Dbg("Jumping Spider: " + (helping ? "leaps at the snake on " : "lunges at ") + victim.playerUsername + " (" + len.ToString("0.0") + " m).");
+        }
+
+        // after taking the snakes: back off the player and down to the ground
+        private void Fall()
+        {
+            Vector3 from = transform.position, pp = Outdoors(victim) ? victim.transform.position : leapTo - Vector3.up * 1.15f;
+            Vector3 back = leapFrom - leapTo; back.y = 0f; back = back.sqrMagnitude > 0.01f ? back.normalized : -transform.forward;
+            leapFrom = from; leapTo = Ground(new Vector3(pp.x, pp.y, pp.z) + back * 1.7f, 6f);
+            leapDur = 0.45f; leapArc = 0.55f;
+            SetMood(Mood.Drop);
+        }
+
+        private void Land()
+        {
+            transform.position = leapTo; serverPosition = leapTo;
+            agent.enabled = true; if (!agent.Warp(leapTo)) transform.position = leapTo;
+            snaps.Clear();
+            SetMood(Mood.Landed); SendMove();
+            string how = pouncing ? " from a pounce." : hopping ? " from a hop." : helping ? (plucked ? " after taking the snake off." : " without reaching the snake.") : " short, as a warning.";
+            Plugin.Dbg("Jumping Spider: lands" + how);
+        }
+
+        // Host, from the AI interval. True = the attack has dealt with this interval.
+        private bool AttackInterval()
+        {
+            if (isEnemyDead) return false;
+            if (Acting) return true;                              // rearing up, or in the air: nothing else
+            if (agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+            if (HuntInterval()) return true;
+            if (Time.time < fleeUntil)
+            {
+                watching = null; agent.speed = 4f;
+                if (allAINodes != null && (Vector3.Distance(destination, fleeFrom) < 10f || !moveTowardsDestination))
+                    for (int i = 0; i < 25; i++)
+                    {
+                        GameObject n = allAINodes[UnityEngine.Random.Range(0, allAINodes.Length)];
+                        if (n != null && Vector3.Distance(n.transform.position, fleeFrom) > 10f && Vector3.Distance(n.transform.position, transform.position) < 30f && SetDestinationToPosition(n.transform.position, true)) break;
+                    }
+                base.DoAIInterval();
+                return true;
+            }
+            if ((mood != Mood.Annoyed && mood != Mood.Help) || victim == null) return false;
+            watching = victim;
+            float d = Vector3.Distance(victim.transform.position, transform.position);
+            if (d > LeapReach - 1.5f) { agent.speed = mood == Mood.Help ? 3.6f : 2f; SetDestinationToPosition(victim.transform.position, false); }
+            else { moveTowardsDestination = false; agent.speed = 0f; if (agent.hasPath) agent.ResetPath(); }
+            base.DoAIInterval();
+            return true;
+        }
+
+        // Every game, from LateUpdate: the arc on the other games, and what the body and legs should be doing.
+        private void AttackDraw()
+        {
+            if (!IsOwner && !isEnemyDead && InFlight)
+            {
+                float t = Mathf.Clamp01((Time.time - moodAt) / leapDur);
+                if (mood == Mood.Mount && Outdoors(victim)) { Quaternion r; Seat(victim, out leapTo, out r); }
+                transform.position = ArcAt(t);
+                Vector3 go = leapTo - leapFrom; go.y = 0f;
+                if (go.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(go, Vector3.up);
+            }
+            LatchDraw();
+            PerchDraw();
+            if (life != null)
+            {
+                life.Latched = mood == Mood.Latch;
+                life.Perched = mood == Mood.Perch; life.TrunkRadius = clingR;
+                life.Calm = mood == Mood.Calm || mood == Mood.Greet || mood == Mood.Help || mood == Mood.Stalk || mood == Mood.Eat;
+                life.Greet = mood == Mood.Greet;
+                life.Telling = mood == Mood.Tell;
+                life.Aiming = mood == Mood.Aim || mood == Mood.Coil || mood == Mood.Ready;
+                life.Air = InFlight; life.AirT = InFlight ? Mathf.Clamp01((Time.time - moodAt) / leapDur) : 0f;
+                life.LandedFor = mood == Mood.Landed ? Time.time - moodAt : -1f;
+            }
+        }
+
+        // hit: it turns to warn whoever is nearest off
+        private void Provoke()
+        {
+            if (!IsOwner || isEnemyDead || Acting || mood == Mood.Annoyed) return;
+            PlayerControllerB p = Nearest(NoticeRange);
+            if (p == null) return;
+            if (mood == Mood.Greet) greetReadyAt = Time.time + GreetCooldown;
+            victim = p; helping = false; looking = null; fleeUntil = 0f; nextTry = 0f;
+            SetMood(Mood.Annoyed);
+            Plugin.Dbg("Jumping Spider: was hit, turns on " + p.playerUsername + ".");
+        }
+
+        private void StopAttack()
+        {
+            if (InFlight)
+            {
+                NavMeshHit h; Vector3 down = NavMesh.SamplePosition(new Vector3(transform.position.x, leapTo.y, transform.position.z), out h, 4f, NavMesh.AllAreas) ? h.position : leapTo;
+                transform.position = down;
+            }
+            if (mood == Mood.Latch || mood == Mood.Perch || mood == Mood.Climb) { transform.position = Ground(transform.position, 8f); transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); }
+            mood = Mood.Calm; moodAt = Time.time; helping = false; hopping = false; pouncing = false; prey = null;
+        }
+
+    }
+}
