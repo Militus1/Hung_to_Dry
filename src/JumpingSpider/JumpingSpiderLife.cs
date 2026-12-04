@@ -31,11 +31,17 @@ namespace SpiderCocoon
         internal static float PalpApart = 38f;       // degrees each pedipalp swings out of the way of a snake in the mouth
         internal bool Latched;                                 // riding on a player: legs round their head, pedipalps up out of their view
         internal static float PalpUp = 30f, PalpTuck = 0.45f;    // and drawn in to this size while riding, so they do not hang over the face
+        internal static float LatchTailDown = 90f;             // riding: the abdomen tipped down this far (degrees), resting against the player's back
         private float latchW, perchW;
         internal bool Perched; internal float TrunkRadius;     // on a trunk: pressed to it, legs wrapped round it
         internal static float PerchDown = 0.42f;               // how much closer to the bark the body goes (model units)
         internal bool Holding;                                 // a snake in its mouth: fangs shut on it, pedipalps still
         private Vector3 lastPos; private bool started;
+        internal Transform Carrier;                            // what it stands on, if that moves (the ship)
+        internal float Duck;                                   // held this much lower (model units): tucked under something
+        internal byte Dance; internal float DanceFor;          // which dance (SpiderDancing), and how long it has been going
+        internal float Room = 1f;                              // how much space it has to dance in (less than 1: smaller moves)
+        private float danceW, danceT; private byte danceKind;
 
         internal SpiderLife(Transform model, SpiderLegs legs, ulong id)
         {
@@ -73,8 +79,9 @@ namespace SpiderCocoon
             if (model == null || body == null) return;
             float dt = Time.deltaTime; if (dt <= 0f) return;
             float t = Time.time + offset;
-            float speed = started ? (model.position - lastPos).magnitude / dt : 0f;
-            lastPos = model.position; started = true;
+            Vector3 here = Carrier != null ? Carrier.InverseTransformPoint(model.position) : model.position;
+            float speed = started ? (here - lastPos).magnitude / dt : 0f;
+            lastPos = here; started = true;
             still = speed < 0.35f ? still + dt : 0f;
 
             // greeting: someone has stood in front for a moment; it ends a moment after they have gone
@@ -108,9 +115,36 @@ namespace SpiderCocoon
             Vector3 shift = new Vector3(0.05f * sway * g - side * 0.05f * wave, 0.035f * Mathf.Abs(beat) * wave, 0.03f * Mathf.Sin(t * 2.6f) * g) * live;
             perchW = Mathf.MoveTowards(perchW, Perched ? 1f : 0f, 5f * dt);
             if (legs != null) { legs.PerchW = perchW; legs.TrunkRadius = TrunkRadius; }
-            body.localPosition = bodyRest + Vector3.down * (SpiderLegs.Crouch - bob + dip + 0.07f * tellW + 0.15f * aimW + PerchDown * perchW) + shift + Vector3.right * tremble;
-            body.localRotation = Quaternion.Euler(-pitch + 2.2f * beat * wave * live, yaw, roll);
-            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f), 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live, -roll * 0.5f);
+            // dancing: eased in and out; timed from the start of the dance, so every game is on the same step
+            if (Dance != SpiderDancing.None) { danceKind = Dance; danceT = DanceFor; } else danceT += dt;
+            danceW = Mathf.MoveTowards(danceW, Dance != SpiderDancing.None ? 1f : 0f, 3.5f * dt);
+            Vector3 dShift = Vector3.zero, dBody = Vector3.zero, dTail = Vector3.zero;       // dBody, dTail: pitch (up), yaw, roll
+            if (danceW > 0f)
+            {
+                float two = Mathf.PI * 2f, s = Mathf.Sin(two * danceT), hop = Mathf.Abs(s);
+                if (danceKind == SpiderDancing.Partner)
+                {
+                    // side to side on the beat, front legs up turn about
+                    dShift = new Vector3(0.17f * s, 0.13f * hop - 0.05f, 0f);
+                    dBody = new Vector3(9f + 4f * hop, 13f * Mathf.Sin(Mathf.PI * danceT), -11f * s);
+                    dTail = new Vector3(12f + 14f * hop, -20f * s, 6f * s);
+                }
+                else
+                {
+                    // to music: tail up and wagging with the third legs waving, then a bouncing shuffle with the front legs
+                    float u = Shuffle(danceT), wag = Mathf.Sin(two * 3f * danceT);
+                    dShift = new Vector3(Mathf.Lerp(0.05f * s, 0.24f * Mathf.Sin(two * 1.25f * danceT), u), Mathf.Lerp(0.03f, 0.14f, u) * Mathf.Abs(Mathf.Sin(two * 2f * danceT)) - 0.04f, 0f);
+                    dBody = new Vector3(Mathf.Lerp(-6f, 10f, u), Mathf.Lerp(8f * s, 22f * Mathf.Sin(two * 0.625f * danceT), u), Mathf.Lerp(3f * wag, -9f * Mathf.Sin(two * 1.25f * danceT), u));
+                    dTail = new Vector3(Mathf.Lerp(48f, 26f, u), Mathf.Lerp(26f, 14f, u) * wag, Mathf.Lerp(10f, 4f, u) * wag);
+                }
+                float k = danceW * danceW * (3f - 2f * danceW) * Mathf.Clamp01(Room);
+                dShift *= k; dBody *= k; dTail *= k;
+                if (Time.time >= drumEnd) drum = 1f;
+            }
+            body.localPosition = bodyRest + Vector3.down * (SpiderLegs.Crouch - bob + dip + 0.07f * tellW + 0.15f * aimW + PerchDown * perchW + Duck) + shift + dShift + Vector3.right * tremble;
+            body.localRotation = Quaternion.Euler(-pitch + 2.2f * beat * wave * live - dBody.x, yaw + dBody.y, roll + dBody.z);
+            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * latchW, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y, -roll * 0.5f + dTail.z);
+            if (legs != null) { legs.DanceW = danceW * danceW * (3f - 2f * danceW); legs.DanceKind = danceKind; legs.DanceT = danceT; legs.Room = Mathf.Clamp01(Room); }
             holdW = Mathf.MoveTowards(holdW, Holding ? 1f : 0f, 5f * dt);
             latchW = Mathf.MoveTowards(latchW, Latched ? 1f : 0f, 6f * dt);
             Palp(palpL, t, 0f, drum, walking, -PalpApart * holdW, PalpUp * latchW);
@@ -125,6 +159,9 @@ namespace SpiderCocoon
             if (legs != null) { legs.Wave = wave * wave * (3f - 2f * wave); legs.WaveClock = t; legs.Greeting = g; legs.TellW = tellW; legs.AirW = airW; legs.LatchW = latchW; }
         }
 
+        // 0 = the tail-up part of the music dance, 1 = the shuffle: changing over every couple of seconds
+        internal static float Shuffle(float t) { return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(0.5f - 2.2f * Mathf.Sin(t * Mathf.PI * 2f / 5f))); }
+
         private static void Palp(Transform p, float t, float side, float drum, bool walking, float apart, float lift)
         {
             if (p == null) return;
@@ -134,12 +171,12 @@ namespace SpiderCocoon
 
         internal void Rest()
         {
-            greeting = false; pitch = wave = tellW = airW = aimW = latchW = perchW = 0f; started = false;
+            greeting = false; pitch = wave = tellW = airW = aimW = latchW = perchW = danceW = 0f; started = false;
             if (body != null) { body.localPosition = bodyRest; body.localRotation = Quaternion.identity; }
             foreach (Transform x in new[] { abdomen, palpL, palpR, fangL, fangR }) if (x != null) x.localRotation = Quaternion.identity;
             if (palpL != null) palpL.localScale = Vector3.one;
             if (palpR != null) palpR.localScale = Vector3.one;
-            if (legs != null) { legs.Wave = 0f; legs.Greeting = 0f; legs.TellW = 0f; legs.AirW = 0f; legs.LatchW = 0f; legs.PerchW = 0f; }
+            if (legs != null) { legs.Wave = 0f; legs.Greeting = 0f; legs.TellW = 0f; legs.AirW = 0f; legs.LatchW = 0f; legs.PerchW = 0f; legs.DanceW = 0f; }
         }
 
     }

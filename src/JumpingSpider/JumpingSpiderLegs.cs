@@ -32,13 +32,42 @@ namespace SpiderCocoon
 
         private readonly Transform model;
         private Transform body; private Vector3 bodyRest;
+        internal Transform Carrier;                               // what it stands on, if that moves (the ship): feet ride along
+        internal float? FlatFloor;                                // a level floor at this height on the carrier, in place of looking for ground
+        private Matrix4x4 carried; private bool riding;
         internal float Greeting;                                  // set by SpiderLife: 0..1 while it is greeting (the other legs fidget)
         private float nextFidget;
         internal float PerchW, TrunkRadius;                       // on a trunk: the feet round the bark
         internal float LatchW;                                     // riding on a head
+        internal Vector3[] LatchFeet = new Vector3[8]; internal bool LatchGrip;   // set by the spider while riding: where each foot grips the player (world; left legs 0-3)
         internal float TellW, AirW;                               // rearing up before a leap, and in the air
         internal float Wave, WaveClock; internal bool WaveLeft;   // set by SpiderLife: how far one front leg is raised to wave, and which
         private bool Waving(Leg l) { return l.Front && l.Left == WaveLeft && Wave > 0f; }
+        internal float DanceW, DanceT, Room = 1f; internal byte DanceKind;   // set by SpiderLife
+
+        // dancing: how far this leg is off the ground (0..1) and where its foot is held up there
+        private float DanceRaise(Leg l, out Vector3 hold)
+        {
+            hold = Vector3.zero;
+            if (DanceW <= 0f) return 0f;
+            float two = Mathf.PI * 2f, side = Mathf.Sign(l.Toe.x), high = Mathf.Lerp(0.55f, 1f, Room);
+            if (DanceKind == SpiderDancing.Partner)
+            {
+                if (!l.Front) return 0f;
+                float up = Mathf.Max(0f, Mathf.Sin(two * DanceT) * -side);
+                hold = new Vector3(side * (0.74f + 0.08f * Mathf.Sin(two * 2f * DanceT)), 1.55f * high, 0.86f);
+                return Mathf.Sqrt(up) * DanceW;
+            }
+            float u = SpiderLife.Shuffle(DanceT);
+            if (l.N == 3)
+            {
+                hold = new Vector3(side * 1.05f, (1.45f + 0.22f * Mathf.Sin(two * 2f * DanceT + (side > 0f ? Mathf.PI : 0f))) * high, -0.12f + 0.12f * Mathf.Cos(two * 2f * DanceT));
+                return (1f - u) * DanceW;
+            }
+            if (!l.Front) return 0f;
+            hold = new Vector3(side * (0.78f + 0.12f * Mathf.Sin(two * 2f * DanceT)), (1.25f + 0.3f * Mathf.Abs(Mathf.Sin(two * 2f * DanceT))) * high, 0.9f);
+            return u * DanceW;
+        }
         private readonly List<Leg> legs = new List<Leg>();
         private Vector3 lastPos; private Quaternion lastRot; private bool started; private int lastSet = 1; private Vector3 smoothVel;
         internal bool Ready { get { return legs.Count == 8; } }
@@ -66,8 +95,13 @@ namespace SpiderCocoon
                 }
         }
 
-        private static Vector3 OnGround(Vector3 p, Vector3 up, float scale)
+        private Vector3 OnGround(Vector3 p, Vector3 up, float scale)
         {
+            if (FlatFloor.HasValue && Carrier != null)
+            {
+                Vector3 own = Carrier.InverseTransformPoint(p); own.y = FlatFloor.Value;
+                return Carrier.TransformPoint(own) + up * (0.03f * scale);
+            }
             RaycastHit h;
             int mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0;
             if (Physics.Raycast(p + up * (1.1f * scale), -up, out h, 2.6f * scale, mask, QueryTriggerInteraction.Ignore)) return h.point + up * (0.03f * scale);
@@ -79,6 +113,16 @@ namespace SpiderCocoon
         {
             if (model == null || legs.Count == 0) return;
             float dt = Time.deltaTime; if (dt <= 0f) return;
+            if (Carrier != null)
+            {
+                if (riding)
+                {
+                    Matrix4x4 moved = Carrier.localToWorldMatrix * carried.inverse;
+                    lastPos = moved.MultiplyPoint3x4(lastPos);
+                    foreach (Leg l in legs) { l.Foot = moved.MultiplyPoint3x4(l.Foot); l.From = moved.MultiplyPoint3x4(l.From); l.To = moved.MultiplyPoint3x4(l.To); }
+                }
+                carried = Carrier.localToWorldMatrix; riding = true;
+            }
             float scale = model.lossyScale.x; Vector3 up = Vector3.up;
             Vector3 pos = model.position;
             Vector3 vel = started ? (pos - lastPos) / dt : Vector3.zero;
@@ -157,7 +201,7 @@ namespace SpiderCocoon
             foreach (Leg l in legs)
             {
                 // a waving front leg is off the ground: keep its planted spot under it for when it comes down
-                if ((Waving(l) && Wave > 0.05f) || (l.Front && TellW > 0.05f) || AirW > 0.05f || LatchW > 0.05f || PerchW > 0.05f) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
+                if ((Waving(l) && Wave > 0.05f) || (l.Front && TellW > 0.05f) || AirW > 0.05f || LatchW > 0.05f || PerchW > 0.05f || (DanceW > 0.05f && (l.Front || (DanceKind == SpiderDancing.Jam && l.N == 3)))) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
                 if (l.T >= 0f)
                 {
                     l.T += dt / l.Dur;
@@ -192,6 +236,9 @@ namespace SpiderCocoon
                 float tap = Mathf.Max(0f, Mathf.Sin(WaveClock * 3f + 1.3f));
                 foot += new Vector3(Mathf.Sign(l.Toe.x) * 0.10f, tap * tap * 0.24f * SpiderLife.Liveliness, 0.08f) * Greeting;   // (out to the side, clear of the head)
             }
+            Vector3 danceHold; float danceUp = DanceRaise(l, out danceHold);
+            if (danceUp > 0f) foot = Vector3.Lerp(foot, danceHold, danceUp);
+            else if (DanceW > 0f) foot.y += 0.13f * Room * DanceW * Mathf.Max(0f, Mathf.Sin(Mathf.PI * 4f * DanceT + l.Set * Mathf.PI));   // the others tap in time
             if (l.Front && TellW > 0f)
             {
                 // rearing up: both front legs thrown up and apart, quivering
@@ -212,7 +259,9 @@ namespace SpiderCocoon
                 float x = l.N == 1 ? 0.56f : l.N == 2 ? 0.62f : l.N == 3 ? 0.60f : 0.42f;
                 float y = l.N == 1 ? -0.18f : l.N == 2 ? -0.24f : l.N == 3 ? -0.20f : -0.12f;
                 float z = l.N == 1 ? 0.62f : l.N == 2 ? 0.36f : l.N == 3 ? -0.12f : -0.46f;
-                foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * x, y, z), LatchW);
+                Vector3 hug = new Vector3(Mathf.Sign(l.Toe.x) * x, y, z);
+                if (LatchGrip) hug = model.InverseTransformPoint(LatchFeet[(l.Left ? 0 : 4) + l.N - 1]);   // on the player's own body
+                foot = Vector3.Lerp(foot, hug, LatchW);
             }
             if (PerchW > 0f)
             {
@@ -237,8 +286,9 @@ namespace SpiderCocoon
             // A knee bends upwards. A raised, waving front leg points up itself, so 'upwards' no longer says which way the knee goes and it
             // went in through the head: while waving, the knee is bent out to the leg's own side instead.
             Vector3 pole = Vector3.up;
-            float raised = Mathf.Max(Waving(l) ? Wave : 0f, l.Front ? Mathf.Max(TellW, AirW) : 0f);
-            if (raised > 0f) pole = Vector3.Slerp(Vector3.up, new Vector3(Mathf.Sign(l.Toe.x), 0.05f, 0.35f).normalized, Mathf.Clamp01(raised * 1.6f));
+            float raised = Mathf.Max(danceUp, Mathf.Max(Waving(l) ? Wave : 0f, l.Front ? Mathf.Max(TellW, AirW) : 0f));
+            if (raised > 0f) pole = Vector3.Slerp(Vector3.up, new Vector3(Mathf.Sign(l.Toe.x), 0.05f, l.N == 3 ? -0.35f : 0.35f).normalized, Mathf.Clamp01(raised * 1.6f));
+            if (LatchW > 0f) pole = Vector3.Slerp(pole, new Vector3(Mathf.Sign(l.Toe.x), 1f, 0f).normalized, 0.5f * LatchW);   // riding: knees arched up and out round the head
             Vector3 axis = Vector3.Cross(dir, pole); if (axis.sqrMagnitude < 0.0001f) axis = Vector3.Cross(dir, Vector3.forward);
             axis.Normalize();
             Vector3 d1 = Quaternion.AngleAxis(Mathf.Acos(cos) * Mathf.Rad2Deg, axis) * dir;

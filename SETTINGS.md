@@ -309,3 +309,11 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `JumpingSpiderHunger` | true | It only hunts manticoils when it is hungry, and a good meal keeps it content for several minutes. Off = it hunts again a minute or two after every meal. Only the host's setting matters. |
 | `JumpingSpiderHungerPerMinute` | 6 | How fast it gets hungry (the meter runs 0 to 100; it hunts from 50 and a manticoil takes off 55). Only the host's setting matters. |
 | `JumpingSpiderSnakeDelay` | 15 | How many seconds a tulip snake has to have been on a player before the spider will take it off. It also has to see the player from close by (about 7 m). Only the host's setting matters. |
+
+## Added in 1.14.0
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `JumpingSpiderStowaway` | true | The jumping spider can now cloak itself to get where it wants to go. Only the host's setting matters. |

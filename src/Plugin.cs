@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.13.1")]
+    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.14.0")]
     [BepInDependency("ainavt.lc.lethalconfig", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("evaisa.lethallib", BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
@@ -173,6 +173,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> JumpingSpiderHunger;
         internal static ConfigEntry<float> JumpingSpiderHungerPerMinute;
         internal static ConfigEntry<float> JumpingSpiderSnakeDelay;
+        internal static ConfigEntry<bool> JumpingSpiderStowaway;
         internal static ConfigEntry<float> VenomedCutMultiplier;
         internal static ConfigEntry<float> KnifeCutMultiplier;
         internal static ConfigEntry<float> CutDownSeconds;                      // how long the key must be held
@@ -529,6 +530,9 @@ namespace SpiderCocoon
             JumpingSpiderSnakeDelay = Config.Bind(
                 "Jumping", "JumpingSpiderSnakeDelay", 15f,
                 new ConfigDescription("How many seconds a tulip snake has to have been on a player before a jumping spider will take it off. Only the host's setting matters.", new AcceptableValueRange<float>(0f, 60f)));
+            JumpingSpiderStowaway = Config.Bind(
+                "Jumping", "JumpingSpiderStowaway", true,
+                "The jumping spider can now cloak itself to get where it wants to go. Only the host's setting matters.");
             FixManticoilDeath = Config.Bind(
                 "Manticoil", "FixManticoilDeath", true,
                 "A dead manticoil's body keeps rolling and turning on the ground and never lies still (and one that dies in flight keeps playing its 'falling from the sky' animation). With this on, a flying one is switched to its landed pose and every dead manticoil is stopped where it lies about 2.5 seconds after it dies.");
@@ -952,7 +956,7 @@ namespace SpiderCocoon
             {
                 Log.LogWarning("Could not patch monster targeting: " + e.Message);
             }
-            Log.LogInfo("Hung to Dry 1.13.1 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
+            Log.LogInfo("Hung to Dry 1.14.0 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
         }
     }
 
@@ -1145,6 +1149,8 @@ namespace SpiderCocoon
             try { DepthSync.Tick(); } catch (Exception e) { TickErr("DepthSync.Tick", e); }
             try { Cocoon.WatchSpiders(); } catch (Exception e) { TickErr("Cocoon.WatchSpiders", e); }
             try { Cocoon.TickStruggle(); } catch (Exception e) { TickErr("Cocoon.TickStruggle", e); }
+            try { Stowaway.Tick(); } catch (Exception e) { TickErr("Stowaway.Tick", e); }
+            try { SpiderDancing.Tick(); } catch (Exception e) { TickErr("SpiderDancing.Tick", e); }
             try { TrapdoorGrip.TickLocal(); } catch (Exception e) { TickErr("TrapdoorGrip.TickLocal", e); }
         }
 
@@ -1153,6 +1159,7 @@ namespace SpiderCocoon
             try { Cocoon.UpdateCameras(); } catch (Exception e) { TickErr("Cocoon.UpdateCameras", e); }
             try { Cocoon.UpdateRescue(); } catch (Exception e) { TickErr("Cocoon.UpdateRescue", e); }
             try { BrackenThief.ArmPose(); } catch (Exception e) { TickErr("BrackenThief.ArmPose", e); }
+            try { Stowaway.Draw(); } catch (Exception e) { TickErr("Stowaway.Draw", e); }
         }
     }
 
@@ -4411,6 +4418,8 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoveName, JumpingSpiderAI.OnMove);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoodName, JumpingSpiderAI.OnMood);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.GrabName, JumpingSpiderAI.OnGrab);
+                mm.RegisterNamedMessageHandler(Stowaway.Name, Stowaway.OnMessage);
+                mm.RegisterNamedMessageHandler(SpiderDancing.DancerName, SpiderDancing.OnDancer);
                 mm.RegisterNamedMessageHandler(VersionCheck.Name, VersionCheck.OnMessage);
                 mm.RegisterNamedMessageHandler(ReleaseName, OnRelease);
                 mm.RegisterNamedMessageHandler(StealRequestName, OnStealRequest);
@@ -8356,6 +8365,9 @@ namespace SpiderCocoon
                 mm.name = i == 0 ? "HungToDry_jumper_dull" : i == 1 ? "HungToDry_jumper_gloss" : "HungToDry_jumper_glint";
                 foreach (string tex in new[] { "_NormalMap", "_MaskMap", "_EmissiveColorMap", "_DetailMap" })
                     try { if (mm.HasProperty(tex)) mm.SetTexture(tex, null); } catch (Exception) { }
+                // their switches go off too: with _MASKMAP left on and no picture, the shader reads a blank one and the spider turns to black metal
+                foreach (string key in new[] { "_MASKMAP", "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_EMISSIVE_COLOR_MAP", "_DETAIL_MAP" })
+                    mm.DisableKeyword(key);
                 foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
                     try { if (mm.HasProperty(tex)) { mm.SetTexture(tex, pal); mm.SetTextureScale(tex, Vector2.one); mm.SetTextureOffset(tex, Vector2.zero); } } catch (Exception) { }
                 if (mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", Color.white);
@@ -8413,6 +8425,110 @@ namespace SpiderCocoon
         }
 
         internal static float WearScale = 0.84f;   // world size of one model unit
+
+        // The stowaway's cloak: the Barber's dissolve (as the waiting bunker spiders use) on the jumper. Its palette picture is far too
+        // small to speckle (each colour is one little square, so a whole colour would vanish at once), so the dissolve draws a copy of the
+        // mesh whose UVs are scattered inside each colour's square of a bigger palette with random see-through specks in it.
+        private const int SpeckleCells = 32;                         // speckle texels along each side of one palette square
+        private static Mesh dissolveMesh;
+        private static Material[] dissolveMats;
+        private static bool dissolveFailed;
+
+        private static bool MakeDissolve()
+        {
+            if (dissolveFailed) return false;
+            if (dissolveMesh != null && dissolveMats != null && dissolveMats[0] != null && dissolveMats[1] != null && dissolveMats[2] != null) return true;
+            Material donor = SpiderFadePatch.FindDissolveDonor();
+            if (merged == null || mergedMats == null || palette == null || paletteNames == null || donor == null) { dissolveFailed = true; Plugin.Dbg("Jumping spider model: no dissolve (the Barber's material or the model is missing); it just disappears."); return false; }
+            try
+            {
+                int cols = paletteNames.Count, k = SpeckleCells;
+                if (dissolveMesh == null)
+                {
+                    Mesh d = UnityEngine.Object.Instantiate(merged); d.name = "HungToDry_jumper_dissolve";
+                    var uv = new List<Vector2>(); merged.GetUVs(0, uv);
+                    System.Random rng = new System.Random(4321);
+                    for (int i = 0; i < uv.Count; i++)
+                    {
+                        int cx = Mathf.Clamp(Mathf.FloorToInt(uv[i].x * cols), 0, cols - 1);
+                        int cy = Mathf.Clamp(Mathf.FloorToInt(uv[i].y * ShadeRows), 0, ShadeRows - 1);
+                        uv[i] = new Vector2((cx + 0.05f + 0.9f * (float)rng.NextDouble()) / cols, (cy + 0.05f + 0.9f * (float)rng.NextDouble()) / ShadeRows);
+                    }
+                    d.SetUVs(0, uv);
+                    dissolveMesh = d;
+                }
+                Color32[] pal = palette.GetPixels32();
+                Texture2D speck = new Texture2D(cols * k, ShadeRows * k, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "HungToDry_jumper_speckle" };
+                Color32[] px = new Color32[cols * k * ShadeRows * k];
+                System.Random noise = new System.Random(12345);
+                for (int y = 0; y < ShadeRows * k; y++)
+                    for (int x = 0; x < cols * k; x++)
+                    {
+                        Color32 c = pal[(y / k) * cols + x / k];
+                        c.a = (byte)noise.Next(0, 256);
+                        px[y * cols * k + x] = c;
+                    }
+                speck.SetPixels32(px); speck.Apply(false, false);
+                Texture2D flatMask = new Texture2D(1, 1, TextureFormat.RGBA32, false, true) { name = "HungToDry_jumper_flatmask" };
+                flatMask.SetPixel(0, 0, new Color(0f, 1f, 0f, 1f)); flatMask.Apply(false, false);
+                var mats = new Material[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    Material dm = new Material(donor);
+                    dm.name = mergedMats[i].name + " (dissolve)";
+                    // The Barber's shader switches stay as they are: a game build only carries the combinations its own materials use, and
+                    // with its mask and normal map switched off the cutoff did nothing (the spider stayed solid in game). So its maps stay on
+                    // but are made harmless: a flat mask (no metal, no shadowing, the jumper's own smoothness) and the normal map at strength 0.
+                    float smooth = mergedMats[i].HasProperty("_Smoothness") ? mergedMats[i].GetFloat("_Smoothness") : 0.5f;
+                    if (dm.HasProperty("_MaskMap")) dm.SetTexture("_MaskMap", flatMask);
+                    foreach (var f in new[] { new KeyValuePair<string, float>("_Metallic", 0f), new KeyValuePair<string, float>("_MetallicRemapMin", 0f), new KeyValuePair<string, float>("_MetallicRemapMax", 0f),
+                                              new KeyValuePair<string, float>("_Smoothness", smooth), new KeyValuePair<string, float>("_SmoothnessRemapMin", smooth), new KeyValuePair<string, float>("_SmoothnessRemapMax", smooth),
+                                              new KeyValuePair<string, float>("_AORemapMin", 1f), new KeyValuePair<string, float>("_AORemapMax", 1f), new KeyValuePair<string, float>("_NormalScale", 0f) })
+                        if (dm.HasProperty(f.Key)) dm.SetFloat(f.Key, f.Value);
+                    dm.SetTexture("_BaseColorMap", speck); dm.SetTextureScale("_BaseColorMap", Vector2.one); dm.SetTextureOffset("_BaseColorMap", Vector2.zero);
+                    if (dm.HasProperty("_BaseColor")) dm.SetColor("_BaseColor", Color.white);
+                    if (dm.HasProperty("_AlphaCutoffEnable")) dm.SetFloat("_AlphaCutoffEnable", 1f);
+                    SpiderFadePatch.NoGlow(dm);
+                    dm.EnableKeyword("_ALPHATEST_ON");
+                    mats[i] = dm;
+                }
+                dissolveMats = mats;
+                Plugin.Dbg("Jumping spider model: dissolve ready (" + speck.width + " x " + speck.height + " speckle palette).");
+                return true;
+            }
+            catch (Exception e) { dissolveFailed = true; Plugin.Log.LogWarning("Jumping spider model: could not set up the dissolve (" + e.Message + "); it just disappears."); return false; }
+        }
+
+        // Can a jumper dissolve? (Sets it up the first time it is asked.)
+        internal static bool CanDissolve { get { return MakeDissolve(); } }
+
+        // shown: 1 = solid (its own mesh and materials back), 0 = gone; in between, that much of it is left in specks.
+        private static readonly Dictionary<SkinnedMeshRenderer, Material[]> OwnDissolve = new Dictionary<SkinnedMeshRenderer, Material[]>();
+        internal static void SetDissolve(SkinnedMeshRenderer r, float shown)
+        {
+            if (r == null) return;
+            if (shown >= 0.995f || !MakeDissolve())
+            {
+                if (r.sharedMesh != merged && merged != null) { r.sharedMesh = merged; r.sharedMaterials = mergedMats; }
+                r.enabled = true;
+                return;
+            }
+            // each renderer its own copies, so two jumpers fading at once (a stowaway and one hiding) each keep their own amount
+            Material[] own;
+            if (!OwnDissolve.TryGetValue(r, out own) || own == null || own.Length != dissolveMats.Length || own[0] == null)
+            {
+                var gone = new List<SkinnedMeshRenderer>();
+                foreach (var kv in OwnDissolve) if (kv.Key == null) { gone.Add(kv.Key); foreach (Material m in kv.Value) if (m != null) UnityEngine.Object.Destroy(m); }
+                foreach (var k in gone) OwnDissolve.Remove(k);
+                own = new Material[dissolveMats.Length];
+                for (int i = 0; i < own.Length; i++) { own[i] = new Material(dissolveMats[i]); own[i].name = dissolveMats[i].name; }
+                OwnDissolve[r] = own;
+            }
+            if (r.sharedMesh != dissolveMesh || r.sharedMaterials.Length != own.Length || r.sharedMaterials[0] != own[0]) { r.sharedMesh = dissolveMesh; r.sharedMaterials = own; }
+            float cut = Mathf.Clamp(1f - shown, 0f, 0.99f);
+            for (int i = 0; i < own.Length; i++) own[i].SetFloat("_AlphaCutoff", cut);
+            r.enabled = shown > 0.01f;
+        }
     }
 
     internal static class TrapdoorBurrow
@@ -14025,7 +14141,7 @@ namespace SpiderCocoon
         private static readonly Dictionary<Texture, Texture2D> NoisyTextures = new Dictionary<Texture, Texture2D>();
 
         // The Barber's material has an "alpha cutoff" that the Barber uses to dissolve itself.
-        private static Material FindDissolveDonor()
+        internal static Material FindDissolveDonor()
         {
             if (dissolveSearched) return dissolveDonor;
             dissolveSearched = true;
@@ -14093,7 +14209,7 @@ namespace SpiderCocoon
         }
 
         // Switches off a material's own light (emission), so a borrowed material cannot make the spider glow.
-        private static void NoGlow(Material m)
+        internal static void NoGlow(Material m)
         {
             try
             {

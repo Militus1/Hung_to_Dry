@@ -94,6 +94,16 @@ namespace SpiderCocoon
             return a;
         }
 
+        // Host: the stowaway has hopped out: it is an ordinary jumping spider again, there on the ground.
+        internal static void SpawnArrival(Vector3 at, float yaw)
+        {
+            if (type == null || RoundManager.Instance == null || !RoundManager.Instance.IsServer) return;
+            RoundManager.Instance.SpawnEnemyGameObject(at, yaw, -1, type);
+            EnemyAI last = RoundManager.Instance.SpawnedEnemies[RoundManager.Instance.SpawnedEnemies.Count - 1];
+            JumpingSpiderAI spider = last as JumpingSpiderAI;
+            if (spider != null) spider.Arrived();
+        }
+
         // Host: this moon's weight and daily limit for the spider. False if it is not in the moon's daytime list.
         internal static bool SetForLevel(SelectableLevel level, int weight, int most)
         {
@@ -158,6 +168,7 @@ namespace SpiderCocoon
             else if (mood == Mood.Ready && victim != null) want = victim.transform.position - transform.position;
             else if ((mood == Mood.Coil || (mood == Mood.Stalk && agent != null && agent.velocity.sqrMagnitude < 0.3f)) && prey != null) want = PreyAt(prey) - transform.position;
             else if (mood == Mood.Eat) want = Vector3.zero;
+            else if (mood == Mood.Jam && jamBox != null) want = jamBox.transform.position - transform.position;
             else if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) want = watching.transform.position - transform.position;
             else if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) want = agent.velocity;
             want.y = 0f;
@@ -263,6 +274,7 @@ namespace SpiderCocoon
             if (isEnemyDead) return;
             if (mood == Mood.Latch || mood == Mood.Mount) dislodged = true;
             if (mood == Mood.Perch && IsOwner) ComeDown("hit");
+            NoDancingAfterHit();
             Provoke();
             enemyHP -= force;
             if (enemyHP <= 0 && IsOwner) KillEnemyOnOwnerClient();

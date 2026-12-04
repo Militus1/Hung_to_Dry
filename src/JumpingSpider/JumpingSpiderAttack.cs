@@ -11,7 +11,7 @@ namespace SpiderCocoon
 {
     public partial class JumpingSpiderAI
     {
-        internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch }
+        internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch, Dance, Jam, Hide, Hidden, Unhide }
         // tuning, live with the kit on the host: 'set JumpingSpiderAI.SnakeRange 20'
         internal static float TellTime = 0.85f;      // the rearing-up warning
         internal static float HelpTell = 0.35f;      // the shorter one before it goes for a tulip snake
@@ -112,8 +112,13 @@ namespace SpiderCocoon
             return list.Count;
         }
 
+        // Every jump (hops, lunges, pounces, climbs, getting on and off a player) is this many times quicker than the time worked out
+        // where it starts. Live with the kit on the host: 'set JumpingSpiderAI.JumpSpeed 1'.
+        internal static float JumpSpeed = 1.6f;
+
         private void SetMood(Mood m)
         {
+            if (Flying(m) && JumpSpeed > 0f) leapDur /= JumpSpeed;   // every flight sets leapDur just before this
             mood = m; moodAt = Time.time;
             SendMood();
         }
@@ -212,7 +217,9 @@ namespace SpiderCocoon
         // ---- hopping about (host) ----
         // Now and then, while roaming, it picks a spot near one of the moon's outdoor AI nodes, turns to it, crouches and jumps there.
         internal static float HopEveryMin = 10f, HopEveryMax = 25f;   // seconds between hops
-        internal static float HopNear = 3f, HopFar = 10f;             // how far one goes
+        internal static float HopNear = 3f, HopFar = 24f;             // how far one goes (at most; see HopNodes)
+        internal static int HopNodes = 2;                             // it hops to one of this many nearest AI nodes (not the one it is by)
+        internal static float HopAt = 5f;                             // within this of a node (flat) it counts as standing by it
         private const float AimLeast = 0.45f, AimMost = 1.6f;         // crouching: at least / at most this long
         private float nextHop; private bool hopping; private Vector3 hopTo;
 
@@ -238,11 +245,21 @@ namespace SpiderCocoon
             if (allAINodes == null) return false;
             Vector3 from = transform.position;
             var found = new System.Collections.Generic.List<Vector3>();
+            // the nodes in reach, nearest first; only the first HopNodes of them that have a free spot count (up to two nodes away)
+            var near = new System.Collections.Generic.List<GameObject>();
             foreach (GameObject n in allAINodes)
             {
                 if (n == null) continue;
                 Vector3 to = n.transform.position - from;
                 if (to.magnitude > HopFar + 2f) continue;
+                near.Add(n);
+            }
+            near.Sort((a, b) => (a.transform.position - from).sqrMagnitude.CompareTo((b.transform.position - from).sqrMagnitude));
+            // the node it is standing by does not count (outdoor nodes are about 9-25 m apart)
+            if (near.Count > 0 && Flat(near[0].transform.position, from) < HopAt) near.RemoveAt(0);
+            foreach (GameObject n in near)
+            {
+                if (found.Count >= HopNodes) break;
                 // not onto the node itself every time: somewhere around it
                 Vector2 r = UnityEngine.Random.insideUnitCircle * 2f;
                 NavMeshHit h;
@@ -289,7 +306,7 @@ namespace SpiderCocoon
             if (held < AimLeast || (held < AimMost && Vector3.Angle(transform.forward, to) > 8f)) return;
             leapFrom = transform.position; leapTo = hopTo;
             float len = Vector3.Distance(leapFrom, leapTo);
-            leapDur = Mathf.Clamp(len / 9f, 0.45f, 0.9f); leapArc = HopArc(leapFrom, leapTo);
+            leapDur = Mathf.Clamp(len / 9f, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
             agent.enabled = false;
             SetMood(Mood.Hop);
             Plugin.Dbg("Jumping Spider: hops " + len.ToString("0.0") + " m to " + leapTo.ToString("F1") + ".");
@@ -319,14 +336,16 @@ namespace SpiderCocoon
         // Host, every frame.
         private void AttackUpdate()
         {
-            if (!IsOwner || isEnemyDead) return;
+            if (!IsOwner || isEnemyDead || stowed) return;
             if (mood != Mood.Calm && Time.time >= nextMoodSend) SendMood();
             if (Rescued()) return;
             GetHungrier();
+            if (QuakeUpdate()) return;                                      // an earth leviathan close: it leaps clear (JumpingSpiderHide.cs)
+            if (HideUpdate()) return;                                       // a forest keeper, puma, dog... about: it hides
             switch (mood)
             {
                 case Mood.Calm:
-                    if (!LookForSnakes() && !LookForPrey()) MaybeHop();
+                    if (!LookForSnakes() && !LookForDance() && !LookForPrey() && !Stowaway.TryDoor(this)) MaybeHop();
                     break;
                 case Mood.Stalk:
                     StalkUpdate();
@@ -350,7 +369,11 @@ namespace SpiderCocoon
                     AimUpdate();
                     break;
                 case Mood.Greet:
-                    if (!LookForSnakes()) GreetUpdate();
+                    if (!LookForSnakes() && !LookForDance()) GreetUpdate();
+                    break;
+                case Mood.Dance:
+                case Mood.Jam:
+                    if (!LookForSnakes()) DanceUpdate();
                     break;
                 case Mood.Annoyed:
                 case Mood.Help:
@@ -463,8 +486,16 @@ namespace SpiderCocoon
         private bool AttackInterval()
         {
             if (isEnemyDead) return false;
-            if (Acting) return true;                              // rearing up, or in the air: nothing else
+            if (Acting || stowed) return true;                              // rearing up, or in the air: nothing else
             if (agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+            if (HideInterval()) return true;
+            if (InDance)                                                    // dancing: it stays where it is
+            {
+                moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+                agent.speed = 0f; if (agent.hasPath) agent.ResetPath();
+                base.DoAIInterval();
+                return true;
+            }
             if (HuntInterval()) return true;
             if (Time.time < fleeUntil)
             {
@@ -500,12 +531,15 @@ namespace SpiderCocoon
             }
             LatchDraw();
             PerchDraw();
+            HideDraw();
             if (life != null)
             {
                 life.Latched = mood == Mood.Latch;
                 life.Perched = mood == Mood.Perch; life.TrunkRadius = clingR;
-                life.Calm = mood == Mood.Calm || mood == Mood.Greet || mood == Mood.Help || mood == Mood.Stalk || mood == Mood.Eat;
+                life.Calm = mood == Mood.Calm || InDance || mood == Mood.Greet || mood == Mood.Help || mood == Mood.Stalk || mood == Mood.Eat;
                 life.Greet = mood == Mood.Greet;
+                life.Dance = mood == Mood.Dance ? SpiderDancing.Partner : mood == Mood.Jam ? SpiderDancing.Jam : SpiderDancing.None;
+                life.DanceFor = InDance ? Time.time - moodAt : 0f;
                 life.Telling = mood == Mood.Tell;
                 life.Aiming = mood == Mood.Aim || mood == Mood.Coil || mood == Mood.Ready;
                 life.Air = InFlight; life.AirT = InFlight ? Mathf.Clamp01((Time.time - moodAt) / leapDur) : 0f;
@@ -533,7 +567,7 @@ namespace SpiderCocoon
                 transform.position = down;
             }
             if (mood == Mood.Latch || mood == Mood.Perch || mood == Mood.Climb) { transform.position = Ground(transform.position, 8f); transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); }
-            mood = Mood.Calm; moodAt = Time.time; helping = false; hopping = false; pouncing = false; prey = null;
+            mood = Mood.Calm; moodAt = Time.time; helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null;
         }
 
     }

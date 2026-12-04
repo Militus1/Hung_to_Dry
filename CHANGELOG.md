@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.14.0
+The jumping spider has picked up a few new habits. Everyone in the lobby needs 1.14.0.
+
+**Jumping spider**
+- **Homebody:** it has taken a liking to the ship (`JumpingSpiderStowaway`).
+- **Light on its feet:** it has a few moves of its own, if the mood takes it.
+- **Quicker:** its leaps are a lot snappier now, as a jumping spider's should be.
+- **Wanders further:** it roams a little further afield between hops.
+- **Knows its place:** it is not the biggest thing on the moon, and it knows it.
+- **Feels it coming:** it can tell when something is stirring beneath the sand.
+- **Holds on tight:** when it rides on your head it now gets a proper grip on you.
+
+**Fixes**
+- **Colours:** the jumping spider no longer sometimes looks almost black.
+
 ## 1.13.1
 Jumping spiders turn up less often. Everyone in the lobby needs 1.13.1.
 

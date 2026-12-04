@@ -30,7 +30,7 @@ namespace SpiderCocoon
 
         // On the player's head, looking where they look, up or down (limited, so it never flips over). (The camera's forward carries the
         // player's yaw and pitch also on another player's game; the body's does not.)
-        private static void Seat(PlayerControllerB p, out Vector3 at, out Quaternion rot)
+        internal static void Seat(PlayerControllerB p, out Vector3 at, out Quaternion rot)
         {
             Vector3 fwd = p.gameplayCamera != null ? p.gameplayCamera.transform.forward : p.transform.forward;
             Vector3 flat = fwd; flat.y = 0f;
@@ -96,6 +96,7 @@ namespace SpiderCocoon
             if (Outdoors(p)) riderOutside = p.transform.position;
             if (p == null || !p.isPlayerControlled || p.isPlayerDead) GetOff("the player is gone");
             else if (Cocoon.IsCocooned(p)) GetOff("the player is wrapped");
+            else if (p.isInHangarShipRoom && !p.isInsideFactory && Stowaway.TryRideIn(this, p)) return;
             else if (p.isInsideFactory || p.isInHangarShipRoom) GetOff("the player went inside");
             else if (stunNormalizedTimer > 0f) GetOff("it was stunned");
             else if (dislodged) GetOff("it was hit");
@@ -165,13 +166,45 @@ namespace SpiderCocoon
             SetMood(Mood.Hop);
         }
 
-        // every game, from LateUpdate: keep it on the head
+        // every game, from LateUpdate: keep it on the head, the feet gripping the player
         private void LatchDraw()
         {
-            if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !Outdoors(victim)) return;
+            if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !Outdoors(victim)) { if (legs != null) legs.LatchGrip = false; return; }
             Vector3 at; Quaternion rot; Seat(victim, out at, out rot);
             transform.SetPositionAndRotation(at, rot);
             if (IsOwner) serverPosition = at;
+            if (legs != null) legs.LatchGrip = GripPoints(victim, legs.LatchFeet);
+        }
+
+        // Where each foot grips the player (world), taken from their own bones so the feet follow their animation: the front pair on the
+        // sides of the helmet, the second pair on the sides of the neck, the third on top of the shoulders, the back pair braced against the
+        // oxygen tank on their back, taking its weight.
+        // Left legs 0-3, right legs 4-7, leg 1 first. (Player rig: spine.004 = playerGlobalHead at the neck, spine.003 the chest,
+        // arm.L_upper / arm.R_upper about 0.35 m out at shoulder height.) Metres; live with the kit: 'set JumpingSpiderAI.GripHelmetUp 0.3'.
+        internal static float GripHelmet = 0.17f, GripHelmetUp = 0.22f, GripNeck = 0.19f, GripShoulderUp = 0.1f;
+        internal static float GripTankBack = 0.34f, GripTankDown = 0.32f, GripTankSide = 0.12f;   // the tank's face, from the chest bone (spine.003)
+        internal static bool GripPoints(PlayerControllerB p, Vector3[] into)
+        {
+            if (p == null || p.thisPlayerModel == null || into == null || into.Length < 8) return false;
+            Transform head = p.playerGlobalHead, chest = null, armL = null, armR = null;
+            Transform[] bones = p.thisPlayerModel.bones;
+            if (bones != null)
+                foreach (Transform b in bones)
+                {
+                    if (b == null) continue;
+                    if (b.name == "spine.003") chest = b; else if (b.name == "arm.L_upper") armL = b; else if (b.name == "arm.R_upper") armR = b;
+                }
+            if (head == null || chest == null || armL == null || armR == null) return false;
+            Vector3 right = p.transform.right, fwd = p.transform.forward, up = p.transform.up;
+            for (int s = 0; s < 2; s++)
+            {
+                float side = s == 0 ? -1f : 1f; int o = s * 4;
+                into[o] = head.position + right * (side * GripHelmet) + up * GripHelmetUp;
+                into[o + 1] = head.position + right * (side * GripNeck) + up * 0.02f - fwd * 0.04f;
+                into[o + 2] = (s == 0 ? armL : armR).position + up * GripShoulderUp;
+                into[o + 3] = chest.position + right * (side * GripTankSide) - fwd * GripTankBack - up * GripTankDown;
+            }
+            return true;
         }
 
     }
