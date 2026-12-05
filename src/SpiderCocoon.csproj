@@ -20,6 +20,11 @@
   </PropertyGroup>
   <!-- ============================================== -->
 
+  <!-- With Publicize="true" on Assembly-CSharp below, the game's private members can be used directly (no reflection). -->
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- BepInEx and Harmony (from your mod profile) -->
     <Reference Include="$(BepInExCore)\BepInEx.dll" Private="false" />
@@ -28,9 +33,12 @@
     <Reference Include="$(BepInExCore)\..\plugins\AinaVT-LethalConfig\LethalConfig\LethalConfig.dll" Private="false" />
     <!-- LethalLib: the jumping spider is registered as an enemy of its own through it (optional at run time) -->
     <Reference Include="$(BepInExCore)\..\plugins\Evaisa-LethalLib\LethalLib\LethalLib.dll" Private="false" />
+    <!-- DawnLib: the festive hats and the per-save stowaway memory go through it (optional at run time) -->
+    <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.interfaces.dll" Private="false" />
 
     <!-- The game's own code and the Unity / Netcode libraries it uses -->
-    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Assembly-CSharp.dll" Private="false" Publicize="true" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\UnityEngine*.dll" Private="false" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.*.dll" Private="false" />
   </ItemGroup>

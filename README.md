@@ -29,7 +29,7 @@ Not everything with eight legs is out to get you. The jumping spider roams outsi
 
 ## Requirements
 
-BepInEx and [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/) (a mod manager installs both for you).
+BepInEx, [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/) and [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) (a mod manager installs them for you). DawnLib is needed for the festive hats.
 
 ## Settings
 

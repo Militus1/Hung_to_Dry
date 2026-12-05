@@ -134,7 +134,7 @@ namespace SpiderCocoon
                 using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(128, Unity.Collections.Allocator.Temp))
                 {
                     w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe((byte)mood);
-                    w.WriteValueSafe(leapFrom); w.WriteValueSafe(leapTo); w.WriteValueSafe(leapDur); w.WriteValueSafe(leapArc); w.WriteValueSafe(victim != null ? (int)victim.playerClientId : -1); w.WriteValueSafe(clingN); w.WriteValueSafe(clingR);
+                    w.WriteValueSafe(leapFrom); w.WriteValueSafe(leapTo); w.WriteValueSafe(leapDur); w.WriteValueSafe(leapArc); w.WriteValueSafe(victim != null ? (int)victim.playerClientId : -1); w.WriteValueSafe(clingN); w.WriteValueSafe(clingR); w.WriteValueSafe(perchSpinTo);
                     nm.CustomMessagingManager.SendNamedMessageToAll(MoodName, w);
                 }
             }
@@ -149,8 +149,12 @@ namespace SpiderCocoon
                 reader.ReadValueSafe(out id); reader.ReadValueSafe(out m); reader.ReadValueSafe(out f); reader.ReadValueSafe(out t); reader.ReadValueSafe(out dur); reader.ReadValueSafe(out arc);
                 int who; reader.ReadValueSafe(out who);
                 Vector3 cn; reader.ReadValueSafe(out cn); float cr; reader.ReadValueSafe(out cr);
+                float spin = 0f; if (reader.Position < reader.Length) reader.ReadValueSafe(out spin);
                 JumpingSpiderAI a;
-                if (!All.TryGetValue(id, out a) || a == null || a.IsOwner || a.mood == (Mood)m) return;
+                if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
+                a.perchSpinTo = spin;
+                if (a.mood == (Mood)m) return;
+                if ((Mood)m == Mood.Perch && a.mood != Mood.Perch) a.perchSpin = spin * 0.5f;
                 a.clingN = cn; a.clingR = cr; a.leapFrom = f; a.leapTo = t; a.leapDur = Mathf.Max(0.1f, dur); a.leapArc = arc;
                 bool was = a.InFlight, will = Flying((Mood)m);
                 if (was && !will) { a.snaps.Clear(); a.serverPosition = t; a.transform.position = t; }
@@ -164,6 +168,7 @@ namespace SpiderCocoon
 
         private Vector3 ArcAt(float t)
         {
+            if (leapArc < 0f) return ChuteAt(t);     // a web parachute (JumpingSpiderChute.cs)
             return Vector3.Lerp(leapFrom, leapTo, t) + Vector3.up * (Mathf.Sin(Mathf.PI * t) * leapArc);
         }
 
@@ -187,6 +192,7 @@ namespace SpiderCocoon
                 return null;
             }
             PlayerControllerB p = Nearest(SocialRange);
+            if (SpiderPet.Is(this)) { PlayerControllerB f = SpiderFavourite.Near(transform.position, SocialRange); if (f != null && f != ignored && Fair(f)) p = f; }   // the named one: its favourite first
             if (p == null || p == ignored) return null;
             if (Time.time >= greetReadyAt)
             {
@@ -221,16 +227,20 @@ namespace SpiderCocoon
         internal static int HopNodes = 2;                             // it hops to one of this many nearest AI nodes (not the one it is by)
         internal static float HopAt = 5f;                             // within this of a node (flat) it counts as standing by it
         private const float AimLeast = 0.45f, AimMost = 1.6f;         // crouching: at least / at most this long
-        private float nextHop; private bool hopping; private Vector3 hopTo;
+        private float nextHop, wetCheckAt; private bool hopping; private Vector3 hopTo;
 
         private void MaybeHop()
         {
             if (Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f) return;
             if (nextHop <= 0f) { nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax); return; }
+            // flood water over its feet: it does not wait for the next hop
+            if (Time.time < nextHop && Time.time >= wetCheckAt) { wetCheckAt = Time.time + 2f; if (StowWeather.Wet(transform.position)) { nextHop = Time.time; Plugin.Dbg("Jumping Spider: the flood water is at its feet, it hops to higher ground."); } }
             if (Time.time < nextHop || agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+            if (SeekByJumps()) return;                                   // flood or eclipse: a chain of leaps toward the ship (JumpingSpiderWeather.cs)
             Vector3 to;
             if (!HopSpot(out to)) { nextHop = Time.time + 3f; return; }
             nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
+            if (UnityEngine.Random.value < Plugin.JumpingSpiderWallChance.Value && ((UnityEngine.Random.value < CeilingShare && TryWall(true, false)) || TryWall(false, false))) return;
             if (UnityEngine.Random.value < ClimbChance && TryClimb()) return;
             hopTo = to; hopping = true; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
             agent.speed = 0f; agent.velocity = Vector3.zero; agent.ResetPath();
@@ -245,6 +255,9 @@ namespace SpiderCocoon
             if (allAINodes == null) return false;
             Vector3 from = transform.position;
             var found = new System.Collections.Generic.List<Vector3>();
+            bool seek = StowWeather.Seeks(this);               // flood or eclipse: it makes for the ship
+            Vector3 door = seek ? StowWeather.Door() : Vector3.zero; if (door == Vector3.zero) seek = false;
+            int take = seek ? int.MaxValue : HopNodes;           // seeking: every node in reach counts (it picks the one nearest the doors)
             // the nodes in reach, nearest first; only the first HopNodes of them that have a free spot count (up to two nodes away)
             var near = new System.Collections.Generic.List<GameObject>();
             foreach (GameObject n in allAINodes)
@@ -259,25 +272,55 @@ namespace SpiderCocoon
             if (near.Count > 0 && Flat(near[0].transform.position, from) < HopAt) near.RemoveAt(0);
             foreach (GameObject n in near)
             {
-                if (found.Count >= HopNodes) break;
+                if (found.Count >= take) break;
                 // not onto the node itself every time: somewhere around it
                 Vector2 r = UnityEngine.Random.insideUnitCircle * 2f;
                 NavMeshHit h;
                 if (!NavMesh.SamplePosition(n.transform.position + new Vector3(r.x, 0f, r.y), out h, 2.5f, NavMesh.AllAreas)) continue;
+                if (StowWeather.Wet(h.position)) continue;      // under the flood water (it may leap over water, never into it)
                 Vector3 d = h.position - from; float flat = new Vector2(d.x, d.z).magnitude;
                 if (flat < HopNear || d.magnitude > HopFar || d.y > 4f || d.y < -6f) continue;
                 PlayerControllerB p = Nearest(40f);
                 if (p != null && Vector3.Distance(p.transform.position, h.position) < 2.5f) continue;
                 found.Add(h.position);
             }
+            // seeking the ship: also spots straight toward the doors, not only by AI nodes (some moons have few nodes outside, and the
+            // last stretch to the ship has none)
+            if (seek)
+            {
+                Vector3 way = door - from; way.y = 0f; float left = way.magnitude;
+                if (left > 1f)
+                    foreach (float step in new[] { HopFar, HopFar * 0.75f, HopFar * 0.5f, HopFar * 0.3f })
+                    {
+                        float go = Mathf.Min(step, left - 3f); if (go < HopNear) continue;
+                        NavMeshHit h;
+                        if (!NavMesh.SamplePosition(from + way / left * go, out h, 2.5f, NavMesh.AllAreas)) { StowWeather.Note("direct " + go.ToString("F0") + ": no navmesh"); continue; }
+                        if (StowWeather.Wet(h.position)) { StowWeather.Note("direct " + go.ToString("F0") + ": wet at " + h.position.ToString("F1")); continue; }
+                        Vector3 d = h.position - from;
+                        if (d.magnitude > HopFar || d.y > 4f || d.y < -6f) { StowWeather.Note("direct " + go.ToString("F0") + ": too far/high " + d.ToString("F1")); continue; }
+                        found.Add(h.position);
+                    }
+            }
             NavMeshPath path = new NavMeshPath();
+            // seeking the ship: the spot nearest the doors first (then the next), not at random
+            // (only spots that bring it nearer; none: it hops wherever, as on any day)
+            if (seek)
+            {
+                float now = StowWeather.Cost(from, door);
+                var nearer = found.FindAll(p1 => StowWeather.Cost(p1, door) < now - 2f);
+                if (nearer.Count > 0) { found = nearer; found.Sort((p1, p2) => StowWeather.Cost(p1, door).CompareTo(StowWeather.Cost(p2, door))); }
+                else if (now < Stowaway.DoorRange) return false;   // by the doors already: it stays there
+                else { StowWeather.Note("no spot nearer the doors among " + found.Count); seek = false; }
+            }
             for (int tries = 0; tries < 8 && found.Count > 0; tries++)
             {
-                int i = UnityEngine.Random.Range(0, found.Count);
+                int i = seek ? 0 : UnityEngine.Random.Range(0, found.Count);
                 Vector3 to = found[i]; found.RemoveAt(i);
-                if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
-                if (!ArcClear(from, to, HopArc(from, to))) continue;
-                spot = to; return true;
+                if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) { if (seek) StowWeather.Note("to " + to.ToString("F1") + ": no full path"); continue; }
+                if (!ArcClear(from, to, HopArc(from, to))) { if (seek) StowWeather.Note("to " + to.ToString("F1") + ": arc blocked"); continue; }
+                spot = to;
+                if (seek) Plugin.Dbg("Jumping Spider: " + StowWeather.Why + ", it hops toward the ship (" + Vector3.Distance(to, door).ToString("F0") + " m from the doors).");
+                return true;
             }
             return false;
         }
@@ -338,10 +381,16 @@ namespace SpiderCocoon
         {
             if (!IsOwner || isEnemyDead || stowed) return;
             if (mood != Mood.Calm && Time.time >= nextMoodSend) SendMood();
+            StudyTick();                                                    // studying the crew carry scrap: head tilted (JumpingSpiderFetch.cs)
             if (Rescued()) return;
+            if (RecallUpdate()) return;                                     // the crew's named spider, running back to the ship (JumpingSpiderPet.cs)
+            FetchGuard();                                                   // busy with something else: it drops what it was fetching (JumpingSpiderFetch.cs)
             GetHungrier();
             if (QuakeUpdate()) return;                                      // an earth leviathan close: it leaps clear (JumpingSpiderHide.cs)
             if (HideUpdate()) return;                                       // a forest keeper, puma, dog... about: it hides
+            if (JumpQueueUpdate()) return;                                  // a queue of jumps under way (JumpingSpiderJumps.cs)
+            if (ShelterUpdate()) return;                                    // a storm: it shelters under the ship or something else (JumpingSpiderWeather.cs)
+            if (FetchUpdate()) return;                                      // the named spider fetching scrap for the crew (JumpingSpiderFetch.cs)
             switch (mood)
             {
                 case Mood.Calm:
@@ -488,7 +537,9 @@ namespace SpiderCocoon
             if (isEnemyDead) return false;
             if (Acting || stowed) return true;                              // rearing up, or in the air: nothing else
             if (agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+            if (RecallInterval()) return true;
             if (HideInterval()) return true;
+            if (FetchInterval()) return true;
             if (InDance)                                                    // dancing: it stays where it is
             {
                 moveTowardsDestination = false; movingTowardsTargetPlayer = false;
@@ -535,7 +586,7 @@ namespace SpiderCocoon
             if (life != null)
             {
                 life.Latched = mood == Mood.Latch;
-                life.Perched = mood == Mood.Perch; life.TrunkRadius = clingR;
+                life.Perched = mood == Mood.Perch || OnBark; life.TrunkRadius = clingR;
                 life.Calm = mood == Mood.Calm || InDance || mood == Mood.Greet || mood == Mood.Help || mood == Mood.Stalk || mood == Mood.Eat;
                 life.Greet = mood == Mood.Greet;
                 life.Dance = mood == Mood.Dance ? SpiderDancing.Partner : mood == Mood.Jam ? SpiderDancing.Jam : SpiderDancing.None;
@@ -559,14 +610,16 @@ namespace SpiderCocoon
             Plugin.Dbg("Jumping Spider: was hit, turns on " + p.playerUsername + ".");
         }
 
-        private void StopAttack()
+        // stay = it goes limp where it is (the ragdoll falls from there), instead of being put on the ground at once
+        private void StopAttack(bool stay = false)
         {
-            if (InFlight)
+            if (stay) { }
+            else if (InFlight)
             {
                 NavMeshHit h; Vector3 down = NavMesh.SamplePosition(new Vector3(transform.position.x, leapTo.y, transform.position.z), out h, 4f, NavMesh.AllAreas) ? h.position : leapTo;
                 transform.position = down;
             }
-            if (mood == Mood.Latch || mood == Mood.Perch || mood == Mood.Climb) { transform.position = Ground(transform.position, 8f); transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); }
+            if (!stay && (mood == Mood.Latch || mood == Mood.Perch || mood == Mood.Climb)) { transform.position = Ground(transform.position, 8f); transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); }
             mood = Mood.Calm; moodAt = Time.time; helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null;
         }
 

@@ -11,9 +11,10 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.14.0")]
+    [BepInPlugin("Militus.HungToDry", "Hung to Dry", "1.15.0")]
     [BepInDependency("ainavt.lc.lethalconfig", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("evaisa.lethallib", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("com.github.teamxiaolan.dawnlib", BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;
@@ -170,10 +171,13 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> JumpingSpiderPrey;
         internal static ConfigEntry<bool> JumpingSpiderLatch;
         internal static ConfigEntry<bool> JumpingSpiderTrees;
+        internal static ConfigEntry<bool> JumpingSpiderWalls;
+        internal static ConfigEntry<float> JumpingSpiderWallChance;
         internal static ConfigEntry<bool> JumpingSpiderHunger;
         internal static ConfigEntry<float> JumpingSpiderHungerPerMinute;
         internal static ConfigEntry<float> JumpingSpiderSnakeDelay;
         internal static ConfigEntry<bool> JumpingSpiderStowaway;
+        internal static ConfigEntry<bool> JumpingSpiderRagdoll;
         internal static ConfigEntry<float> VenomedCutMultiplier;
         internal static ConfigEntry<float> KnifeCutMultiplier;
         internal static ConfigEntry<float> CutDownSeconds;                      // how long the key must be held
@@ -521,6 +525,12 @@ namespace SpiderCocoon
             JumpingSpiderTrees = Config.Bind(
                 "Jumping", "JumpingSpiderTrees", true,
                 "On moons with trees, a jumping spider sometimes leaps on to a trunk, hops between trunks and comes down again. Only the host's setting matters.");
+            JumpingSpiderWalls = Config.Bind(
+                "Jumping", "JumpingSpiderWalls", true,
+                "A jumping spider sometimes leaps on to a wall, a power pole or the underside of a walkway, clings there a while turning about, and comes down again; the stowaway now and then sits on the ship's wall. On a flooded moon a spider that wants the ship uses walls, poles and ledges to leap across the water. Only the host's setting matters.");
+            JumpingSpiderWallChance = Config.Bind(
+                "Jumping", "JumpingSpiderWallChance", 0.25f,
+                new ConfigDescription("How likely one of a jumping spider's hops is to become a leap on to a wall or ceiling, when there is a clear one in reach (0 to 1). Only the host's setting matters.", new AcceptableValueRange<float>(0f, 1f)));
             JumpingSpiderHunger = Config.Bind(
                 "Jumping", "JumpingSpiderHunger", true,
                 "A jumping spider has an appetite: it only hunts manticoils when it is hungry, and a good meal keeps it content for several minutes. Off = it hunts again a minute or two after every meal. Only the host's setting matters.");
@@ -533,6 +543,12 @@ namespace SpiderCocoon
             JumpingSpiderStowaway = Config.Bind(
                 "Jumping", "JumpingSpiderStowaway", true,
                 "The jumping spider can now cloak itself to get where it wants to go. Only the host's setting matters.");
+            JumpingSpiderRagdoll = Config.Bind(
+                "Jumping", "JumpingSpiderRagdoll", true,
+                "A jumping spider that is killed goes limp and tumbles to the ground, legs and all, instead of lying stiff on its back. Where its body ends up is the same for everyone; how the legs fall is worked out by each player's game. Only the host's setting matters.");
+            FestiveHats.Bind(Config);
+            SpiderFetch.Bind(Config);
+            SpiderFavourite.Bind(Config);
             FixManticoilDeath = Config.Bind(
                 "Manticoil", "FixManticoilDeath", true,
                 "A dead manticoil's body keeps rolling and turning on the ground and never lies still (and one that dies in flight keeps playing its 'falling from the sky' animation). With this on, a flying one is switched to its landed pose and every dead manticoil is stopped where it lies about 2.5 seconds after it dies.");
@@ -829,6 +845,8 @@ namespace SpiderCocoon
             CocoonRunner.Ensure(); // exists from startup so the network messages are ready before the first catch
             Harmony harmony = new Harmony("Militus.HungToDry");
             harmony.PatchAll();
+            JumpingSpiderAI.InstallWallHooks();
+            FestiveHats.Register();
             if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(JumpingSpiderEntity.LibGuid))
             {
                 try { JumpingSpiderEntity.Register(); }
@@ -838,7 +856,7 @@ namespace SpiderCocoon
             try
             {
                 // Webs ignore wrapped-up players: patch the web trigger's enter/stay/exit by name.
-                Type webTrigger = AccessTools.TypeByName("SandSpiderWebTrap");
+                Type webTrigger = typeof(SandSpiderWebTrap);
                 if (webTrigger != null)
                 {
                     foreach (string m in new[] { "OnTriggerStay" }) // the only place a web catches a player
@@ -872,7 +890,7 @@ namespace SpiderCocoon
             try
             {
                 // A wrapped-up player (and the stand-in body the spider carries) must not set off landmines.
-                Type mine = AccessTools.TypeByName("Landmine");
+                Type mine = typeof(Landmine);
                 if (mine != null)
                 {
                     foreach (string m in new[] { "OnTriggerEnter", "OnTriggerExit" })
@@ -892,7 +910,7 @@ namespace SpiderCocoon
             try
             {
                 // Turrets and spike traps look for the real body, which is hidden (but still there) while wrapped.
-                Type turret = AccessTools.TypeByName("Turret");
+                Type turret = typeof(Turret);
                 if (turret != null)
                 {
                     System.Reflection.MethodBase mb = AccessTools.Method(turret, "CheckForPlayersInLineOfSight", new[] { typeof(float), typeof(bool) });
@@ -904,7 +922,7 @@ namespace SpiderCocoon
                     if (tl != null) harmony.Patch(tl, prefix: new HarmonyMethod(typeof(HazardIgnorePatch), "TurretLosPrefix"));
                     else Log.LogWarning("Could not find the turret's aim code; a turret may keep aiming at a wrapped player.");
                 }
-                Type spike = AccessTools.TypeByName("SpikeRoofTrap");
+                Type spike = typeof(SpikeRoofTrap);
                 if (spike != null)
                 {
                     System.Reflection.MethodBase mb = AccessTools.Method(spike, "OnTriggerStay", new[] { typeof(Collider) });
@@ -956,7 +974,7 @@ namespace SpiderCocoon
             {
                 Log.LogWarning("Could not patch monster targeting: " + e.Message);
             }
-            Log.LogInfo("Hung to Dry 1.14.0 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
+            Log.LogInfo("Hung to Dry 1.15.0 loaded (spider camera, death timer, cut-down rescue, anti-stall).");
         }
     }
 
@@ -1570,15 +1588,6 @@ namespace SpiderCocoon
             return false;
         }
 
-        // The spider keeps these private, so we reach them through reflection.
-        private static readonly MethodInfo GrabBodyMethod = AccessTools.Method(typeof(SandSpiderAI), "GrabBody");
-        private static readonly MethodInfo CancelSpoolingMethod = AccessTools.Method(typeof(SandSpiderAI), "CancelSpoolingBody");
-        private static readonly FieldInfo SpooledField = AccessTools.Field(typeof(SandSpiderAI), "spooledPlayerBody");
-        private static readonly FieldInfo HeldBodyField = AccessTools.Field(typeof(SandSpiderAI), "currentlyHeldBody");
-        private static readonly FieldInfo SpoolingField = AccessTools.Field(typeof(SandSpiderAI), "spoolingPlayerBody");
-        private static readonly MethodInfo HangBodyMethod = AccessTools.Method(typeof(SandSpiderAI), "HangBodyFromCeiling");
-        private static readonly FieldInfo StunField = AccessTools.Field(typeof(EnemyAI), "stunNormalizedTimer");
-        private static readonly FieldInfo CoroutineField = AccessTools.Field(typeof(SandSpiderAI), "turnBodyIntoWebCoroutine");
 
         public static bool IsCocooned(PlayerControllerB player)
         {
@@ -1798,7 +1807,6 @@ namespace SpiderCocoon
         }
 
         private static bool swayLogged;
-        internal static readonly FieldInfo CameraUpField = AccessTools.Field(typeof(PlayerControllerB), "cameraUp");
 
         // The last few seconds of the venom: the player cannot hold still. The view drifts left and right and up and down,
         // building up until they drop. The body is no longer pushed sideways.
@@ -1818,11 +1826,7 @@ namespace SpiderCocoon
                 float yawRate = (Mathf.Sin(t * 1.7f) + 0.6f * Mathf.Sin(t * 3.1f + 1f)) * 60f * power;      // degrees per second
                 float pitchRate = (Mathf.Sin(t * 2.3f + 2f) + 0.5f * Mathf.Sin(t * 4.1f)) * 30f * power;
                 victim.transform.Rotate(0f, yawRate * dt, 0f, Space.World);
-                if (CameraUpField != null)
-                {
-                    float up = (float)CameraUpField.GetValue(victim);
-                    CameraUpField.SetValue(victim, Mathf.Clamp(up + pitchRate * dt, -60f, 60f));
-                }
+                victim.cameraUp = Mathf.Clamp(victim.cameraUp + pitchRate * dt, -60f, 60f);
             }
             catch (Exception) { }
         }
@@ -1951,7 +1955,7 @@ namespace SpiderCocoon
         {
             if (spider == null || spider.isEnemyDead || !spider.IsOwner) return;
             spider.targetPlayer = null;
-            if (WatchFromDistanceField != null) WatchFromDistanceField.SetValue(spider, false);
+            spider.watchFromDistance = false;
             spider.SwitchToBehaviourState(0);
             Ceiling.CS cs = Ceiling.Get(spider, false);
             if (cs != null) { cs.M = Ceiling.Mode.Walk; cs.HasNode = false; cs.Frozen = false; cs.Since = Time.time; }
@@ -1975,7 +1979,7 @@ namespace SpiderCocoon
                 foreach (SandSpiderAI sp in UnityEngine.Object.FindObjectsOfType<SandSpiderAI>())
                 {
                     if (sp == null || sp == dead || sp.isEnemyDead || !SpiderCanReach(sp, victim)) continue;
-                    if (HeldBodyField != null && HeldBodyField.GetValue(sp) != null) continue; // already busy with someone
+                    if (sp.currentlyHeldBody != null) continue; // already busy with someone
                     float d = Vector3.Distance(sp.transform.position, victim.transform.position);
                     if (d < bestD) { bestD = d; best = sp; }
                 }
@@ -2124,7 +2128,6 @@ namespace SpiderCocoon
 
         // Is another monster (Masked, Bracken, Bush Wolf, Puma...) already killing this player? Such a monster takes priority over the
         // venom and the wrap: being caught like that means death, as in the unmodified game.
-        private static readonly Dictionary<Type, FieldInfo> SpecialAnimField = new Dictionary<Type, FieldInfo>();
         internal static bool CaughtByOtherMonster(PlayerControllerB v, out string by)
         {
             by = null;
@@ -2150,10 +2153,7 @@ namespace SpiderCocoon
                         }
                         continue;
                     }
-                    Type t = e.GetType();
-                    FieldInfo f;
-                    if (!SpecialAnimField.TryGetValue(t, out f)) { f = AccessTools.Field(t, "inSpecialAnimationWithPlayer"); SpecialAnimField[t] = f; }
-                    if (f != null && f.GetValue(e) as PlayerControllerB == v) { by = t.Name; return true; }
+                    if (e.inSpecialAnimationWithPlayer == v) { by = e.GetType().Name; return true; }
                 }
             }
             catch (Exception) { }
@@ -2202,10 +2202,10 @@ namespace SpiderCocoon
             // The game's own "stop wrapping" code stops the wrapping routine but forgets to clear its
             // reference to it, and the spider then never wraps (or hangs) a body again. Clear it,
             // unless the spider is genuinely in the middle of wrapping.
-            if (!(bool)SpoolingField.GetValue(spider)) CoroutineField.SetValue(spider, null);
+            if (!spider.spoolingPlayerBody) spider.turnBodyIntoWebCoroutine = null;
 
-            SpooledField.SetValue(spider, false);
-            GrabBodyMethod.Invoke(spider, new object[] { body });
+            spider.spooledPlayerBody = false;
+            spider.GrabBody(body);
             spider.GrabBodyServerRpc((int)victim.playerClientId);
             spider.targetPlayer = null; // the frozen player is not a chase target any more
             spider.SwitchToBehaviourState(1);
@@ -2214,14 +2214,12 @@ namespace SpiderCocoon
             if (alreadyWrapped)
             {
                 // Picking up a cocoon that is already wrapped: no wrap animation, straight on to hanging it.
-                SpooledField.SetValue(spider, true);
+                spider.spooledPlayerBody = true;
                 Plugin.Log.LogInfo("Spider picks the wrapped cocoon back up (no second wrap).");
             }
             else if (Plugin.WrapOnCatch.Value) StartWrap(spider, "at the catch");
         }
 
-        private static readonly FieldInfo WatchFromDistanceField = AccessTools.Field(typeof(SandSpiderAI), "watchFromDistance");
-        private static readonly FieldInfo ChaseTimerField = AccessTools.Field(typeof(SandSpiderAI), "chaseTimer");
 
         // The victim has collapsed where they stand and the spider is some way off: let it walk over to the
         // body and grab it there, instead of the body jumping to the spider. Only the spider's owner steers it.
@@ -2255,8 +2253,8 @@ namespace SpiderCocoon
                 // Keep it chasing this player (the game would otherwise give up or go back to its lair).
                 if (spider.currentBehaviourStateIndex != 2) spider.SwitchToBehaviourState(2);
                 spider.targetPlayer = victim;
-                if (WatchFromDistanceField != null) WatchFromDistanceField.SetValue(spider, false);
-                if (ChaseTimerField != null) ChaseTimerField.SetValue(spider, 12.5f);
+                spider.watchFromDistance = false;
+                spider.chaseTimer = 12.5f;
                 if (toBody)
                 {
                     // walk to the cocoon itself (the per-frame patch keeps the game from steering it back to the player)
@@ -2446,7 +2444,6 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Log.LogWarning("Hang check failed: " + e.Message); }
         }
 
-        private static readonly MethodInfo WrapMethod = AccessTools.Method(typeof(SandSpiderAI), "turnBodyIntoWeb");
 
         // Starts the spider's own wrapping routine now (it normally only does this once it is home)
         // and tells the other games to do the same. The game freezes the spider while it wraps.
@@ -2454,10 +2451,10 @@ namespace SpiderCocoon
         {
             try
             {
-                if ((bool)SpooledField.GetValue(spider) || (bool)SpoolingField.GetValue(spider)) return;
-                if (CoroutineField.GetValue(spider) != null) return;
-                if (HeldBodyField.GetValue(spider) == null) return;
-                CoroutineField.SetValue(spider, spider.StartCoroutine((IEnumerator)WrapMethod.Invoke(spider, null)));
+                if (spider.spooledPlayerBody || spider.spoolingPlayerBody) return;
+                if (spider.turnBodyIntoWebCoroutine != null) return;
+                if (spider.currentlyHeldBody == null) return;
+                spider.turnBodyIntoWebCoroutine = spider.StartCoroutine(spider.turnBodyIntoWeb());
                 spider.SpiderTurnBodyIntoWebServerRpc();
                 Plugin.Log.LogInfo("Spider wraps the victim " + why + ".");
                 if (Plugin.DebugLogging.Value && Plugin.VerboseLogs.Value) CocoonRunner.Run(RollProbe(spider));
@@ -2481,14 +2478,14 @@ namespace SpiderCocoon
                     next += 0.25f;
                     try
                     {
-                        DeadBodyInfo b = HeldBodyField.GetValue(spider) as DeadBodyInfo;
+                        DeadBodyInfo b = spider.currentlyHeldBody;
                         Transform mt = spider.mouthTarget;
                         Transform limb = b != null && b.attachedLimb != null ? b.attachedLimb.transform : null;
                         string mouth = "-", body = "-"; float dm = 0f, dl = 0f;
                         if (mt != null) { mouth = mt.eulerAngles.ToString("0"); if (have) dm = Quaternion.Angle(lastMouth, mt.rotation); lastMouth = mt.rotation; }
                         if (limb != null) { body = limb.eulerAngles.ToString("0"); if (have) dl = Quaternion.Angle(lastLimb, limb.rotation); lastLimb = limb.rotation; }
                         have = mt != null && limb != null;
-                        Plugin.Log.LogInfo("Roll probe t=" + (Time.time - t0).ToString("0.00") + " mouth " + mouth + " (turned " + dm.ToString("0") + " deg) | body limb " + body + " (turned " + dl.ToString("0") + " deg) | match=" + (b != null ? b.matchPositionExactly.ToString() : "-") + " spooling=" + SpoolingField.GetValue(spider) + " spooled=" + SpooledField.GetValue(spider));
+                        Plugin.Log.LogInfo("Roll probe t=" + (Time.time - t0).ToString("0.00") + " mouth " + mouth + " (turned " + dm.ToString("0") + " deg) | body limb " + body + " (turned " + dl.ToString("0") + " deg) | match=" + (b != null ? b.matchPositionExactly.ToString() : "-") + " spooling=" + spider.spoolingPlayerBody + " spooled=" + spider.spooledPlayerBody);
                     }
                     catch (Exception) { }
                 }
@@ -2498,7 +2495,7 @@ namespace SpiderCocoon
 
         private static bool SpiderHoldsBody(SandSpiderAI spider)
         {
-            return spider != null && HeldBodyField.GetValue(spider) != null;
+            return spider != null && spider.currentlyHeldBody != null;
         }
 
         // Waits (up to 10 s) until this game has given the spider its body. Returns via 'ready'.
@@ -2517,10 +2514,10 @@ namespace SpiderCocoon
         {
             bool ok = false;
             yield return CocoonRunnerWait(spider, r => ok = r);
-            if (!ok || CoroutineField.GetValue(spider) != null) yield break;
+            if (!ok || spider.turnBodyIntoWebCoroutine != null) yield break;
             try
             {
-                CoroutineField.SetValue(spider, spider.StartCoroutine((IEnumerator)WrapMethod.Invoke(spider, null)));
+                spider.turnBodyIntoWebCoroutine = spider.StartCoroutine(spider.turnBodyIntoWeb());
             }
             catch (Exception e)
             {
@@ -2541,7 +2538,7 @@ namespace SpiderCocoon
             // Let a late wrap start, then let it finish before hanging, as on the spider's own game.
             yield return new WaitForSeconds(0.3f);
             float waited = 0f;
-            while (spider != null && CoroutineField.GetValue(spider) != null && waited < 8f)
+            while (spider != null && spider.turnBodyIntoWebCoroutine != null && waited < 8f)
             {
                 waited += Time.deltaTime;
                 yield return null;
@@ -2549,7 +2546,7 @@ namespace SpiderCocoon
             if (spider == null || spider.isEnemyDead || !SpiderHoldsBody(spider)) yield break;
             try
             {
-                HangBodyMethod.Invoke(spider, null);
+                spider.HangBodyFromCeiling();
             }
             catch (Exception e)
             {
@@ -2775,9 +2772,7 @@ namespace SpiderCocoon
         {
             try
             {
-                Type doorType = AccessTools.TypeByName("DoorLock");
-                if (doorType == null) { Plugin.Log.LogInfo("Doors " + when + ": no DoorLock type."); return; }
-                UnityEngine.Object[] doors = UnityEngine.Object.FindObjectsOfType(doorType, true);
+                UnityEngine.Object[] doors = UnityEngine.Object.FindObjectsOfType(typeof(DoorLock), true);
                 GameNetworkManager gnm = GameNetworkManager.Instance;
                 Vector3 me = gnm != null && gnm.localPlayerController != null ? gnm.localPlayerController.transform.position : Vector3.zero;
                 int inactive = 0, noVisible = 0, noCollider = 0;
@@ -2862,10 +2857,10 @@ namespace SpiderCocoon
                 // If the spider is still holding / wrapping this body, make it let go first,
                 // otherwise its wrapping routine would hit a destroyed object.
                 SandSpiderAI spider = state.Spider;
-                if (spider != null && !spider.isEnemyDead && HeldBodyField.GetValue(spider) == (object)p.deadBody)
+                if (spider != null && !spider.isEnemyDead && spider.currentlyHeldBody == (object)p.deadBody)
                 {
-                    CancelSpoolingMethod.Invoke(spider, null);
-                    CoroutineField.SetValue(spider, null); // same game quirk as above
+                    spider.CancelSpoolingBody();
+                    spider.turnBodyIntoWebCoroutine = null; // same game quirk as above
                 }
                 if (teleportToBody && (state.Hung || state.Dropped) && IsLocal(p))
                 {
@@ -2923,11 +2918,11 @@ namespace SpiderCocoon
                         Plugin.Log.LogWarning("Spider diagnostic: player " + s.Player.playerClientId
                             + " wrapped 25s but not hung. state=" + spider.currentBehaviourStateIndex
                             + " owner=" + spider.IsOwner
-                            + " spooling=" + SpoolingField.GetValue(spider)
-                            + " spooled=" + SpooledField.GetValue(spider)
-                            + " wrapRoutineSet=" + (CoroutineField.GetValue(spider) != null)
-                            + " holdingTheirBody=" + (HeldBodyField.GetValue(spider) == (object)s.Player.deadBody)
-                            + " stunTimer=" + (StunField != null ? StunField.GetValue(spider) : null));
+                            + " spooling=" + spider.spoolingPlayerBody
+                            + " spooled=" + spider.spooledPlayerBody
+                            + " wrapRoutineSet=" + (spider.turnBodyIntoWebCoroutine != null)
+                            + " holdingTheirBody=" + (spider.currentlyHeldBody == (object)s.Player.deadBody)
+                            + " stunTimer=" + spider.stunNormalizedTimer);
                     }
                     catch (Exception e)
                     {
@@ -2950,7 +2945,7 @@ namespace SpiderCocoon
                 if (LyingOnGround(s)) { s.LostSince = -1f; s.StillSince = -1f; continue; } // dropped on purpose: no safety net
 
                 DeadBodyInfo body = s.Player.deadBody;
-                if (body == null || HeldBodyField.GetValue(spider) != (object)body)
+                if (body == null || spider.currentlyHeldBody != (object)body)
                 {
                     s.StillSince = -1f;
                     // The spider let go of the body before hanging it (the game does this when the
@@ -2975,8 +2970,8 @@ namespace SpiderCocoon
                 s.LostSince = -1f;
 
                 // Wrapping the body (and being stunned) are legitimate reasons to stand still.
-                bool busy = (bool)SpoolingField.GetValue(spider);
-                if (StunField != null && (float)StunField.GetValue(spider) > 0f) busy = true;
+                bool busy = spider.spoolingPlayerBody;
+                if (spider.stunNormalizedTimer > 0f) busy = true;
 
                 Vector3 pos = spider.meshContainer != null ? spider.meshContainer.position : spider.transform.position;
                 bool carriedLong = !busy && Plugin.CarryTimeoutSeconds.Value > 0f && Time.time - s.BeganAt >= Plugin.CarryTimeoutSeconds.Value;
@@ -2991,7 +2986,7 @@ namespace SpiderCocoon
                 if (!stuckStill && !carriedTooLong) continue;
 
                 // Stalled before it ever wrapped the victim: wrap first, then hang (the wrap counts as busy).
-                if (!s.NetWrapped && !(bool)SpooledField.GetValue(spider))
+                if (!s.NetWrapped && !spider.spooledPlayerBody)
                 {
                     s.NetWrapped = true;
                     s.StillSince = Time.time;
@@ -3003,7 +2998,7 @@ namespace SpiderCocoon
                 s.StillSince = -1f;
                 try
                 {
-                    HangBodyMethod.Invoke(spider, null);
+                    spider.HangBodyFromCeiling();
                     spider.SpiderHangBodyServerRpc();
                     spider.targetPlayer = null;
                     if (spider.currentBehaviourStateIndex == 2) spider.SwitchToBehaviourState(0);
@@ -3038,7 +3033,7 @@ namespace SpiderCocoon
                 {
                     CocoonState s = kv.Value;
                     if (s.Spider != spider || s.Hung || s.Player == null || s.Player.deadBody == null) continue;
-                    if (HeldBodyField.GetValue(spider) != (object)s.Player.deadBody) continue;
+                    if (spider.currentlyHeldBody != (object)s.Player.deadBody) continue;
                     if (Time.time - s.LastDropAt < 1.5f) return;
                     s.LastDropAt = Time.time;
                     Plugin.Log.LogInfo("Spider hit by player " + attacker.playerClientId + " while carrying player " + kv.Key + ": dropping them to fight back.");
@@ -3062,7 +3057,7 @@ namespace SpiderCocoon
                 CocoonState s = kv.Value;
                 SandSpiderAI spider = s.Spider;
                 if (spider == null || spider.isEnemyDead || s.Hung || s.Player == null || s.Player.deadBody == null) continue;
-                if (HeldBodyField.GetValue(spider) != (object)s.Player.deadBody) continue;
+                if (spider.currentlyHeldBody != (object)s.Player.deadBody) continue;
                 Plugin.Log.LogInfo("Fake hit key: dropping player " + kv.Key + " as if the spider had been hit.");
                 s.LastDropAt = Time.time;
                 CocoonNet.RequestDrop(kv.Key, 255);
@@ -3107,11 +3102,11 @@ namespace SpiderCocoon
             try
             {
                 if (spider != null && !spider.isEnemyDead && s.Player != null && s.Player.deadBody != null
-                    && HeldBodyField.GetValue(spider) == (object)s.Player.deadBody)
+                    && spider.currentlyHeldBody == (object)s.Player.deadBody)
                 {
-                    s.WasSpooled = (bool)SpooledField.GetValue(spider);
-                    CancelSpoolingMethod.Invoke(spider, null);
-                    CoroutineField.SetValue(spider, null); // same game quirk as elsewhere
+                    s.WasSpooled = spider.spooledPlayerBody;
+                    spider.CancelSpoolingBody();
+                    spider.turnBodyIntoWebCoroutine = null; // same game quirk as elsewhere
                 }
                 Plugin.Log.LogInfo("Player " + victimId + " was dropped by the spider (this is my own player: " + IsLocal(s.Player) + ").");
 
@@ -3122,8 +3117,8 @@ namespace SpiderCocoon
                     if (attacker != null && !attacker.isPlayerDead)
                     {
                         spider.targetPlayer = attacker;
-                        if (WatchFromDistanceField != null) WatchFromDistanceField.SetValue(spider, false);
-                        if (ChaseTimerField != null) ChaseTimerField.SetValue(spider, 12.5f);
+                        spider.watchFromDistance = false;
+                        spider.chaseTimer = 12.5f;
                         spider.SwitchToBehaviourState(2);
                     }
                     if (!s.RegrabActive && !s.NoRegrab) { s.RegrabActive = true; CocoonRunner.Run(RegrabAfterChase(s, spider)); }
@@ -3156,7 +3151,7 @@ namespace SpiderCocoon
                 if (!Active.TryGetValue((int)s.Player.playerClientId, out cur) || cur != s) yield break;
                 if (!LyingOnGround(s)) yield break; // picked up by something else, hung, or freed
                 // Busy carrying somebody else (it bit the attacker, say): leave this one on the ground for now.
-                object heldNow = HeldBodyField.GetValue(spider);
+                object heldNow = spider.currentlyHeldBody;
                 if (heldNow != null && heldNow != (object)s.Player.deadBody) { yield return new WaitForSeconds(1f); continue; }
                 // Do not go back for the cocoon while someone is still hitting it: wait for a quiet moment.
                 if (Time.time - s.LastDropAt >= Plugin.DropChaseSeconds.Value) break;
@@ -3329,10 +3324,10 @@ namespace SpiderCocoon
             try
             {
                 SandSpiderAI spider = state != null ? state.Spider : null;
-                if (spider != null && !spider.isEnemyDead && HeldBodyField.GetValue(spider) == (object)body)
+                if (spider != null && !spider.isEnemyDead && spider.currentlyHeldBody == (object)body)
                 {
-                    CancelSpoolingMethod.Invoke(spider, null);
-                    CoroutineField.SetValue(spider, null);
+                    spider.CancelSpoolingBody();
+                    spider.turnBodyIntoWebCoroutine = null;
                 }
                 if (state != null) BrackenThief.ReleaseCarry(state, body);
                 Transform hangPoint = body.attachedTo;
@@ -3569,31 +3564,6 @@ namespace SpiderCocoon
         // corpse could never be picked up. Only the host creates it, like the game does.
         static float corpseDumpAt = -1f;
 
-        // The game's "bodyID" is either a plain int or a network variable holding one; handle both.
-        static bool ReadBodyId(FieldInfo f, object inst, out int id)
-        {
-            id = -1;
-            object v = f.GetValue(inst);
-            if (v is int) { id = (int)v; return true; }
-            if (v == null) return false;
-            PropertyInfo vp = v.GetType().GetProperty("Value");
-            if (vp == null) return false;
-            object val = vp.GetValue(v, null);
-            if (!(val is int)) return false;
-            id = (int)val;
-            return true;
-        }
-
-        static bool WriteBodyId(FieldInfo f, object inst, int id)
-        {
-            if (f.FieldType == typeof(int)) { f.SetValue(inst, id); return true; }
-            object v = f.GetValue(inst);
-            PropertyInfo vp = v != null ? v.GetType().GetProperty("Value") : null;
-            if (vp == null) return false;
-            vp.SetValue(v, id, null);
-            return true;
-        }
-
         // With DebugLogging on, 3 s after a wrapped player dies, write down what the game thinks of every
         // dead body and every pick-up object (so a body that cannot be picked up can be diagnosed).
         static readonly List<CocoonState> PendingStandIns = new List<CocoonState>();
@@ -3743,16 +3713,11 @@ namespace SpiderCocoon
                 if (sor.ragdollGrabbableObjectPrefab == null) { Plugin.Log.LogWarning("Corpse pick-up: the game has no ragdoll grabbable prefab."); return; }
                 int id = (int)p.playerClientId;
 
-                stage = "find bodyID";
-                FieldInfo bodyIdField = typeof(RagdollGrabbableObject).GetField("bodyID", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                if (bodyIdField == null) { Plugin.Log.LogWarning("Corpse pick-up: RagdollGrabbableObject.bodyID not found."); return; }
-
                 stage = "look for an existing one";
                 foreach (RagdollGrabbableObject r in UnityEngine.Object.FindObjectsOfType<RagdollGrabbableObject>())
                 {
                     if (r == null) continue;
-                    int existing;
-                    if (ReadBodyId(bodyIdField, r, out existing) && existing == id) { Plugin.Dbg("Corpse pick-up: player " + id + " already has a grabbable body."); return; }
+                    if (r.bodyID == id) { Plugin.Dbg("Corpse pick-up: player " + id + " already has a grabbable body."); return; }
                 }
 
                 stage = "create";
@@ -3778,11 +3743,7 @@ namespace SpiderCocoon
                 netObj.Spawn(false);
 
                 stage = "set bodyID";
-                if (!WriteBodyId(bodyIdField, rg, id))
-                {
-                    Plugin.Log.LogWarning("Corpse pick-up: could not set bodyID (field type " + bodyIdField.FieldType.Name + ").");
-                    return;
-                }
+                rg.bodyID = id;
                 Plugin.Log.LogInfo("Player " + id + " died in a cocoon: made their body pick-up-able.");
             }
             catch (Exception e)
@@ -4417,8 +4378,15 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(MaskCorpse.Name, MaskCorpse.OnMessage);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoveName, JumpingSpiderAI.OnMove);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoodName, JumpingSpiderAI.OnMood);
+                mm.RegisterNamedMessageHandler(JumperRagdoll.Name, JumperRagdoll.OnMessage);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.GrabName, JumpingSpiderAI.OnGrab);
                 mm.RegisterNamedMessageHandler(Stowaway.Name, Stowaway.OnMessage);
+                mm.RegisterNamedMessageHandler(HatWear.Name, HatWear.OnMessage);
+                mm.RegisterNamedMessageHandler(SpiderFetch.Name, SpiderFetch.OnMessage);
+                mm.RegisterNamedMessageHandler(JumpingSpiderAI.StudyName, JumpingSpiderAI.OnStudy);
+                mm.RegisterNamedMessageHandler(Stowaway.PetName, Stowaway.OnPet);
+                mm.RegisterNamedMessageHandler(SpiderFavourite.Name, SpiderFavourite.OnMessage);
+                mm.RegisterNamedMessageHandler(SpiderPet.RenameName, SpiderPet.OnRename);
                 mm.RegisterNamedMessageHandler(SpiderDancing.DancerName, SpiderDancing.OnDancer);
                 mm.RegisterNamedMessageHandler(VersionCheck.Name, VersionCheck.OnMessage);
                 mm.RegisterNamedMessageHandler(ReleaseName, OnRelease);
@@ -5158,7 +5126,7 @@ namespace SpiderCocoon
                     body.bodyParts[bp].isKinematic = false;
                     body.bodyParts[bp].freezeRotation = false;
                 }
-                HarmonyLib.AccessTools.Field(typeof(DeadBodyInfo), "wasMatchingPosition")?.SetValue(body, false);
+                body.wasMatchingPosition = false;
                 Transform grip = b.rightHandGrip;
                 bool dragging = false;
                 string style = Plugin.BrackenCarryStyle.Value ?? "Shoulder";
@@ -5996,12 +5964,10 @@ namespace SpiderCocoon
         {
             try
             {
-                System.Reflection.MethodInfo leave = AccessTools.Method(typeof(SandSpiderWebTrap), "PlayerLeaveWeb");
-                System.Reflection.FieldInfo hindering = AccessTools.Field(typeof(SandSpiderWebTrap), "hinderingLocalPlayer");
                 foreach (SandSpiderWebTrap web in UnityEngine.Object.FindObjectsOfType<SandSpiderWebTrap>())
                 {
                     if (web == null) continue;
-                    if (leave != null && hindering != null && (bool)hindering.GetValue(web)) leave.Invoke(web, new object[] { victim });
+                    if (web.hinderingLocalPlayer) web.PlayerLeaveWeb(victim);
                     else if (web.currentTrappedPlayer == victim) web.currentTrappedPlayer = null;
                 }
             }
@@ -6013,9 +5979,6 @@ namespace SpiderCocoon
 
         // True while the game itself is slowing the local player on purpose: standing in quicksand or water
         // (QuicksandTrigger.sinkingLocalPlayer) or held by Cadaver Bloom (CadaverGrowthAI.hinderingLocalPlayer).
-        static System.Reflection.FieldInfo cadaverHinderF;
-        static Type cadaverT;
-        static bool cadaverLooked;
         internal static bool SlowedByGame(PlayerControllerB p)
         {
             try
@@ -6024,15 +5987,8 @@ namespace SpiderCocoon
                 if (p.isSinking) return true;
                 foreach (QuicksandTrigger q in UnityEngine.Object.FindObjectsOfType<QuicksandTrigger>())
                     if (q != null && q.sinkingLocalPlayer) return true;
-                if (!cadaverLooked)
-                {
-                    cadaverLooked = true;
-                    cadaverT = AccessTools.TypeByName("CadaverGrowthAI");
-                    if (cadaverT != null) cadaverHinderF = AccessTools.Field(cadaverT, "hinderingLocalPlayer");
-                }
-                if (cadaverT != null && cadaverHinderF != null)
-                    foreach (UnityEngine.Object c in UnityEngine.Object.FindObjectsOfType(cadaverT))
-                        if (c != null && (bool)cadaverHinderF.GetValue(c)) return true;
+                foreach (CadaverGrowthAI c in UnityEngine.Object.FindObjectsOfType<CadaverGrowthAI>())
+                    if (c != null && c.hinderingLocalPlayer) return true;
             }
             catch (Exception) { }
             return false;
@@ -6044,17 +6000,14 @@ namespace SpiderCocoon
         {
             try
             {
-                System.Reflection.MethodInfo leave = AccessTools.Method(typeof(SandSpiderWebTrap), "PlayerLeaveWeb");
-                System.Reflection.FieldInfo hindering = AccessTools.Field(typeof(SandSpiderWebTrap), "hinderingLocalPlayer");
-                if (leave == null || hindering == null) return;
                 bool stillHeld = false;
                 foreach (SandSpiderWebTrap web in UnityEngine.Object.FindObjectsOfType<SandSpiderWebTrap>())
                 {
-                    if (web == null || !(bool)hindering.GetValue(web)) continue;
+                    if (web == null || !web.hinderingLocalPlayer) continue;
                     Collider area = web.GetComponent<Collider>();
                     bool inside = area != null && p.thisController != null && area.bounds.Intersects(p.thisController.bounds);
                     if (inside) { stillHeld = true; continue; }
-                    leave.Invoke(web, new object[] { p });
+                    web.PlayerLeaveWeb(p);
                     Plugin.Log.LogInfo("Freed the player from a web that was still slowing them after they had left it.");
                 }
                 if (!stillHeld && !SlowedByGame(p) && (p.isMovementHindered != 0 || Mathf.Abs(p.hinderedMultiplier - 1f) > 0.01f))
@@ -6263,7 +6216,6 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.DoAIInterval))]
     internal static class SpiderAvoidWeaponPatch
     {
-        private static readonly System.Reflection.FieldInfo HeldBody = AccessTools.Field(typeof(SandSpiderAI), "currentlyHeldBody");
         private static float nextPlan;
         private static float nextDbg;
         private static Vector3 lastDest;
@@ -6272,7 +6224,6 @@ namespace SpiderCocoon
         private static bool hasHide;
         private static Vector3 fallbackDest;
         private static float episodeStart, stuckSince;
-        internal static readonly System.Reflection.MethodInfo CalcMeshPath = AccessTools.Method(typeof(SandSpiderAI), "CalculateSpiderPathToPosition");
         private static bool hasBad;
         private static Vector3 badSpot;
 
@@ -6362,7 +6313,7 @@ namespace SpiderCocoon
                     return true;
                 }
                 // Really busy carrying a body: leave it to the game. (State 1 alone is not enough: it also means "heading home".)
-                if (__instance.currentBehaviourStateIndex == 1 && HeldBody != null && HeldBody.GetValue(__instance) != null)
+                if (__instance.currentBehaviourStateIndex == 1 && __instance.currentlyHeldBody != null)
                 {
                     if (Plugin.DebugLogging.Value && Plugin.VerboseLogs.Value && Time.time >= nextDbg) { nextDbg = Time.time + 1f; Plugin.Dbg("Spider not avoiding: it is carrying a body."); }
                     return true;
@@ -6436,7 +6387,7 @@ namespace SpiderCocoon
                 __instance.SyncPositionToClients();
                 // The spider's VISIBLE body is steered by this call, which the game makes inside the interval we skipped.
                 // Without it the invisible nav agent runs off while the model stands still.
-                if (__instance.navigateMeshTowardsPosition && CalcMeshPath != null) CalcMeshPath.Invoke(__instance, null);
+                if (__instance.navigateMeshTowardsPosition) __instance.CalculateSpiderPathToPosition();
                 if (Plugin.DebugLogging.Value && Time.time >= nextDbg)
                 {
                     nextDbg = Time.time + 1f;
@@ -6599,14 +6550,6 @@ namespace SpiderCocoon
             int n = Mathf.Max(dead.Count, gone.Count);
             if (n > 0) Plugin.Dbg("Round over: forgot " + n + " of " + before + " trapdoor spider(s) that are gone.");
         }
-        private static readonly System.Reflection.MethodInfo CalcMeshPath = AccessTools.Method(typeof(SandSpiderAI), "CalculateSpiderPathToPosition");
-        private static readonly System.Reflection.FieldInfo HeldBody = AccessTools.Field(typeof(SandSpiderAI), "currentlyHeldBody");
-        private static readonly System.Reflection.FieldInfo ChaseTimerF = AccessTools.Field(typeof(SandSpiderAI), "chaseTimer");
-        private static readonly System.Reflection.FieldInfo TargetRotF = AccessTools.Field(typeof(SandSpiderAI), "meshContainerTargetRotation");
-        private static readonly System.Reflection.FieldInfo LookingWallF = AccessTools.Field(typeof(SandSpiderAI), "lookingForWallPosition");
-        private static readonly System.Reflection.FieldInfo ReachedWallF = AccessTools.Field(typeof(SandSpiderAI), "reachedWallPosition");
-        private static readonly System.Reflection.FieldInfo SpooledF = AccessTools.Field(typeof(SandSpiderAI), "spooledPlayerBody");
-        private static readonly System.Reflection.FieldInfo WatchF = AccessTools.Field(typeof(SandSpiderAI), "watchFromDistance");
 
         // No ordinary bite from a trapdoor spider that is in its burrow (any depth) or holding someone: on every game.
         internal static bool NoBite(SandSpiderAI s)
@@ -6735,7 +6678,7 @@ namespace SpiderCocoon
                 Vector3 away;
                 if (s == null || TrapdoorGrip.Gripping(s) || !TrapdoorBurrow.AwayFromHinge(s, out away)) return;
                 Quaternion want = Quaternion.LookRotation(away, Vector3.up);
-                if (TargetRotF != null) TargetRotF.SetValue(s, want);
+                s.meshContainerTargetRotation = want;
                 if (s.meshContainer != null) s.meshContainer.rotation = Quaternion.Slerp(s.meshContainer.rotation, want, Mathf.Clamp01(12f * Time.deltaTime));
             }
             catch (Exception) { }
@@ -6745,10 +6688,10 @@ namespace SpiderCocoon
         {
             try
             {
-                if (LookingWallF != null) LookingWallF.SetValue(s, false);
-                if (ReachedWallF != null) ReachedWallF.SetValue(s, false);
-                if (TargetRotF != null && s.meshContainer != null)
-                    TargetRotF.SetValue(s, Quaternion.Euler(0f, s.meshContainer.eulerAngles.y, 0f));
+                s.lookingForWallPosition = false;
+                s.reachedWallPosition = false;
+                if (s.meshContainer != null)
+                    s.meshContainerTargetRotation = Quaternion.Euler(0f, s.meshContainer.eulerAngles.y, 0f);
             }
             catch (Exception) { }
         }
@@ -6758,7 +6701,7 @@ namespace SpiderCocoon
         {
             try
             {
-                DeadBodyInfo b = HeldBody != null ? HeldBody.GetValue(s) as DeadBodyInfo : null;
+                DeadBodyInfo b = s.currentlyHeldBody;
                 if (b == null || b.bodyParts == null) { Plugin.Dbg("Cocoon dump (" + why + "): the spider holds no body."); return; }
                 int colOn = 0, kin = 0, detect = 0, n = 0;
                 float minY = float.MaxValue, maxY = float.MinValue;
@@ -6976,9 +6919,9 @@ namespace SpiderCocoon
                     if (b.attachedTo != a) b.attachedTo = a;
                     // the victim died down here (dormant, DeadStayHanging): the spider must stop "holding"
                     // the body, or its AI step hands control back to the game's own AI (wander, try to hang the body).
-                    if (st.Spider != null && HeldBody != null && Cocoon.Dormants.ContainsValue(st) && ReferenceEquals(HeldBody.GetValue(st.Spider), b))
+                    if (st.Spider != null && Cocoon.Dormants.ContainsValue(st) && ReferenceEquals(st.Spider.currentlyHeldBody, b))
                     {
-                        HeldBody.SetValue(st.Spider, null);
+                        st.Spider.currentlyHeldBody = null;
                         Plugin.Log.LogInfo("Trapdoor spider: its buried victim died; it lets go of the body and waits again.");
                     }
                 }
@@ -7055,7 +6998,7 @@ namespace SpiderCocoon
         // AI step while carrying the catch home (the game's own carrying logic is skipped meanwhile).
         private static bool ReturnHome(SandSpiderAI s, TD td)
         {
-            DeadBodyInfo held = HeldBody != null ? HeldBody.GetValue(s) as DeadBodyInfo : null;
+            DeadBodyInfo held = s.currentlyHeldBody;
             if (held == null) { td.M = Mode.Surfaced; return true; } // dropped it (hit, say): back to normal
             Vector3 here = s.transform.position;
             if (Vector3.Distance(here, td.RetPos) > 0.5f) { td.RetPos = here; td.RetStill = Time.time; }
@@ -7073,7 +7016,7 @@ namespace SpiderCocoon
             s.movingTowardsTargetPlayer = false;
             if (!s.inSpecialAnimation && s.agent.enabled && s.agent.isOnNavMesh) s.agent.SetDestination(td.Home);
             s.SyncPositionToClients();
-            if (s.navigateMeshTowardsPosition && CalcMeshPath != null) CalcMeshPath.Invoke(s, null);
+            if (s.navigateMeshTowardsPosition) s.CalculateSpiderPathToPosition();
             return false;
         }
 
@@ -7193,7 +7136,7 @@ namespace SpiderCocoon
             if (!Applies(s) || !s.IsOwner || s.currentBehaviourStateIndex != 0) return true;
             TD td0 = Get(s, false);
             bool pulling = td0 != null && td0.M == Mode.Pulling;
-            if (!pulling && HeldBody != null && HeldBody.GetValue(s) != null) return true;
+            if (!pulling && s.currentlyHeldBody != null) return true;
             TD td = Get(s, true);
             if (td.M == Mode.Surfaced)
             {
@@ -7230,7 +7173,7 @@ namespace SpiderCocoon
             if (!s.inSpecialAnimation && s.agent.enabled && s.agent.isOnNavMesh) s.agent.SetDestination(s.destination);
             s.SyncPositionToClients();
             ForceMeshSync(s);
-            if (s.navigateMeshTowardsPosition && CalcMeshPath != null) CalcMeshPath.Invoke(s, null);
+            if (s.navigateMeshTowardsPosition) s.CalculateSpiderPathToPosition();
             return false;
         }
 
@@ -7399,10 +7342,10 @@ namespace SpiderCocoon
 
             float dt = Time.deltaTime;
             // Wrapped and being carried: pull the catch under instead of walking off to hang it.
-            if (td.M == Mode.Surfaced && s.currentBehaviourStateIndex == 1 && HeldBody != null && SpooledF != null)
+            if (td.M == Mode.Surfaced && s.currentBehaviourStateIndex == 1)
             {
-                object held = HeldBody.GetValue(s);
-                if (held != null && (bool)SpooledF.GetValue(s)) StartReturn(s, td, (DeadBodyInfo)held);
+                object held = s.currentlyHeldBody;
+                if (held != null && s.spooledPlayerBody) StartReturn(s, td, (DeadBodyInfo)held);
             }
             // Something else took over (it was hit in its hole, say): it never comes out to chase; it stays down.
             if ((td.M == Mode.Burrowing || td.M == Mode.Waiting) && s.currentBehaviourStateIndex != 0)
@@ -7474,7 +7417,7 @@ namespace SpiderCocoon
                 }
                 case Mode.Pulling:
                 {
-                    bool victimGone = td.VictimId < 0 || !Cocoon.ActiveStates.ContainsKey(td.VictimId) || HeldBody.GetValue(s) == null;
+                    bool victimGone = td.VictimId < 0 || !Cocoon.ActiveStates.ContainsKey(td.VictimId) || s.currentlyHeldBody == null;
                     if (!victimGone && s.currentBehaviourStateIndex != 0)
                     {
                         // Hit (or stirred) while it holds its buried catch: it does not come out, it stays down with them. Before
@@ -7500,7 +7443,7 @@ namespace SpiderCocoon
                     if (Time.time >= td.NextDump)
                     {
                         td.NextDump = Time.time + 0.5f;
-                        NoCollide(HeldBody.GetValue(s) as DeadBodyInfo); // the game may switch them back on
+                        NoCollide(s.currentlyHeldBody); // the game may switch them back on
                         DumpBody(s, td, "pulling");
                     }
                     float letGo = Plugin.TrapdoorReleaseSeconds.Value;
@@ -7522,8 +7465,8 @@ namespace SpiderCocoon
                         if (td.Target != null && !td.Target.isPlayerDead)
                         {
                             s.targetPlayer = td.Target;
-                            if (WatchF != null) WatchF.SetValue(s, false);
-                            if (ChaseTimerF != null) ChaseTimerF.SetValue(s, 12.5f);
+                            s.watchFromDistance = false;
+                            s.chaseTimer = 12.5f;
                             s.SwitchToBehaviourState(2);
                             td.M = Mode.Surfaced;
                         }
@@ -8197,6 +8140,27 @@ namespace SpiderCocoon
         private static Dictionary<string, Mat> mats;
         private static readonly Dictionary<string, Material> built = new Dictionary<string, Material>();
         private static readonly List<GameObject> previews = new List<GameObject>();
+
+        // Where a part's joint is, model space.
+        internal static bool JointOf(string name, out Vector3 joint)
+        {
+            joint = Vector3.zero;
+            if (parts != null) foreach (Part q in parts) if (q.Name == name) { joint = q.Joint; return true; }
+            return false;
+        }
+
+        // The box round a part's vertices, model space (for the dead spider's ragdoll).
+        internal static bool BoundsOf(string name, out Bounds box)
+        {
+            box = new Bounds();
+            if (parts != null) foreach (Part q in parts) if (q.Name == name && q.V.Count > 0)
+                {
+                    box = new Bounds(q.V[0], Vector3.zero);
+                    foreach (Vector3 v in q.V) box.Encapsulate(v);
+                    return true;
+                }
+            return false;
+        }
 
         // Where a part's far end is (the shin's end is the foot), model space.
         internal static bool EndOf(string name, out Vector3 end)
@@ -9209,8 +9173,6 @@ namespace SpiderCocoon
         internal const byte Hold = 0, Lost = 1, Escaped = 2, Abort = 3, Start = 4, StartStalk = 5;
 
         internal class G { public int Victim = -1; public float Grip; public bool Active; public float Last; public float NextSend; public bool Mine; public bool FrozeMove; public int[] Order; public bool Done; public bool Stalk; }
-        private static readonly System.Reflection.FieldInfo TurnTarget = AccessTools.Field(typeof(SandSpiderAI), "meshContainerTargetRotation");
-        private static readonly System.Reflection.FieldInfo SpoolingF = AccessTools.Field(typeof(SandSpiderAI), "spoolingPlayerBody");
         private static readonly Dictionary<ulong, G> Grips = new Dictionary<ulong, G>();
 
         // The spider's 12 leg targets are named FrontLeft/Right, Tall, Second, Side, Middle and Back pairs. While it holds a victim:
@@ -9570,7 +9532,7 @@ namespace SpiderCocoon
                     float depth = Trapdoor.DepthOf(s);
                     // while it wraps its catch (half in the hole after winning the
                     // grip) the game's own wrapping leg motion must show; folding the legs into the hole hid it.
-                    if (SpoolingF != null && SpoolingF.GetValue(s) is bool sp && sp) return;
+                    if (s.spoolingPlayerBody) return;
                     if (depth > 0.05f)
                     {
                         Vector3 c = s.transform.position + Vector3.down * 0.3f;
@@ -9630,7 +9592,7 @@ namespace SpiderCocoon
                     if (look.sqrMagnitude > 0.01f)
                     {
                         Quaternion q = Quaternion.LookRotation(look);
-                        if (s.IsOwner) { if (TurnTarget != null) TurnTarget.SetValue(s, q); }
+                        if (s.IsOwner) { s.meshContainerTargetRotation = q; }
                         else s.meshContainerServerRotation = q.eulerAngles;
                     }
                 }
@@ -9914,11 +9876,6 @@ namespace SpiderCocoon
         }
 
         private static readonly Dictionary<int, CS> All = new Dictionary<int, CS>();
-        private static readonly System.Reflection.MethodInfo LookAtF = AccessTools.Method(typeof(SandSpiderAI), "SetSpiderLookAtPosition");
-        private static readonly System.Reflection.MethodInfo CalcMeshPath = AccessTools.Method(typeof(SandSpiderAI), "CalculateSpiderPathToPosition");
-        private static readonly System.Reflection.FieldInfo HeldBody = AccessTools.Field(typeof(SandSpiderAI), "currentlyHeldBody");
-        private static readonly System.Reflection.FieldInfo ChaseTimerF = AccessTools.Field(typeof(SandSpiderAI), "chaseTimer");
-        private static readonly System.Reflection.FieldInfo WatchF = AccessTools.Field(typeof(SandSpiderAI), "watchFromDistance");
 
         // ---- DIAGNOSTICS for the "spider sits on the player and cannot attack" bug ----
         private sealed class DiagState { public Mode LastMode; public int LastState = -99; public float Next; public bool Inited; }
@@ -9968,8 +9925,8 @@ namespace SpiderCocoon
             float yawDiff = Mathf.Abs(Mathf.DeltaAngle(gy, my));
             float meshToGhost = m != null ? Vector3.Distance(m.position, s.transform.position) : -1f;
             UnityEngine.AI.NavMeshAgent ag = s.agent;
-            object chase = ChaseTimerF != null ? ChaseTimerF.GetValue(s) : null;
-            object watch = WatchF != null ? WatchF.GetValue(s) : null;
+            object chase = s.chaseTimer;
+            object watch = s.watchFromDistance;
             string tgt = s.targetPlayer != null ? s.targetPlayer.playerClientId.ToString() : "none";
             string why = changed ? ("CHANGE " + (d.Inited ? d.LastMode + "/" + d.LastState + " -> " : "first -> ")) : "NEAR";
             Plugin.Verbose("Spider diag [" + id + "] " + why + cs.M + "/state " + bs
@@ -10069,7 +10026,7 @@ namespace SpiderCocoon
                 }
             }
             if (!Applies(s) || !s.IsOwner || s.currentBehaviourStateIndex != 0) return true;
-            if (HeldBody != null && HeldBody.GetValue(s) != null) return true;
+            if (s.currentlyHeldBody != null) return true;
             CS cs = Get(s, true);
             // it bit someone while walking about (not from the ceiling): go after them instead of carrying on to
             // its next ceiling spot. Before, it walked 25 m away and was too far to fetch the victim when they collapsed.
@@ -10079,8 +10036,8 @@ namespace SpiderCocoon
                 if (bitten != null)
                 {
                     s.targetPlayer = bitten;
-                    if (WatchF != null) WatchF.SetValue(s, false);
-                    if (ChaseTimerF != null) ChaseTimerF.SetValue(s, 12.5f);
+                    s.watchFromDistance = false;
+                    s.chaseTimer = 12.5f;
                     s.SwitchToBehaviourState(2);
                     cs.M = Mode.Done; cs.HasNode = false; cs.Since = Time.time;
                     Plugin.Log.LogInfo("Ceiling spider: bit player " + bitten.playerClientId + " on the way to its spot; it follows them instead.");
@@ -10207,7 +10164,7 @@ namespace SpiderCocoon
             s.SyncPositionToClients();
             bool up = cs.M == Mode.Rising || cs.M == Mode.Waiting || cs.M == Mode.Dropping;
             if (up) s.meshContainerTarget = s.meshContainerPosition; // the path would start from the raised model and drag it upward
-            else if (s.navigateMeshTowardsPosition && CalcMeshPath != null && !((cs.Tree || cs.Roam) && (cs.M == Mode.Walk || cs.M == Mode.Stalk || cs.M == Mode.Web))) CalcMeshPath.Invoke(s, null);
+            else if (s.navigateMeshTowardsPosition && !((cs.Tree || cs.Roam) && (cs.M == Mode.Walk || cs.M == Mode.Stalk || cs.M == Mode.Web))) s.CalculateSpiderPathToPosition();
             return false;
         }
 
@@ -10518,8 +10475,8 @@ namespace SpiderCocoon
                         else if (cs.Target != null && !cs.Target.isPlayerDead)
                         {
                             s.targetPlayer = cs.Target;
-                            if (WatchF != null) WatchF.SetValue(s, false);
-                            if (ChaseTimerF != null) ChaseTimerF.SetValue(s, 12.5f);
+                            s.watchFromDistance = false;
+                            s.chaseTimer = 12.5f;
                             s.SwitchToBehaviourState(2);
                             cs.M = Mode.Done;
                         }
@@ -10705,14 +10662,13 @@ namespace SpiderCocoon
                     || c.GetComponentInParent<EnemyAI>() != null || c.GetComponentInParent<GrabbableObject>() != null
                     || c.GetComponentInParent<DeadBodyInfo>() != null) continue;
                 bool solid = ((1 << c.gameObject.layer) & mask) != 0;
-                if (!solid && DoorType != null && c.GetComponentInParent(DoorType) != null) solid = true;
+                if (!solid && c.GetComponentInParent<DoorLock>() != null) solid = true;
                 if (!solid) continue;
                 if (hs[i].distance < best) { best = hs[i].distance; hit = hs[i]; any = true; }
             }
             return any;
         }
 
-        private static readonly Type DoorType = AccessTools.TypeByName("DoorLock");
 
         // Before shooting: the line from the spider's mouth AND a straight line from its body to the player's body must both be free of
         // walls and doors.
@@ -10793,8 +10749,8 @@ namespace SpiderCocoon
             cs.HasNode = false; cs.Since = Time.time;
             if (tg == null || tg.isPlayerDead || !s.PlayerIsTargetable(tg)) { cs.M = Mode.Walk; return; }
             s.targetPlayer = tg;
-            if (WatchF != null) WatchF.SetValue(s, false);
-            if (ChaseTimerF != null) ChaseTimerF.SetValue(s, 12.5f);
+            s.watchFromDistance = false;
+            s.chaseTimer = 12.5f;
             s.SwitchToBehaviourState(2);
             cs.M = Mode.Done;
         }
@@ -10811,8 +10767,8 @@ namespace SpiderCocoon
             }
             cs.WebT += dt;
             Vector3 tp = tg.transform.position, sp = s.transform.position;
-            if (LookAtF != null && s.meshContainer != null)
-                LookAtF.Invoke(s, new object[] { new Vector3(tp.x, s.meshContainer.position.y, tp.z) });
+            if (s.meshContainer != null)
+                s.SetSpiderLookAtPosition(new Vector3(tp.x, s.meshContainer.position.y, tp.z));
             float dist = Vector2.Distance(new Vector2(tp.x, tp.z), new Vector2(sp.x, sp.z));
             if (dist < 2.4f && Plugin.StalkGrab.Value && !Cocoon.IsCocooned(tg))
             {
@@ -10823,8 +10779,8 @@ namespace SpiderCocoon
             {
                 SpiderWeb.Stop(s);
                 s.targetPlayer = tg;
-                if (WatchF != null) WatchF.SetValue(s, false);
-                if (ChaseTimerF != null) ChaseTimerF.SetValue(s, 12.5f);
+                s.watchFromDistance = false;
+                s.chaseTimer = 12.5f;
                 s.SwitchToBehaviourState(2);
                 cs.M = Mode.Done; cs.Since = Time.time;
                 Plugin.Log.LogInfo("Spider web: reeled player " + tg.playerClientId + " in; the spider moves to bite.");
@@ -10917,8 +10873,8 @@ namespace SpiderCocoon
             if (charge)
             {
                 s.targetPlayer = tg;
-                if (WatchF != null) WatchF.SetValue(s, false);
-                if (ChaseTimerF != null) ChaseTimerF.SetValue(s, 12.5f);
+                s.watchFromDistance = false;
+                s.chaseTimer = 12.5f;
                 s.SwitchToBehaviourState(2);
                 cs.M = Mode.Done; cs.Frozen = false; cs.Since = Time.time;
                 Plugin.Log.LogInfo((cs.Tree ? "Tree" : "Stalking") + " spider: charges player " + tg.playerClientId + " from " + dist.ToString("0.0") + " m.");
@@ -10930,8 +10886,8 @@ namespace SpiderCocoon
                 Plugin.Log.LogInfo("Tree spider: was watched too long; gives up the stalk and goes back to a tree.");
                 return;
             }
-            if (seen && LookAtF != null && s.meshContainer != null)
-                LookAtF.Invoke(s, new object[] { new Vector3(tp.x, s.meshContainer.position.y, tp.z) });
+            if (seen && s.meshContainer != null)
+                s.SetSpiderLookAtPosition(new Vector3(tp.x, s.meshContainer.position.y, tp.z));
         }
 
         // Runs after the game's own Update (which resets the speed every frame in this state).
@@ -10979,8 +10935,8 @@ namespace SpiderCocoon
                 }
                 Vector3 v = (s.agent != null && s.agent.enabled) ? s.agent.desiredVelocity : Vector3.zero;
                 v.y = 0f;
-                if (v.sqrMagnitude > 0.04f && LookAtF != null)
-                    LookAtF.Invoke(s, new object[] { s.meshContainer.position + v.normalized * 2f });
+                if (v.sqrMagnitude > 0.04f)
+                    s.SetSpiderLookAtPosition(s.meshContainer.position + v.normalized * 2f);
             }
         }
 
@@ -11797,9 +11753,6 @@ namespace SpiderCocoon
     // spider carries and hangs). Neither may set a mine off while the player is wrapped.
     internal static class LandmineIgnorePatch
     {
-        private static System.Reflection.FieldInfo onMine;
-        private static bool onMineSearched;
-
         private static bool IsWrapped(Collider other)
         {
             if (other == null) return false;
@@ -11824,18 +11777,13 @@ namespace SpiderCocoon
         }
 
         // The mine also sets itself off when the local player is "on" it and gets teleported: forget they are on it.
-        internal static void UpdatePrefix(object __instance)
+        internal static void UpdatePrefix(Landmine __instance)
         {
             try
             {
                 PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
                 if (me == null || !Cocoon.IsCocooned(me)) return;
-                if (!onMineSearched)
-                {
-                    onMineSearched = true;
-                    onMine = AccessTools.Field(__instance.GetType(), "localPlayerOnMine");
-                }
-                if (onMine != null) onMine.SetValue(__instance, false);
+                __instance.localPlayerOnMine = false;
             }
             catch (Exception) { }
         }
@@ -11855,7 +11803,6 @@ namespace SpiderCocoon
         }
         private static readonly Dictionary<int, St> BySpider = new Dictionary<int, St>();
         private static readonly Dictionary<DeadBodyInfo, St> ByBody = new Dictionary<DeadBodyInfo, St>();
-        private static readonly FieldInfo Held = AccessTools.Field(typeof(SandSpiderAI), "currentlyHeldBody");
 
         internal static void Begin(SandSpiderAI s)
         {
@@ -11870,12 +11817,12 @@ namespace SpiderCocoon
             St st = new St { S = s };
             BySpider[id] = st;
             float wait = 0f;
-            while (s != null && Held.GetValue(s) == null && wait < 3f) { wait += Time.deltaTime; yield return null; }
+            while (s != null && s.currentlyHeldBody == null && wait < 3f) { wait += Time.deltaTime; yield return null; }
             st.T0 = Time.time;
             const float total = 4.0f;
             while (s != null && !s.isEnemyDead && Time.time - st.T0 < total + 0.3f)
             {
-                DeadBodyInfo b = Held.GetValue(s) as DeadBodyInfo;
+                DeadBodyInfo b = s.currentlyHeldBody;
                 Transform mt = s.mouthTarget;
                 if (b == null || mt == null) break;
                 if (st.Body != b) { if (st.Body != null) ByBody.Remove(st.Body); st.Body = b; ByBody[b] = st; }
@@ -12327,18 +12274,14 @@ namespace SpiderCocoon
                 CentipedeAI flea = e as CentipedeAI;
                 if (flea == null) return;
                 PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-                FieldInfo tf = TriggeredFallField;
-                if (me == null || tf == null) return;
-                if (Cocoon.IsCocooned(me)) { tf.SetValue(flea, true); FleaHeld.Add(flea); }
-                else if (FleaHeld.Remove(flea)) tf.SetValue(flea, false);
+                if (me == null) return;
+                if (Cocoon.IsCocooned(me)) { flea.triggeredFall = true; FleaHeld.Add(flea); }
+                else if (FleaHeld.Remove(flea)) flea.triggeredFall = false;
             }
             catch (Exception) { }
         }
 
         internal static void Prefix(EnemyAI __instance) { HoldFlea(__instance); }
-
-        // Looked up once (this runs every frame for every snare flea).
-        private static readonly FieldInfo TriggeredFallField = typeof(CentipedeAI).GetField("triggeredFall", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
         static float nextLog;
         static readonly HashSet<CentipedeAI> FleaHeld = new HashSet<CentipedeAI>();
@@ -12398,11 +12341,9 @@ namespace SpiderCocoon
                     f = new Found();
                     Table.Add(__instance, f);
                     HashSet<AudioSource> seen = new HashSet<AudioSource>();
-                    // 1. fields of the spider script with "foot"/"step" in the name
-                    foreach (FieldInfo fi in typeof(SandSpiderAI).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                    // 1. the spider script's own footstep source (its only AudioSource field with "foot"/"step" in the name)
                     {
-                        if (fi.FieldType != typeof(AudioSource) || !LooksLikeSteps(fi.Name)) continue;
-                        AudioSource a = fi.GetValue(__instance) as AudioSource;
+                        AudioSource a = __instance.footstepAudio;
                         if (a != null && seen.Add(a)) { f.Sources.Add(a); f.BaseVolumes.Add(a.volume); f.BaseMax.Add(a.maxDistance); f.BaseMin.Add(a.minDistance); Handled.Add(a); }
                     }
                     // 2. audio sources on the spider whose own name has "foot"/"step" in it
@@ -13961,29 +13902,19 @@ namespace SpiderCocoon
     // clamps on, so nothing is left lying on the floor; only the floating head mask and the takeover are removed.
     internal static class MaskCancel
     {
-        private static readonly Type MaskType = AccessTools.TypeByName("HauntedMaskItem");
-        private static readonly FieldInfo HeldBy = MaskType != null ? AccessTools.Field(MaskType, "previousPlayerHeldBy") : null;
-        private static readonly FieldInfo Attaching = MaskType != null ? AccessTools.Field(MaskType, "attaching") : null;
-        private static readonly FieldInfo Clamped = MaskType != null ? AccessTools.Field(MaskType, "clampedToHead") : null;
-        private static readonly FieldInfo HeadMask = MaskType != null ? AccessTools.Field(MaskType, "currentHeadMask") : null;
-        private static readonly MethodInfo Cancel = MaskType != null ? AccessTools.Method(MaskType, "CancelAttachToPlayerOnLocalClient") : null;
-
-        private static readonly FieldInfo TypeId = MaskType != null ? AccessTools.Field(MaskType, "maskTypeId") : null;
-
         // Is a haunted mask attaching to / clamped on this player right now? (checked before Run cancels it)
         internal static bool Detect(PlayerControllerB victim, out int typeId)
         {
             typeId = 0;
             try
             {
-                if (MaskType == null || HeldBy == null || victim == null) return false;
-                foreach (UnityEngine.Object o in UnityEngine.Object.FindObjectsOfType(MaskType))
+                if (victim == null) return false;
+                foreach (HauntedMaskItem o in UnityEngine.Object.FindObjectsOfType<HauntedMaskItem>())
                 {
-                    if (o == null || HeldBy.GetValue(o) != (object)victim) continue;
-                    bool on = (Attaching != null && (bool)Attaching.GetValue(o)) || (Clamped != null && (bool)Clamped.GetValue(o))
-                        || (HeadMask != null && HeadMask.GetValue(o) as Transform != null);
+                    if (o == null || o.previousPlayerHeldBy != (object)victim) continue;
+                    bool on = o.attaching || o.clampedToHead || o.currentHeadMask != null;
                     if (!on) continue;
-                    if (TypeId != null) typeId = (int)TypeId.GetValue(o);
+                    typeId = o.maskTypeId;
                     return true;
                 }
             }
@@ -13995,15 +13926,14 @@ namespace SpiderCocoon
         {
             try
             {
-                if (MaskType == null || HeldBy == null || Cancel == null || victim == null) return;
-                foreach (UnityEngine.Object o in UnityEngine.Object.FindObjectsOfType(MaskType))
+                if (victim == null) return;
+                foreach (HauntedMaskItem o in UnityEngine.Object.FindObjectsOfType<HauntedMaskItem>())
                 {
-                    if (o == null || HeldBy.GetValue(o) != (object)victim) continue;
-                    bool on = (Attaching != null && (bool)Attaching.GetValue(o)) || (Clamped != null && (bool)Clamped.GetValue(o))
-                        || (HeadMask != null && HeadMask.GetValue(o) as Transform != null);
+                    if (o == null || o.previousPlayerHeldBy != (object)victim) continue;
+                    bool on = o.attaching || o.clampedToHead || o.currentHeadMask != null;
                     if (!on) continue;
-                    Cancel.Invoke(o, null);
-                    if (Clamped != null) Clamped.SetValue(o, false);
+                    o.CancelAttachToPlayerOnLocalClient();
+                    o.clampedToHead = false;
                     Plugin.Log.LogInfo("Player " + victim.playerClientId + " was wrapped while a mask was taking them over: the takeover is cancelled and the mask comes off.");
                 }
             }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.15.0
+The jumping spider has grown more at home with the crew, and it is the festive season. Everyone in the lobby needs 1.15.0. The festive hats need [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) (a mod manager installs it for you).
+
+**Jumping spider**
+- **One of the crew:** spend enough time with it and it may start to feel like part of the team (`PetFetchesScrap`, `PetFavourite`).
+- **Climber:** it takes to walls, power poles and the undersides of walkways now and then (`JumpingSpiderWalls`).
+- **Weather-wise:** it has its own ideas about rain, floods and storms.
+- **Goes limp:** a jumping spider that is killed tumbles to the ground instead of lying stiff on its back (`JumpingSpiderRagdoll`).
+- **Frequent flyer:** it has found a few new ways to get around.
+
+**Festive**
+- **Hats:** five little festive hats can turn up as scrap in December (`FestiveHats`). Leave one in the ship and see what happens.
+
+**Fixes**
+- **Right way up:** the jumping spider no longer sometimes ends up stuck on its back.
+
 ## 1.14.0
 The jumping spider has picked up a few new habits. Everyone in the lobby needs 1.14.0.
 

@@ -89,7 +89,8 @@ namespace SpiderCocoon
         // every game, from LateUpdate, after the body has been posed
         private void CarryDraw()
         {
-            if (life != null) life.Holding = held.Count > 0;
+            if (life != null) life.Holding = held.Count > 0 || SpiderFetch.Carrying(this);
+            if (SpiderFetch.Carrying(this)) SpiderFetch.Place();
             if (held.Count == 0) return;
             Transform b = Jaw();
             for (int i = held.Count - 1; i >= 0; i--)

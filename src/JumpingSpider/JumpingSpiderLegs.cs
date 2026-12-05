@@ -37,9 +37,11 @@ namespace SpiderCocoon
         private Matrix4x4 carried; private bool riding;
         internal float Greeting;                                  // set by SpiderLife: 0..1 while it is greeting (the other legs fidget)
         private float nextFidget;
+        internal static float WallFootY = 0.02f;                  // flat wall: the feet's height in the model (the surface is at 0)
         internal float PerchW, TrunkRadius;                       // on a trunk: the feet round the bark
         internal float LatchW;                                     // riding on a head
         internal Vector3[] LatchFeet = new Vector3[8]; internal bool LatchGrip;   // set by the spider while riding: where each foot grips the player (world; left legs 0-3)
+        internal float SadW;                                      // set by SpiderLife: sad, the front legs drawn in under it
         internal float TellW, AirW;                               // rearing up before a leap, and in the air
         internal float Wave, WaveClock; internal bool WaveLeft;   // set by SpiderLife: how far one front leg is raised to wave, and which
         private bool Waving(Leg l) { return l.Front && l.Left == WaveLeft && Wave > 0f; }
@@ -253,6 +255,7 @@ namespace SpiderCocoon
                 float z = l.N == 1 ? 1.50f : l.N == 2 ? 0.72f : l.N == 3 ? -0.48f : -1.22f;
                 foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * x, y, z), AirW);
             }
+            if (SadW > 0f && l.Front) foot = Vector3.Lerp(foot, new Vector3(l.Toe.x * 0.45f, foot.y, l.Toe.z * 0.6f), SadW);
             if (LatchW > 0f)
             {
                 // riding: hugging, feet down on the shoulders and upper back, fanned out front to back as when it stands
@@ -266,10 +269,24 @@ namespace SpiderCocoon
             if (PerchW > 0f)
             {
                 // on a trunk: each foot on the bark, following the trunk round (not found by a ray: the collider is not where the bark is drawn)
-                float r = Mathf.Max(0.3f, TrunkRadius / Mathf.Max(0.01f, model.lossyScale.x));
-                float x = l.Toe.x * 0.9f, side = Mathf.Min(Mathf.Abs(x), r * 0.94f);
-                float drop = r - Mathf.Sqrt(r * r - side * side);
-                foot = Vector3.Lerp(foot, new Vector3(x, 0.02f - Mathf.Min(drop, 0.6f), l.Toe.z * 0.95f), PerchW);
+                Vector3 grip;
+                if (TrunkRadius > 5f)
+                {
+                    // flat on a wall or ceiling: splayed wide and low, the front pair reaching ahead and the back pair behind, as a
+                    // jumping spider sits on a window
+                    float reachOut = l.N == 1 ? 1.05f : l.N == 4 ? 1.08f : 1.15f;
+                    float ahead = l.N == 1 ? 0.12f : l.N == 2 ? 0.04f : l.N == 3 ? -0.03f : -0.1f;
+                    grip = new Vector3(l.Toe.x * reachOut, WallFootY, l.Toe.z * 1.05f + ahead);
+                }
+                else
+                {
+                    // on a trunk: each foot on the bark, following the trunk round (not found by a ray: the collider is not where the bark is drawn)
+                    float r = Mathf.Max(0.3f, TrunkRadius / Mathf.Max(0.01f, model.lossyScale.x));
+                    float x = l.Toe.x * 0.9f, side = Mathf.Min(Mathf.Abs(x), r * 0.94f);
+                    float drop = r - Mathf.Sqrt(r * r - side * side);
+                    grip = new Vector3(x, 0.02f - Mathf.Min(drop, 0.6f), l.Toe.z * 0.95f);
+                }
+                foot = Vector3.Lerp(foot, grip, PerchW);
             }
             // hip: swing sideways towards the foot
             Vector3 a = l.Toe - l.Hip; a.y = 0f; Vector3 b = foot - l.Hip; b.y = 0f;

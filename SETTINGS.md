@@ -317,3 +317,31 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `JumpingSpiderStowaway` | true | The jumping spider can now cloak itself to get where it wants to go. Only the host's setting matters. |
+
+## Added in 1.15.0
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `JumpingSpiderWalls` | true | A jumping spider sometimes leaps on to a wall, a power pole or the underside of a walkway, clings there a while and comes down again. Only the host's setting matters. |
+| `JumpingSpiderWallChance` | 0.25 | How likely one of its hops is to become a leap on to a wall or ceiling, when there is a clear one in reach (0 to 1). Only the host's setting matters. |
+| `JumpingSpiderRagdoll` | true | A jumping spider that is killed goes limp and tumbles to the ground instead of lying stiff on its back. Only the host's setting matters. |
+| `PetFetchesScrap` | true | A jumping spider that has become one of the crew may learn a trick or two from watching you work. Only the host's setting matters. |
+| `PetFetchLearnSeconds` | 60 | How long it has to watch before it learns (0 to 900 seconds). Only the host's setting matters. |
+| `PetFetchesPerDay` | 1 | How many times a day it will do it (0 to 10). Only the host's setting matters. |
+| `PetFetchMaxWeight` | 20 | The heaviest thing it will bother with, in pounds (0 to 100). Only the host's setting matters. |
+| `PetFetchPraiseBonus` | 1 | Good spiders deserve a pet: how many extra times a day each pet earns (0 to 5). Only the host's setting matters. |
+| `PetFetchPraiseRemembers` | true | A spider that was praised remembers it the next day. Only the host's setting matters. |
+| `PetFavourite` | true | A jumping spider that has become one of the crew may come to have a favourite. |
+| `PetFavouriteMopeSeconds` | 60 | How long it takes to get over a bad day (0 = it doesn't let it show). |
+| `PetFavouriteComfortCounts` | true | Comforting it counts toward who its favourite is. |
+
+### Festive (`[Festive]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `FestiveHats` | December | When the five little festive hats can turn up as scrap: `December` (by the host's clock), `Always` or `Never`. Needs DawnLib. Only the host's setting matters. |
+| `FestiveHatRarity` | 8 | How often each hat turns up (the game's own scrap rarity, 1 to 100; most scrap is between 5 and 100). Only the host's setting matters. |
+| `StowawayWearsHats` | true | A hat left in the ship may not stay on the floor for long. Only the host's setting matters. |
+| `HatSwapCooldown` | 60 | Seconds before a hat that has been put on can be swapped for another (0 to 600). Only the host's setting matters. |

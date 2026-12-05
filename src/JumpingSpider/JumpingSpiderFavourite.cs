@@ -1,0 +1,269 @@
+// The named jumper's favourite crew member: whoever has petted it most (JumpingSpiderStowaway.cs, petting after a fetch). It greets
+// them first and turns to them in the ship, and scanning it names them. If they die and their body is brought into the ship, it goes
+// and sits by the body, drooped, until the ship is back in orbit and they are alive again; then it runs to them. If the body never
+// comes back it is not sad on the moon (it does not know); back in orbit it waits by the doors for a while, drooped, then cheers up.
+// The counts are kept per save (DawnLib, like the name) against each crewmate's Steam account, and go with the spider if it dies.
+// The host decides; the others are told who the favourite is.
+using System;
+using System.Collections.Generic;
+using System.Text;
+using BepInEx.Configuration;
+using GameNetcodeStuff;
+using UnityEngine;
+
+namespace SpiderCocoon
+{
+    internal static class SpiderFavourite
+    {
+        internal static ConfigEntry<bool> On;
+        internal static ConfigEntry<int> MopeFor;
+        internal static ConfigEntry<bool> ComfortCounts;
+        internal static void Bind(ConfigFile c)
+        {
+            On = c.Bind("Jumping", "PetFavourite", true,
+                "The named jumping spider has a favourite crew member: whoever has petted it most (a tie keeps the old favourite). It greets them first, and if they die and their body is brought into the ship it sits by the body, drooped, until the ship is back in orbit and they are alive again.");
+            MopeFor = c.Bind("Jumping", "PetFavouriteMopeSeconds", 60,
+                "If the favourite died and their body was never brought back: how many seconds it waits by the doors, drooped, once the ship is back in orbit (0 = it does not).");
+            ComfortCounts = c.Bind("Jumping", "PetFavouriteComfortCounts", true,
+                "While it is sad, petting it (E: Comfort) counts toward who its favourite is. It does not end the sadness.");
+        }
+        internal static bool Enabled { get { return On == null || On.Value; } }
+
+        // tuning, live with the kit (host)
+        internal static float ComeRange = 40f;      // out on the moon this near the doors: it comes in to the body
+        internal static float Clear = 1.0f;         // its middle at least this far (flat) from every part of the body: its front legs reach about that far
+        internal static float Settle = 0.35f;       // sitting there, a part of the body this much nearer than that (it was still falling, or was moved): it shifts
+        internal static float CheerFor = 3f;        // back in orbit: how long it stands greeting the favourite
+
+        internal const string Name = "HungToDry.JumpingSpiderFavourite";
+
+        // every game: who the favourite is (a key that does not change with the player's name) and what they are called
+        internal static string Key = "", Who = "";
+        // host: everyone's pets, and the names they had when they last petted it
+        private static readonly Dictionary<string, int> Count = new Dictionary<string, int>();
+        private static readonly Dictionary<string, string> Names = new Dictionary<string, string>();
+        // host: today
+        private static bool diedToday, mourned; private static float nextTick, nextSend, nextShift;
+
+        private static bool IsHost { get { var nm = Unity.Netcode.NetworkManager.Singleton; return nm != null && nm.IsServer; } }
+        internal static bool Has { get { return Enabled && Key.Length > 0; } }
+
+        internal static string KeyOf(PlayerControllerB p) { return p == null ? "" : p.playerSteamId != 0 ? "s" + p.playerSteamId : "n" + p.playerUsername; }
+
+        // every game: the favourite's player, alive or dead (null if they are not in this game)
+        internal static PlayerControllerB Player
+        {
+            get
+            {
+                if (!Has || StartOfRound.Instance == null) return null;
+                foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+                    if (p != null && (p.isPlayerControlled || p.isPlayerDead) && KeyOf(p) == Key) return p;
+                return null;
+            }
+        }
+
+        // every game: the favourite, alive, within this distance of 'at'
+        internal static PlayerControllerB Near(Vector3 at, float range)
+        {
+            PlayerControllerB p = Player;
+            return p != null && p.isPlayerControlled && !p.isPlayerDead && Vector3.Distance(p.transform.position, at) < range ? p : null;
+        }
+
+        // every game: where the favourite's body lies in the ship (false if it does not; 'inShip' false: wherever it is, for looking at it,
+        // since each game works out isInShip for itself and a joiner's copy can lag)
+        internal static bool BodyAt(out Vector3 at) { return BodyAt(out at, true); }
+        internal static bool BodyAt(out Vector3 at, bool inShip)
+        {
+            at = Vector3.zero;
+            PlayerControllerB p = Player;
+            DeadBodyInfo d = p != null && p.isPlayerDead ? p.deadBody : null;
+            if (d == null || d.deactivated || (inShip && !d.isInShip) || d.bodyParts == null || d.bodyParts.Length == 0) return false;
+            foreach (Rigidbody r in d.bodyParts) at += r.position;
+            at /= d.bodyParts.Length;
+            return true;
+        }
+
+        // ---- host ----
+        internal static void Petted(PlayerControllerB p, bool comfort)
+        {
+            if (!IsHost || !Enabled || p == null || (comfort && ComfortCounts != null && !ComfortCounts.Value)) return;
+            string k = KeyOf(p);
+            int n; Count.TryGetValue(k, out n); Count[k] = ++n; Names[k] = p.playerUsername;
+            int best; Count.TryGetValue(Key, out best);
+            if (Key == k) { Who = p.playerUsername; Send(); }
+            else if (Key.Length == 0 || n > best)
+            {
+                Key = k; Who = p.playerUsername; Send();
+                Chat(Who + " is " + SpiderPet.Name + "'s favourite now.");
+            }
+            Plugin.Dbg("Jumping Spider: " + p.playerUsername + " has petted " + SpiderPet.Name + " " + n + " time(s); favourite " + (Who.Length > 0 ? Who : "-") + " (" + best + ").");
+        }
+
+        internal static void Tick(StartOfRound s)
+        {
+            if (!IsHost || s == null) return;
+            if (Time.time >= nextSend && Has) { nextSend = Time.time + 5f; Send(); }       // for anyone who joined since
+            if (Time.time < nextTick) return;
+            nextTick = Time.time + 0.25f;
+            if (!Has || !SpiderPet.Named) { diedToday = mourned = false; return; }
+            PlayerControllerB f = Player;
+            Vector3 body;
+            if (!s.inShipPhase)
+            {
+                // on a moon (or leaving it)
+                if (f != null && f.isPlayerDead) diedToday = true;
+                if (!mourned && BodyAt(out body) && !s.shipIsLeaving)
+                {
+                    Vector3 spot = BesideBody(body);
+                    if (Stowaway.MournAboard(spot) || Stowaway.MournFrom(SpiderPet.Roamer, spot, ComeRange))
+                    {
+                        mourned = true;
+                        Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " goes and sits by " + Who + "'s body.");
+                    }
+                }
+                else if (mourned && Stowaway.Mourning && !BodyAt(out body)) Stowaway.MournHome();   // the body was taken away again: back to its corner, still sad
+                else if (mourned && Stowaway.MournSettled && Time.time >= nextShift && BodyAt(out body))
+                {
+                    // sitting by it: the body may have rolled since (it was still falling when it picked the spot, or someone moved it)
+                    nextShift = Time.time + 1f;
+                    Vector3 at = Stowaway.MournSpot;
+                    if (NearestPart(at) < Clear - Settle) { Vector3 spot = BesideBody(body); if ((spot - at).sqrMagnitude > 0.04f) Stowaway.MournShift(spot); }
+                }
+                return;
+            }
+            // back in orbit
+            if (Stowaway.Mourning)
+            {
+                if (Stowaway.Moping) return;                                    // waiting by the doors (it cheers up by itself)
+                if (f == null || !f.isPlayerDead) { Stowaway.Cheer(f); diedToday = mourned = false; Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " cheers up" + (f != null ? " and runs to " + f.playerUsername : "") + "."); }
+                return;
+            }
+            if (diedToday && !mourned)
+            {
+                if (MopeFor == null || MopeFor.Value <= 0) { diedToday = false; return; }
+                if (Stowaway.Mope(MopeFor.Value)) { mourned = true; Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " waits by the doors for " + Who + "."); }
+                return;
+            }
+            if (mourned && !Stowaway.Mourning) diedToday = mourned = false;
+        }
+
+        // how far (flat) the nearest part of the favourite's body is from 'at' (99 if there is no body)
+        internal static float NearestPart(Vector3 at)
+        {
+            PlayerControllerB p = Player; DeadBodyInfo d = p != null ? p.deadBody : null;
+            if (d == null || d.bodyParts == null) return 99f;
+            float best = 99f;
+            foreach (Rigidbody r in d.bodyParts) { if (r == null) continue; Vector3 v = r.position - at; v.y = 0f; best = Mathf.Min(best, v.magnitude); }
+            return best;
+        }
+
+        // beside the body (world): the nearest spot round it in the room that is clear of every part of it (the ragdoll can lie any way,
+        // so a fixed distance toward the middle of the room can land on its legs), with nothing in the way; toward the room if that ties
+        private static Vector3 BesideBody(Vector3 body)
+        {
+            StartOfRound s = StartOfRound.Instance;
+            Bounds room = s.shipInnerRoomBounds.bounds; room.Expand(new Vector3(-0.5f, 0f, -0.5f));
+            Vector3 mid = s.middleOfShipNode.position, toMid = mid - body; toMid.y = 0f; toMid = toMid.sqrMagnitude > 0.01f ? toMid.normalized : Vector3.left;
+            int mask = s.collidersAndRoomMaskAndDefault;
+            float floorY = Stowaway.FloorY;                          // the ship's floor (a spot up on a ledge or a crate will not do)
+            Vector3 best = Vector3.zero; float bestScore = float.MinValue, bestClear = 0f;
+            for (float r = Clear; r <= Clear + 1.6f; r += 0.2f)
+                for (int k = 0; k < 24; k++)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, k * 15f, 0f) * toMid;
+                    Vector3 spot = body + dir * r; spot.y = body.y;
+                    if (!room.Contains(new Vector3(spot.x, room.center.y, spot.z))) continue;
+                    float clear = NearestPart(spot);
+                    if (clear < Clear) continue;
+                    float ground = Stowaway.FloorAt(spot).y;
+                    if (Mathf.Abs(ground - floorY) > 0.15f) continue;                                     // not the floor: a ledge, the desk, a crate
+                    if (Physics.CheckSphere(new Vector3(spot.x, ground + 0.6f, spot.z), 0.45f, mask, QueryTriggerInteraction.Ignore)) continue;   // too close to a wall or furniture to sit
+                    float knee = ground + 0.4f;
+                    Vector3 eye = new Vector3(spot.x, knee, spot.z), aim = new Vector3(body.x, knee, body.z);
+                    if (Physics.Linecast(eye, eye + (aim - eye).normalized * Mathf.Max(0.1f, clear - 0.3f), mask, QueryTriggerInteraction.Ignore)) continue;   // a wall or the desk between
+                    float score = -r + 0.25f * Vector3.Dot(dir, toMid);
+                    if (score > bestScore) { bestScore = score; best = spot; bestClear = clear; }
+                }
+            if (bestScore == float.MinValue)
+            {
+                best = Vector3.Lerp(body, mid, 0.6f);                  // nowhere clear: well toward the middle
+                bestClear = NearestPart(best);
+            }
+            Plugin.Dbg("Jumping Spider: sits " + bestClear.ToString("F2") + " m from the nearest part of " + Who + "'s body (its middle " + Flat(best - body).ToString("F2") + " m away; the old spot 1.1 m toward the room was " + NearestPart(body + toMid * 1.1f).ToString("F2") + " m from it; floor " + floorY.ToString("F2") + ", spot " + best.ToString("F2") + (bestScore == float.MinValue ? ", nowhere clear" : "") + ").");
+            return Stowaway.FloorAt(best);
+        }
+        private static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
+
+        // every game: the stowaway figure's E prompt and the creature's greeting are worked out from these
+        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); diedToday = mourned = false; }
+
+        private static void Chat(string text)
+        {
+            try { if (HUDManager.Instance != null) HUDManager.Instance.AddTextToChatOnServer(text, -1); } catch (Exception) { }
+        }
+
+        // ---- the save (host; DawnLib, beside the name) ----
+        internal static string Blob()
+        {
+            var b = new StringBuilder();
+            b.Append("fav\t").Append(Key).Append('\n');
+            foreach (KeyValuePair<string, int> kv in Count)
+            {
+                string n; Names.TryGetValue(kv.Key, out n);
+                b.Append(kv.Key.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(kv.Value).Append('\t').Append((n ?? "").Replace('\t', ' ').Replace('\n', ' ')).Append('\n');
+            }
+            return b.ToString();
+        }
+
+        internal static void FromBlob(string blob)
+        {
+            Forget();
+            if (string.IsNullOrEmpty(blob)) return;
+            string fav = "";
+            foreach (string line in blob.Split('\n'))
+            {
+                string[] w = line.Split('\t');
+                if (w.Length >= 2 && w[0] == "fav") { fav = w[1]; continue; }
+                int n;
+                if (w.Length >= 3 && w[0].Length > 0 && int.TryParse(w[1], out n) && n > 0) { Count[w[0]] = n; Names[w[0]] = w[2]; }
+            }
+            if (fav.Length > 0 && Count.ContainsKey(fav)) { Key = fav; Who = Names[fav]; }
+            Plugin.Dbg("Jumping Spider: " + Count.Count + " crewmate(s) have petted " + SpiderPet.Name + "; favourite " + (Who.Length > 0 ? Who + " (" + Count[Key] + ")" : "none") + ".");
+            Send();
+        }
+
+        // ---- telling the others ----
+        internal static void Send()
+        {
+            try
+            {
+                var nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2 || nm.CustomMessagingManager == null) return;
+                using (var w = new Unity.Netcode.FastBufferWriter(256, Unity.Collections.Allocator.Temp))
+                {
+                    w.WriteValueSafe(Key); w.WriteValueSafe(Who);
+                    nm.CustomMessagingManager.SendNamedMessageToAll(Name, w);
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: favourite message not sent (" + e.Message + ")"); }
+        }
+
+        internal static void OnMessage(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                if (IsHost) return;
+                string k, w; reader.ReadValueSafe(out k); reader.ReadValueSafe(out w);
+                Key = k ?? ""; Who = w ?? "";
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: favourite message failed (" + e.Message + ")"); }
+        }
+
+        internal static string Report()
+        {
+            string r = "fav=" + (Who.Length > 0 ? Who : "-") + " key=" + Key + " died=" + diedToday + " mourned=" + mourned + " counts:";
+            foreach (KeyValuePair<string, int> kv in Count) r += " " + kv.Key + "=" + kv.Value;
+            return r;
+        }
+    }
+}

@@ -95,13 +95,14 @@ namespace SpiderCocoon
         }
 
         // Host: the stowaway has hopped out: it is an ordinary jumping spider again, there on the ground.
-        internal static void SpawnArrival(Vector3 at, float yaw)
+        internal static JumpingSpiderAI SpawnArrival(Vector3 at, float yaw)
         {
-            if (type == null || RoundManager.Instance == null || !RoundManager.Instance.IsServer) return;
+            if (type == null || RoundManager.Instance == null || !RoundManager.Instance.IsServer) return null;
             RoundManager.Instance.SpawnEnemyGameObject(at, yaw, -1, type);
             EnemyAI last = RoundManager.Instance.SpawnedEnemies[RoundManager.Instance.SpawnedEnemies.Count - 1];
             JumpingSpiderAI spider = last as JumpingSpiderAI;
             if (spider != null) spider.Arrived();
+            return spider;
         }
 
         // Host: this moon's weight and daily limit for the spider. False if it is not in the moon's daytime list.
@@ -157,7 +158,9 @@ namespace SpiderCocoon
         {
             // off the ground (leaping, riding, on a trunk) the game must leave it alone: otherwise its update switches the navigation back
             // on every frame for the host, which drags the spider down to the ground
-            inSpecialAnimation = !isEnemyDead && (InFlight || mood == Mood.Latch || mood == Mood.Perch);
+            // dead and limp: the game must not drag the enemy about on the other games (the body is not under it any more, but it is put
+            // under the body when it lies still)
+            inSpecialAnimation = isEnemyDead ? rag != null : (InFlight || mood == Mood.Latch || mood == Mood.Perch);
             base.Update();
             AttackUpdate();
             if (InFlight || mood == Mood.Latch || mood == Mood.Perch) return;      // the leap or the ride places and turns it; the other games draw the arc themselves
@@ -178,7 +181,7 @@ namespace SpiderCocoon
                 float off = Quaternion.Angle(Quaternion.Euler(0f, transform.eulerAngles.y, 0f), to);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, to, TurnRate * Time.deltaTime);
                 // walking: slow down while still facing well away from where it is going, so it does not slide sideways
-                if (watching == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm) agent.speed = WalkSpeed * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
+                if (watching == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm && !Recalled) agent.speed = WalkSpeed * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
             }
             if (Time.time >= nextSend) { nextSend = Time.time + SendEvery; SendMove(); }
         }
@@ -234,6 +237,41 @@ namespace SpiderCocoon
                 catch (Exception e) { legs = null; Plugin.Log.LogWarning("Jumping Spider: the legs stopped (" + e.Message + ")"); }
             }
             CarryDraw();
+            if (!isEnemyDead) TrackBody();
+            else if (rag != null && rag.Frozen && !rooted) { rooted = true; transform.position = rag.RestSpot; }
+        }
+
+        // ---- limp when dead (JumpingSpiderRagdoll.cs) ----
+        private JumperRagdoll rag;
+        private bool rooted, hitKnown;
+        private Vector3 hitFrom, lastBody, bodyVel;
+        private Transform bodyBone;
+
+        // how fast the body is going, so a spider killed in the middle of a leap keeps going
+        private void TrackBody()
+        {
+            if (model == null) return;
+            if (bodyBone == null) { foreach (Transform t in model.GetComponentsInChildren<Transform>(true)) if (t.name == "body") { bodyBone = t; break; } if (bodyBone == null) return; lastBody = bodyBone.position; }
+            Vector3 p = bodyBone.position;
+            if (Time.deltaTime > 0.0001f) bodyVel = Vector3.Lerp(bodyVel, (p - lastBody) / Time.deltaTime, 0.5f);
+            lastBody = p;
+        }
+
+        private bool WillGoLimp(bool destroy)
+        {
+            if (destroy || model == null || !Plugin.JumpingSpiderRagdoll.Value) return false;
+            StartOfRound s = StartOfRound.Instance;
+            // on board while the ship is moving: the physics would not keep up with it, so it lies stiff as before
+            if (s != null && (!s.shipHasLanded || s.shipIsLeaving) && s.shipBounds != null && s.shipBounds.bounds.Contains(transform.position)) return false;
+            return true;
+        }
+
+        public override void OnDestroy()
+        {
+            if (rag != null && model != null) Destroy(model);       // no longer hung on the enemy, so it would stay behind
+            ChuteGone();
+            try { SpiderFetch.LetGo(this, "gone"); } catch (Exception) { }
+            base.OnDestroy();
         }
 
         public override void DoAIInterval()
@@ -241,7 +279,7 @@ namespace SpiderCocoon
             if (AttackInterval()) return;
             if (!isEnemyDead && agent != null && agent.enabled && agent.isOnNavMesh)
             {
-                PlayerControllerB near = SocialWatch();      // someone it stops for: a greeting, or just a look
+                PlayerControllerB near = StudyNow() ?? SocialWatch();      // someone it stops for: studying them carry scrap, a greeting, or just a look
                 watching = near;
                 if (near != null)
                 {
@@ -255,6 +293,7 @@ namespace SpiderCocoon
                     if (Time.time >= nextMove && allAINodes != null && allAINodes.Length > 0)
                     {
                         nextMove = Time.time + UnityEngine.Random.Range(4f, 10f);
+                        if (!StowWeather.WalkToShip(this))           // flood or eclipse: its wandering leans toward the ship
                         for (int tries = 0; tries < 20; tries++)
                         {
                             GameObject n = allAINodes[UnityEngine.Random.Range(0, allAINodes.Length)];
@@ -270,11 +309,14 @@ namespace SpiderCocoon
 
         public override void HitEnemy(int force = 1, PlayerControllerB playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
         {
+            if (playerWhoHit == null && Time.time < blastSafeUntil) return;   // leapt clear of a jetpack about to blow (JumpingSpiderLatch.cs)
+            if (playerWhoHit != null) { hitFrom = playerWhoHit.transform.position; hitKnown = true; }
             base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
             if (isEnemyDead) return;
             if (mood == Mood.Latch || mood == Mood.Mount) dislodged = true;
             if (mood == Mood.Perch && IsOwner) ComeDown("hit");
             NoDancingAfterHit();
+            if (IsOwner) FetchHit();
             Provoke();
             enemyHP -= force;
             if (enemyHP <= 0 && IsOwner) KillEnemyOnOwnerClient();
@@ -282,8 +324,17 @@ namespace SpiderCocoon
 
         public override void KillEnemy(bool destroy = false)
         {
-            if (isEnemyDead == false) StopAttack();
+            bool limp = !isEnemyDead && WillGoLimp(destroy);
+            if (isEnemyDead == false) { if (IsOwner) SpiderFetch.LetGo(this, "killed"); StopAttack(limp); if (IsOwner) SpiderPet.Died(this); }
             base.KillEnemy(destroy);
+            if (limp && !laid && isEnemyDead && model != null)
+            {
+                Vector3 from = bodyBone != null ? bodyBone.position : transform.position;
+                Vector3 push = hitKnown ? from - hitFrom : Vector3.zero;
+                bool host = Unity.Netcode.NetworkManager.Singleton == null || Unity.Netcode.NetworkManager.Singleton.IsServer;
+                rag = JumperRagdoll.Begin(model, NetworkObjectId, host, host ? bodyVel : Vector3.zero, push);
+                if (rag != null) laid = true;
+            }
             if (!laid && isEnemyDead && model != null)
             {
                 laid = true;   // dead: on its back

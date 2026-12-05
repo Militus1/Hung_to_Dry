@@ -15,7 +15,10 @@ namespace SpiderCocoon
         internal static float GreetAngle = 45f;      // how far off straight ahead the player may be
         internal static float RearUp = 32f;          // degrees the body tips back while it rears up before a leap
         internal static float Lean = 8f;             // degrees the body leans away from the waving leg (before Liveliness)
-        internal static float Liveliness = 0.45f;    // how much of the greeting's leaning, swaying, bouncing and fidgeting there is (1 = all of it)
+        internal static float Liveliness = 0.45f;
+        internal static float StudyTilt = 24f;        // studying the crew: how far it tips its head to one side (degrees)
+        internal static float StudyUp = 9f;           // ...and up, to look at them
+        internal static float StudyHold = 1.6f;       // seconds it holds a tilt before it tips the other way (give or take)    // how much of the greeting's leaning, swaying, bouncing and fidgeting there is (1 = all of it)
         private const float WaveFor = 3.2f, WaveEvery = 5.5f;
 
         private readonly Transform model, body, abdomen, palpL, palpR, fangL, fangR;
@@ -34,8 +37,14 @@ namespace SpiderCocoon
         internal static float LatchTailDown = 90f;             // riding: the abdomen tipped down this far (degrees), resting against the player's back
         private float latchW, perchW;
         internal bool Perched; internal float TrunkRadius;     // on a trunk: pressed to it, legs wrapped round it
-        internal static float PerchDown = 0.42f;               // how much closer to the bark the body goes (model units)
+        internal static float PerchDown = 0.42f;
+        internal static float WallDown = 0.3f;                 // on a flat wall: the body lower to it, not pressed in as round a trunk               // how much closer to the bark the body goes (model units)
         internal bool Holding;                                 // a snake in its mouth: fangs shut on it, pedipalps still
+        internal bool Study;                                   // watching a crewmate carry scrap, learning: head tilted (JumpingSpiderFetch.cs)
+        internal bool Sad;                                     // missing its favourite crewmate: low, nose down, tail down, pedipalps and front legs tucked (JumpingSpiderFavourite.cs)
+        internal static float SadDroop = 14f, SadLow = 0.12f, SadTail = 18f;   // degrees nose down, how much lower (model units), degrees tail down
+        private float sadW;
+        private float studyW, studyRoll, studyTo, studyNext;
         private Vector3 lastPos; private bool started;
         internal Transform Carrier;                            // what it stands on, if that moves (the ship)
         internal float Duck;                                   // held this much lower (model units): tucked under something
@@ -141,22 +150,39 @@ namespace SpiderCocoon
                 dShift *= k; dBody *= k; dTail *= k;
                 if (Time.time >= drumEnd) drum = 1f;
             }
-            body.localPosition = bodyRest + Vector3.down * (SpiderLegs.Crouch - bob + dip + 0.07f * tellW + 0.15f * aimW + PerchDown * perchW + Duck) + shift + dShift + Vector3.right * tremble;
-            body.localRotation = Quaternion.Euler(-pitch + 2.2f * beat * wave * live - dBody.x, yaw + dBody.y, roll + dBody.z);
-            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * latchW, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y, -roll * 0.5f + dTail.z);
+            // studying the crew: a curious head tilt, held a moment, then snapped over to the other side now and then
+            studyW = Mathf.MoveTowards(studyW, Study && !Air && !Telling ? 1f : 0f, 3f * dt);
+            if (studyW > 0f)
+            {
+                if (Time.time >= studyNext)
+                {
+                    studyTo = studyTo > 0f ? -StudyTilt : studyTo < 0f ? (Random.value < 0.35f ? StudyTilt * 0.4f : StudyTilt) : (offset % 2f < 1f ? StudyTilt : -StudyTilt);
+                    studyNext = Time.time + StudyHold * Random.Range(0.6f, 1.5f);
+                }
+                studyRoll = Mathf.MoveTowards(studyRoll, studyTo, 160f * dt);      // jumping spiders tip their heads in quick little jerks
+                drum = 0f;                                                          // pedipalps still while it concentrates
+            }
+            else { studyTo = 0f; studyRoll = 0f; studyNext = 0f; }
+            float sW = studyW * studyW * (3f - 2f * studyW);
+            sadW = Mathf.MoveTowards(sadW, Sad && !Air ? 1f : 0f, 1.2f * dt);         // it sinks slowly
+            float sadE = sadW * sadW * (3f - 2f * sadW);
+            if (sadW > 0f) drum *= 1f - sadW;
+            body.localPosition = bodyRest + Vector3.down * (SpiderLegs.Crouch - bob + dip + 0.07f * tellW + 0.15f * aimW + (TrunkRadius > 5f ? WallDown : PerchDown) * perchW + Duck + SadLow * sadE) + shift + dShift + Vector3.right * tremble;
+            body.localRotation = Quaternion.Euler(-pitch + 2.2f * beat * wave * live - dBody.x - StudyUp * sW + SadDroop * sadE, yaw + dBody.y, roll + dBody.z + studyRoll * sW);
+            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * latchW - SadTail * sadE, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y, -roll * 0.5f + dTail.z);
             if (legs != null) { legs.DanceW = danceW * danceW * (3f - 2f * danceW); legs.DanceKind = danceKind; legs.DanceT = danceT; legs.Room = Mathf.Clamp01(Room); }
             holdW = Mathf.MoveTowards(holdW, Holding ? 1f : 0f, 5f * dt);
             latchW = Mathf.MoveTowards(latchW, Latched ? 1f : 0f, 6f * dt);
             Palp(palpL, t, 0f, drum, walking, -PalpApart * holdW, PalpUp * latchW);
             Palp(palpR, t, Mathf.PI, drum, walking, PalpApart * holdW, PalpUp * latchW);
-            Vector3 tuck = Vector3.one * Mathf.Lerp(1f, PalpTuck, latchW);
+            Vector3 tuck = Vector3.one * Mathf.Lerp(1f, PalpTuck, Mathf.Max(latchW, sadE));
             if (palpL != null) palpL.localScale = tuck;
             if (palpR != null) palpR.localScale = tuck;
             float gape = Holding ? -4f + 3f * Mathf.Max(0f, Mathf.Sin(t * 7f)) : drum * 5f + 2f * Mathf.Max(0f, Mathf.Sin(t * 0.9f));
             if (fangL != null) fangL.localRotation = Quaternion.Euler(0f, 0f, -gape);
             if (fangR != null) fangR.localRotation = Quaternion.Euler(0f, 0f, gape);
 
-            if (legs != null) { legs.Wave = wave * wave * (3f - 2f * wave); legs.WaveClock = t; legs.Greeting = g; legs.TellW = tellW; legs.AirW = airW; legs.LatchW = latchW; }
+            if (legs != null) { legs.Wave = wave * wave * (3f - 2f * wave); legs.WaveClock = t; legs.Greeting = g; legs.TellW = tellW; legs.AirW = airW; legs.LatchW = latchW; legs.SadW = sadE; }
         }
 
         // 0 = the tail-up part of the music dance, 1 = the shuffle: changing over every couple of seconds
@@ -171,12 +197,12 @@ namespace SpiderCocoon
 
         internal void Rest()
         {
-            greeting = false; pitch = wave = tellW = airW = aimW = latchW = perchW = danceW = 0f; started = false;
+            greeting = false; Study = false; Sad = false; sadW = 0f; studyW = studyRoll = studyTo = 0f; pitch = wave = tellW = airW = aimW = latchW = perchW = danceW = 0f; started = false;
             if (body != null) { body.localPosition = bodyRest; body.localRotation = Quaternion.identity; }
             foreach (Transform x in new[] { abdomen, palpL, palpR, fangL, fangR }) if (x != null) x.localRotation = Quaternion.identity;
             if (palpL != null) palpL.localScale = Vector3.one;
             if (palpR != null) palpR.localScale = Vector3.one;
-            if (legs != null) { legs.Wave = 0f; legs.Greeting = 0f; legs.TellW = 0f; legs.AirW = 0f; legs.LatchW = 0f; legs.PerchW = 0f; legs.DanceW = 0f; }
+            if (legs != null) { legs.Wave = 0f; legs.Greeting = 0f; legs.TellW = 0f; legs.AirW = 0f; legs.LatchW = 0f; legs.PerchW = 0f; legs.DanceW = 0f; legs.SadW = 0f; }
         }
 
     }

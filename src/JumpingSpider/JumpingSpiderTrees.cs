@@ -124,7 +124,8 @@ namespace SpiderCocoon
         }
 
         // The best trunk within maxD of 'from' (not the one at center0): nearest to the target when there is one, else random.
-        private static bool PickTrunk(Vector3 from, float minD, float maxD, Vector3 center0, bool hasTarget, Vector3 target, out Vector3 p, out Vector3 n, out Vector3 c)
+        // atH > 0: it is up a tall tree; land on the next one at about that height (lower if that one is shorter; one far shorter is passed over).
+        private static bool PickTrunk(Vector3 from, float minD, float maxD, Vector3 center0, bool hasTarget, Vector3 target, out Vector3 p, out Vector3 n, out Vector3 c, float atH = 0f, Vector3 facing = default(Vector3), Vector3 avoid = default(Vector3))
         {
             p = Vector3.zero; n = Vector3.forward; c = Vector3.zero;
             GameObject[] trees = TreePerch.Trees();
@@ -138,6 +139,8 @@ namespace SpiderCocoon
                 Vector3 cc = tg.transform.position;
                 if (Flat(from, cc) > maxD) continue;
                 if (Flat(from, cc) < minD || Flat(cc, center0) < 2.5f) continue;
+                if (facing != Vector3.zero) { Vector3 to2 = cc - from; to2.y = 0f; if (Vector3.Dot(facing, to2.normalized) < -0.3f) continue; }   // up high: not trees behind its own trunk
+                if (avoid != Vector3.zero && Flat(cc, avoid) < 2.5f) continue;                              // nor straight back to the one it came from
                 float score;
                 if (hasTarget) { float dT = Flat(cc, target); if (dT > curToT - 2f) continue; score = dT; }
                 else score = UnityEngine.Random.value;
@@ -147,7 +150,13 @@ namespace SpiderCocoon
                 Vector3 pp, nn, ptc; float ptr;
                 pp = Vector3.zero; nn = outward; ptc = cc; ptr = 0.85f;
                 bool okTrunk = false;
-                foreach (float hgt in TreeHeights) { if (TrunkFit(tg, outward, hgt, out pp, out nn, out ptc, out ptr)) { okTrunk = true; break; } }
+                if (atH > 0f)
+                {
+                    float hh = Mathf.Min(atH, TrunkTop(tg) - TopGapMin);
+                    if (hh < atH - 4f) continue;
+                    okTrunk = TrunkFit(tg, outward, hh, out pp, out nn, out ptc, out ptr) && Flat(ptc, cc) < 1.2f;
+                }
+                else foreach (float hgt in TreeHeights) { if (TrunkFit(tg, outward, hgt, out pp, out nn, out ptc, out ptr)) { okTrunk = true; break; } }
                 if (!okTrunk) continue;
                 bestScore = score; found = true; p = pp; n = nn; c = cc; bestTC = ptc; bestTR = ptr;
             }
@@ -225,20 +234,123 @@ namespace SpiderCocoon
             return found;
         }
 
-        internal static void ForgetTrees() { VCache.Clear(); ICache.Clear(); }
+        internal static void ForgetTrees() { VCache.Clear(); ICache.Clear(); TopCache.Clear(); }
 
-        private static Quaternion OnTrunk(Vector3 n) { return Quaternion.LookRotation(Vector3.ProjectOnPlane(Vector3.up, n).normalized, n); }
+        // ---- up near the top (like the game's puma) ----
+        // The puma finds how tall a trunk is by casting at it every 2 m up from the ground until the ray misses, and climbs to
+        // 8 m under that. The jumper does the same in 1 m steps and climbs (in short hops up the bark) to TopGap under the top.
+        private static readonly Dictionary<int, float> TopCache = new Dictionary<int, float>();
+
+        // how far up the trunk goes, metres above the ground (0 = could not tell)
+        private static float TrunkTop(GameObject tree)
+        {
+            if (tree == null) return 0f;
+            float top;
+            if (TopCache.TryGetValue(tree.GetInstanceID(), out top)) return top;
+            top = 0f; Vector3 p, n;
+            for (float h = 1f; h <= 40f; h += 1f)
+            {
+                if (TrunkPoint(tree.transform.position, Vector3.forward, h, out p, out n)) top = h;
+                else if (h > 3f) break;
+            }
+            TopCache[tree.GetInstanceID()] = top;
+            return top;
+        }
+
+        internal static float TallFrom = 8f;                             // a perch higher than this counts as 'up a tall tree'
+        internal static float TopGapMin = 4f, TopGapMax = 7f;           // how far under the top of the trunk it settles
+        internal static float HighChance = 0.85f;                       // of climbing up when it lands on a tall trunk
+        internal static float TreeToTreeHigh = 0.75f;                   // up high: of leaping to the next tree rather than coming down
+        internal static float ScaleHop = 0.4f, ScaleRest = 0.25f;       // one hop up the bark (before JumpSpeed), and the pause between
+        private float climbGoal; private bool scaling, descending;
+        private Vector3 cameFrom;                                        // host: the trunk it leapt across from (zero = from the ground)      // host: the height (world y) it is climbing to, and which way
+
+        private static float TreeGround(Vector3 c)
+        {
+            NavMeshHit nh;
+            return NavMesh.SamplePosition(c, out nh, 10f, NavMesh.AllAreas) ? nh.position.y : c.y;
+        }
+
+        private static GameObject TreeAt(Vector3 c)
+        {
+            foreach (GameObject t in TreePerch.Trees()) if (t != null && Flat(t.transform.position, c) < 0.2f) return t;
+            return null;
+        }
+
+        private float Height() { return transform.position.y - TreeGround(trunkAt); }
+
+        // up high: is anything between the two trees other than the two trees themselves? (a trunk's collider is wider than its drawn
+        // bark, so the old line, which ended 0.8 m off the bark, ended inside the tree it was leaping to)
+        private static bool Blocked(Vector3 a, Vector3 b, GameObject fromTree, GameObject toTree)
+        {
+            Vector3 d = b - a;
+            foreach (RaycastHit h in Physics.RaycastAll(a, d.normalized, d.magnitude, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            {
+                Transform t = h.collider.transform;
+                if ((fromTree != null && t.IsChildOf(fromTree.transform)) || (toTree != null && t.IsChildOf(toTree.transform))) continue;
+                return true;
+            }
+            return false;
+        }
+
+        // every game: hopping up or down the bark of the trunk it is on (not a leap through the air)
+        private bool OnBark { get { return mood == Mood.Climb && clingR <= 5f && Flat(leapFrom, leapTo) < 1.5f && Mathf.Abs(leapTo.y - leapFrom.y) > 0.3f; } }
+
+        // just clung to a trunk: on a tall one it usually heads up towards the top, as the puma does
+        private void PickGoal()
+        {
+            climbGoal = 0f; descending = false;
+            float top = TrunkTop(TreeAt(trunkAt));
+            if (top - TopGapMax < TallFrom || UnityEngine.Random.value > HighChance) return;
+            float goal = TreeGround(trunkAt) + top - UnityEngine.Random.Range(TopGapMin, TopGapMax);
+            if (goal < transform.position.y + 1f) return;
+            climbGoal = goal;
+            Plugin.Dbg("Jumping Spider: climbs the trunk towards the top (" + top.ToString("0") + " m tall; heading " + (goal - TreeGround(trunkAt)).ToString("0.0") + " m up).");
+        }
+
+        // one short hop up (or down) the bark towards climbGoal; false where the trunk cannot be followed (a fork, the crown)
+        private bool ScaleStep()
+        {
+            GameObject tree = TreeAt(trunkAt);
+            if (tree == null) return false;
+            float gy = TreeGround(trunkAt), cur = transform.position.y - gy, goalH = climbGoal - gy;
+            float h = descending ? Mathf.Max(goalH, cur - UnityEngine.Random.Range(2f, 3f)) : Mathf.Min(goalH, cur + UnityEngine.Random.Range(1.4f, 2.4f));
+            Vector3 p, n, tc; float tr;
+            if (!TrunkFit(tree, clingN, h, out p, out n, out tc, out tr) || Flat(tc, tree.transform.position) > 1.2f) return false;
+            float off; bool bark = Bark(trunkAt, p, n, out off);
+            Vector3 to = bark ? p + n * (off + TrunkGap) : p + n * 0.08f;
+            if (Flat(to, transform.position) > 1.2f) return false;
+            leapFrom = transform.position; leapTo = to; clingN = n; clingR = Mathf.Clamp(tr, 0.22f, 1.2f);
+            leapDur = ScaleHop; leapArc = 0.05f;
+            scaling = true;
+            SetMood(Mood.Climb);
+            return true;
+        }
+
+        private static Quaternion OnTrunk(Vector3 n)
+        {
+            Vector3 f = Vector3.ProjectOnPlane(Vector3.up, n);
+            if (f.sqrMagnitude < 1e-4f) f = Vector3.ProjectOnPlane(Vector3.forward, n);   // a flat ledge top (from the jump queue)
+            return Quaternion.LookRotation(f.normalized, n);
+        }
 
         // a leap from where it is to a trunk in reach (not the one it is on)
         private bool TryClimb()
         {
             if (!Plugin.JumpingSpiderTrees.Value) return false;
             Vector3 from = transform.position, p, n, c;
-            if (!PickTrunk(from, 3f, TrunkReach, mood == Mood.Perch ? trunkAt : new Vector3(1e6f, 0f, 1e6f), false, Vector3.zero, out p, out n, out c)) return false;
+            float atH = mood == Mood.Perch && Height() > TallFrom ? Height() : 0f;
+            Vector3 c0 = mood == Mood.Perch ? trunkAt : new Vector3(1e6f, 0f, 1e6f), facing = atH > 0f ? clingN : Vector3.zero;
+            if (!(atH > 0f && cameFrom != Vector3.zero && PickTrunk(from, 3f, TrunkReach, c0, false, Vector3.zero, out p, out n, out c, atH, facing, cameFrom))
+                && !PickTrunk(from, 3f, TrunkReach, c0, false, Vector3.zero, out p, out n, out c, atH, facing))
+            { if (atH > 0f) Plugin.Dbg("Jumping Spider: no other tall trunk in reach " + atH.ToString("0") + " m up."); return false; }
             float off; bool bark = Bark(c, p, n, out off);
             Vector3 to = bark ? p + n * (off + TrunkGap) : p + n * 0.08f;
-            if (Physics.Linecast(from + (mood == Mood.Perch ? clingN : Vector3.up) * 0.8f, to + n * 0.8f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
-            leapFrom = from; leapTo = to; clingN = n; trunkAt = c;
+            if (atH > 0f ? Blocked(from + clingN * 0.8f, to + n * 0.8f, TreeAt(trunkAt), TreeAt(c))
+                : Physics.Linecast(from + (mood == Mood.Perch ? clingN : Vector3.up) * 0.8f, to + n * 0.8f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            { if (atH > 0f) Plugin.Dbg("Jumping Spider: something is in the way of the trunk " + Flat(from, c).ToString("0") + " m off."); return false; }
+            cameFrom = mood == Mood.Perch ? trunkAt : Vector3.zero;
+            leapFrom = from; leapTo = to; clingN = n; trunkAt = c; onWall = false;
             // how round the drawn trunk is here: how much further in the bark lies a little to the side
             float radius = lastTR, aside;
             if (bark && Bark(c, p + n * off + Vector3.Cross(Vector3.up, n).normalized * 0.22f, n, out aside))
@@ -249,17 +361,20 @@ namespace SpiderCocoon
             clingR = radius;
             float len = Vector3.Distance(from, to);
             leapDur = Mathf.Clamp(len / 9f, 0.5f, 1.2f); leapArc = 0.8f + 0.1f * len;
-            hopping = false; watching = null; moveTowardsDestination = false;
+            hopping = false; watching = null; moveTowardsDestination = false; scaling = false; climbGoal = 0f; descending = false;
             if (agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
             SetMood(Mood.Climb);
-            Plugin.Dbg("Jumping Spider: leaps on to a trunk (" + len.ToString("0.0") + " m; " + (bark ? "bark " + off.ToString("0.00") + " m from the first guess" : "bark not found") + ", radius " + radius.ToString("0.00") + ").");
+            Plugin.Dbg("Jumping Spider: leaps on to a trunk (" + len.ToString("0.0") + " m" + (atH > 0f ? ", across from " + atH.ToString("0") + " m up" : "") + "; " + (bark ? "bark " + off.ToString("0.00") + " m from the first guess" : "bark not found") + ", radius " + radius.ToString("0.00") + ").");
             return true;
         }
 
         private void Clung()
         {
-            transform.SetPositionAndRotation(leapTo, OnTrunk(clingN)); serverPosition = leapTo;
-            perchFor = UnityEngine.Random.Range(PerchMin, PerchMax);
+            if (clingR > 5f) PickSpin(true); else { perchSpin = perchSpinTo = 0f; }
+            transform.SetPositionAndRotation(leapTo, PerchRot()); serverPosition = leapTo;
+            perchFor = UnityEngine.Random.Range(onWall ? WallPerchMin : PerchMin, onWall ? WallPerchMax : PerchMax);
+            if (!scaling && !onWall) PickGoal();
+            scaling = false;
             SetMood(Mood.Perch);
         }
 
@@ -267,30 +382,61 @@ namespace SpiderCocoon
         {
             if (stunNormalizedTimer > 0f) { ComeDown("stunned"); return; }
             if (Time.time >= nextSnakeLook) { nextSnakeLook = Time.time + 1f; if (Snaked() != null) { ComeDown("someone has a tulip snake"); return; } }
+            if (clingR > 5f && Time.time >= nextSpin) PickSpin(false);
+            if (climbGoal > 0f)
+            {
+                if (Time.time - moodAt < ScaleRest) return;
+                float y = transform.position.y;
+                if ((descending ? y > climbGoal + 0.3f : y < climbGoal - 0.3f) && ScaleStep()) return;
+                bool down = descending; climbGoal = 0f; descending = false;
+                if (down) { ComeDown("done up there"); return; }
+                Plugin.Dbg("Jumping Spider: settles " + Height().ToString("0.0") + " m up the trunk.");
+                return;
+            }
             if (Time.time - moodAt < perchFor) return;
-            if (UnityEngine.Random.value < 0.5f && TryClimb()) return;
+            if (PerchTowardGoal()) return;
+            if (onWall)
+            {   // a wall, ceiling, ledge or pole: now and then on to another wall spot in reach, otherwise down
+                if (UnityEngine.Random.value < WallAgain && TryWall(clingN.y < -0.85f, false)) return;
+                ComeDown("done up there");
+                return;
+            }
+            bool high = Height() > TallFrom;
+            if (UnityEngine.Random.value < (high ? TreeToTreeHigh : 0.5f))
+                for (int k = 0; k < (high ? 3 : 1); k++) if (TryClimb()) return;   // up high it looks round for a clear leap a few times
+            if (high)
+            {
+                // climbs back down most of the way before it jumps off
+                climbGoal = TreeGround(trunkAt) + TreeHeights[0]; descending = true;
+                if (ScaleStep()) { Plugin.Dbg("Jumping Spider: climbs down from " + Height().ToString("0.0") + " m up."); return; }
+                climbGoal = 0f; descending = false;
+            }
             ComeDown("done up there");
         }
 
         private void ComeDown(string why)
         {
+            climbGoal = 0f; descending = false; scaling = false;
             Vector3 from = transform.position;
             Vector3 to = Ground(from + clingN * 3f + Vector3.down * Mathf.Max(0f, from.y - trunkAt.y), 8f);
             NavMeshHit h; if (NavMesh.SamplePosition(new Vector3(to.x, trunkAt.y, to.z), out h, 10f, NavMesh.AllAreas)) to = h.position;
-            leapFrom = from; leapTo = to;
+            bool wasWall = onWall;
+            leapFrom = from; leapTo = to; onWall = false;
             float len = Vector3.Distance(from, to);
             leapDur = Mathf.Clamp(len / 9f, 0.5f, 1.1f); leapArc = 0.8f;
             hopping = true; nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
             SetMood(Mood.Hop);
-            Plugin.Dbg("Jumping Spider: leaps down from the trunk (" + why + ").");
+            Plugin.Dbg("Jumping Spider: leaps down from " + (onHull ? "under the ship's hull" : wasWall ? "its perch" : "the trunk") + " (" + why + ").");
         }
 
         // every game, from LateUpdate
         private void PerchDraw()
         {
             if (isEnemyDead) return;
-            if (mood == Mood.Perch) transform.SetPositionAndRotation(leapTo, OnTrunk(clingN));
-            else if (mood == Mood.Climb) transform.rotation = Quaternion.Slerp(transform.rotation, OnTrunk(clingN), Mathf.Clamp01((Time.time - moodAt) / leapDur - 0.4f) * 1.7f);
+            if (mood == Mood.Perch || mood == Mood.Climb) SpinTick();
+            if (mood == Mood.Perch) transform.SetPositionAndRotation(leapTo, PerchRot());
+            else if (OnBark) transform.rotation = PerchRot();
+            else if (mood == Mood.Climb) transform.rotation = Quaternion.Slerp(transform.rotation, PerchRot(), Mathf.Clamp01((Time.time - moodAt) / leapDur - 0.4f) * 1.7f);
         }
 
     }

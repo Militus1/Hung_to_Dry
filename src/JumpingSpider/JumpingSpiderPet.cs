@@ -1,0 +1,381 @@
+// The named stowaway. Once a stowaway is aboard and showing itself (back in orbit), anyone can walk up to it under the desk, press E
+// and type a name into the chat box. From then on it is the crew's spider: it still hops out on a new moon and roams like any jumper, but when the ship is told
+// to leave it drops what it is doing, runs back and hops in through the doors. Still out when the ship lifts, it makes a last leap
+// aboard (or, too far off to be seen doing it, cloaks and boards unseen). The name, and whether it is aboard, are kept with the save
+// (DawnLib's per-save storage). If it dies the name goes with it. The host decides; the name and which creature carries it ride in the stowaway's message.
+using System;
+using System.Text;
+using GameNetcodeStuff;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace SpiderCocoon
+{
+    internal static class SpiderPet
+    {
+        // tuning, live with the kit on the host
+        internal static float RecallSpeed = 9f;      // how fast it runs back to the ship (a walk is 2.7)
+        internal static float BoardRange = 2.5f;     // this near its spot below the catwalk railing (flat) it jumps up and goes in
+        internal static float LastLeapAfter = 4.5f;  // seconds after the ship starts leaving (it lifts off at about 5): still out, it boards anyway
+        internal static float LastLeapRange = 30f;   // ...with a leap in plain sight if this near the doors, otherwise it cloaks
+        internal const int Longest = 16;
+        internal const string RenameName = "HungToDry.JumpingSpiderName";
+
+        internal static string Name = "";            // every game
+        internal const ulong None = ulong.MaxValue;
+        internal static ulong PetId = None;          // the creature carrying the name while it roams (every game)
+        private static JumpingSpiderAI roaming;      // host: that creature
+        private static bool roams;                   // host: the name is out on a moon (roaming may be gone without dying)
+        private static float leavingSince;
+        private static StartOfRound loadedFor, seenFor;
+        private static ulong labelled = None;
+
+        internal static bool Named { get { return Name.Length > 0; } }
+        private static bool IsHost { get { var nm = Unity.Netcode.NetworkManager.Singleton; return nm != null && nm.IsServer; } }
+
+        internal static bool Is(JumpingSpiderAI s)
+        {
+            if (s == null || !Named) return false;
+            return IsHost ? roams && s == roaming : s.NetworkObjectId == PetId;
+        }
+
+        // ---- host ----
+        internal static void Tick(StartOfRound s)
+        {
+            if (s == null) return;
+            if (s != seenFor) { seenFor = s; Reset(); }                   // another game session: nothing carries over until told or loaded
+            LocalTick();
+            if (!IsHost) return;
+            if (loadedFor != s && s.inShipPhase && GameNetworkManager.Instance != null && s.localPlayerController != null) { if (Load(s)) loadedFor = s; }
+            if (!roams) { leavingSince = 0f; return; }
+            if (roaming == null) { Forget(Name + " was left behind."); return; }      // despawned without dying
+            if (roaming.isEnemyDead) return;
+            Label();
+            if (!s.shipIsLeaving) { leavingSince = 0f; roaming.Recalled = StowWeather.CallsHome(roaming); return; }   // a storm: it runs back (JumpingSpiderWeather.cs)
+            if (leavingSince <= 0f)
+            {
+                leavingSince = Time.time; roaming.Recalled = true;
+                Plugin.Dbg("Jumping Spider: the ship is leaving, " + Name + " runs for it (" + Vector3.Distance(roaming.transform.position, Stowaway.DoorOutsidePoint()).ToString("0") + " m from the doors).");
+            }
+            if (Time.time - leavingSince >= LastLeapAfter) Stowaway.LastLeap(roaming);
+        }
+
+        // the named stowaway has hopped out: this creature carries the name now
+        internal static void Adopt(JumpingSpiderAI spider)
+        {
+            if (!Named || spider == null) return;
+            roaming = spider; roams = true; PetId = spider.NetworkObjectId; leavingSince = 0f;
+            Label();
+            Stowaway.SendSoon();
+            Plugin.Dbg("Jumping Spider: " + Name + " is out on the moon.");
+        }
+
+        // it is aboard again
+        internal static JumpingSpiderAI Roamer { get { return roams && roaming != null && !roaming.isEnemyDead ? roaming : null; } }   // host: the named one out on the moon
+
+        internal static void Boarded() { roaming = null; roams = false; PetId = None; Stowaway.SendSoon(); }
+
+        internal static void Died(JumpingSpiderAI spider)
+        {
+            if (!IsHost || !Is(spider)) return;
+            Forget(Name + " has died.");
+        }
+
+        private static void Forget(string news)
+        {
+            Plugin.Dbg("Jumping Spider: " + news);
+            if (Named) Chat(news);
+            Name = ""; roaming = null; roams = false; PetId = None;
+            SpiderFavourite.Forget(); SpiderFavourite.Send();      // its favourite goes with it
+            Stowaway.SendSoon();
+        }
+
+        // fired, or a save started afresh
+        internal static void Reset() { Name = ""; roaming = null; roams = false; PetId = None; labelled = None; SpiderFavourite.Forget(); }
+
+        internal static void Rename(string want, string who)
+        {
+            string n = Clean(want);
+            if (n.Length == 0 || !Stowaway.CanName) return;
+            bool first = !Named;
+            Name = n;
+            Stowaway.SendSoon();
+            Chat((string.IsNullOrEmpty(who) ? "Someone" : who) + (first ? " named the stowaway " : " renamed the stowaway ") + n + ".");
+            Plugin.Dbg("Jumping Spider: the stowaway is now called " + n + ".");
+        }
+
+        private static void Chat(string text)
+        {
+            try { if (HUDManager.Instance != null) HUDManager.Instance.AddTextToChatOnServer(text, -1); }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: no chat line (" + e.Message + ")"); }
+        }
+
+        internal static string Clean(string want)
+        {
+            if (want == null) return "";
+            var b = new StringBuilder();
+            foreach (char c in want.Trim())
+            {
+                if (b.Length >= Longest) break;
+                if (char.IsLetterOrDigit(c) || c == '-' || c == '\'') b.Append(c);
+                else if (c == ' ' && b.Length > 0 && b[b.Length - 1] != ' ') b.Append(' ');
+            }
+            string n = b.ToString().Trim();
+            return n.Length > 0 ? char.ToUpperInvariant(n[0]) + n.Substring(1) : n;
+        }
+
+        // ---- the save (host) ----
+        // Kept in DawnLib's per-save "contract" storage (a file beside the save, cleared with it when the crew is fired or the save is deleted).
+        // Without DawnLib the name simply is not kept.
+        internal static void Save()
+        {
+            try
+            {
+                GameNetworkManager g = GameNetworkManager.Instance; StartOfRound s = StartOfRound.Instance;
+                if (g == null || s == null || !g.isHostingGame || !s.inShipPhase || s.isChallengeFile || string.IsNullOrEmpty(g.currentSaveFileName))
+                {
+                    if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (" + (g == null ? "no game" : s == null ? "no round" : !g.isHostingGame ? "not the host" : !s.inShipPhase ? "not in orbit" : s.isChallengeFile ? "challenge file" : "no save file") + ").");
+                    return;
+                }
+                if (!SpiderPetStore.Present) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (DawnLib is not installed)."); return; }
+                bool aboard = Named && Stowaway.Taken;
+                if (!SpiderPetStore.Write(Name, aboard, Named ? SpiderFavourite.Blob() : "")) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (no DawnLib save storage yet)."); return; }
+                if (Named) Plugin.Dbg("Jumping Spider: saved " + Name + (aboard ? " (aboard)" : " (not aboard)") + " for " + g.currentSaveFileName + ".");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the stowaway's name was not saved (" + e.Message + ")"); }
+        }
+
+        // true once done (or there is nothing to do); false to try again next frame
+        internal static bool Load(StartOfRound s)
+        {
+            try
+            {
+                GameNetworkManager g = GameNetworkManager.Instance;
+                if (g == null || s.isChallengeFile || string.IsNullOrEmpty(g.currentSaveFileName) || !SpiderPetStore.Present) return true;
+                string n; bool aboard;
+                if (!SpiderPetStore.Read(out n, out aboard)) return false;   // DawnLib's storage is not up yet
+                Plugin.Dbg("Jumping Spider: the save " + g.currentSaveFileName + " has " + (string.IsNullOrEmpty(n) ? "no named stowaway" : n + (aboard ? " aboard" : " (not aboard)")) + ".");
+                if (string.IsNullOrEmpty(n) || !aboard || !Plugin.JumpingSpiderStowaway.Value) return true;
+                Name = Clean(n);
+                if (!Named) return true;
+                string pets; if (SpiderPetStore.ReadPets(out pets)) SpiderFavourite.FromBlob(pets);
+                Stowaway.PutAboard();
+                Plugin.Dbg("Jumping Spider: " + Name + " is aboard (from the save).");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the stowaway's name was not loaded (" + e.Message + ")"); }
+            return true;
+        }
+
+        // ---- every game ----
+        // E on the stowaway: a moment later (so the key does not land in the box) the chat box opens for the name
+        private static float openAt; private static bool naming; private static string oldHint;
+        internal static void BeginNaming() { if (Stowaway.CanName) openAt = Time.time + 0.15f; }
+
+        private static void LocalTick()
+        {
+            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            HUDManager h = HUDManager.Instance;
+            if (openAt > 0f && Time.time >= openAt)
+            {
+                openAt = 0f;
+                if (me != null && h != null && !me.isPlayerDead && !me.inTerminalMenu && !me.isTypingChat && Stowaway.CanName)
+                {
+                    naming = true;
+                    h.chatTextField.text = "";
+                    TMPro.TMP_Text hint = h.chatTextField.placeholder as TMPro.TMP_Text;
+                    if (hint != null) { oldHint = hint.text; hint.text = Named ? "Rename " + Name + "..." : "Name the spider..."; }
+                    me.isTypingChat = true;
+                    h.chatTextField.Select();
+                    h.PingHUDElement(h.Chat, 0.1f, 1f, 1f);
+                    h.typingIndicator.enabled = true;
+                }
+            }
+            if (naming && (me == null || !me.isTypingChat)) EndNaming();     // closed some other way (Escape)
+        }
+
+        private static void EndNaming()
+        {
+            naming = false;
+            HUDManager h = HUDManager.Instance;
+            TMPro.TMP_Text hint = h != null ? h.chatTextField.placeholder as TMPro.TMP_Text : null;
+            if (hint != null && oldHint != null) hint.text = oldHint;
+            oldHint = null;
+        }
+
+        // true: the line was the name (and the chat box is closed)
+        internal static bool Submit(HUDManager h, bool performed)
+        {
+            if (!naming || !performed) return false;
+            PlayerControllerB me = GameNetworkManager.Instance.localPlayerController;
+            if (me == null || !me.isTypingChat) { EndNaming(); return false; }
+            string want = Clean(h.chatTextField.text);
+            EndNaming();
+            me.isTypingChat = false;
+            h.chatTextField.text = "";
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+            h.typingIndicator.enabled = false;
+            if (want.Length > 0 && Stowaway.CanName) Ask(want);
+            return true;
+        }
+
+        // ask the host to name it
+        internal static void Ask(string name)
+        {
+            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            if (IsHost) { Rename(name, me != null ? me.playerUsername : ""); return; }
+            try
+            {
+                var nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || nm.CustomMessagingManager == null) return;
+                using (var w = new Unity.Netcode.FastBufferWriter(128, Unity.Collections.Allocator.Temp))
+                {
+                    w.WriteValueSafe(Clean(name));
+                    nm.CustomMessagingManager.SendNamedMessage(RenameName, Unity.Netcode.NetworkManager.ServerClientId, w);
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the name was not sent (" + e.Message + ")"); }
+        }
+
+        internal static void OnRename(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                if (!IsHost) return;
+                string n; reader.ReadValueSafe(out n);
+                string who = "";
+                foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+                    if (p != null && p.isPlayerControlled && p.actualClientId == sender) { who = p.playerUsername; break; }
+                Rename(n, who);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: name message failed: " + e.Message); }
+        }
+
+        // from the stowaway's message (clients)
+        internal static void Heard(string name, ulong pet)
+        {
+            Name = name ?? ""; PetId = pet;
+            Label();
+        }
+
+        // the roaming creature's scan node shows its name
+        internal static void Label()
+        {
+            if (!Named || PetId == None || labelled == PetId) return;
+            JumpingSpiderAI a = JumpingSpiderAI.Find(PetId);
+            if (a == null) return;
+            ScanNodeProperties node = a.GetComponentInChildren<ScanNodeProperties>(true);
+            if (node == null) return;
+            node.headerText = Name; node.subText = "The crew's jumping spider"; node.nodeType = 0;
+            labelled = PetId;
+        }
+    }
+
+    [HarmonyPatch(typeof(GameNetworkManager), nameof(GameNetworkManager.SaveGame))]
+    internal static class SpiderPetSavePatch
+    {
+        private static void Postfix() { SpiderPet.Save(); }
+    }
+
+    // pressing Enter while naming: the line is the name, not a chat message
+    [HarmonyPatch(typeof(HUDManager), "SubmitChat_performed")]
+    internal static class SpiderPetSubmitPatch
+    {
+        private static bool Prefix(HUDManager __instance, UnityEngine.InputSystem.InputAction.CallbackContext context)
+        {
+            try { return !SpiderPet.Submit(__instance, context.performed); }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: naming failed (" + e.Message + ")"); return true; }
+        }
+    }
+
+    public partial class JumpingSpiderAI
+    {
+        internal bool Recalled;     // host: the ship is leaving, it runs back
+
+        internal static JumpingSpiderAI Find(ulong id) { JumpingSpiderAI a; return All.TryGetValue(id, out a) && a != null ? a : null; }
+
+        // Host, every frame, from AttackUpdate. True = the run back has dealt with this frame.
+        private bool RecallUpdate()
+        {
+            if (!Recalled) return false;
+            if (InFlight || mood == Mood.Landed || mood == Mood.Latch) return false;     // a leap finishes; a ride may carry it in
+            if (mood == Mood.Perch) { ComeDown("the ship is leaving"); return true; }
+            if (mood != Mood.Calm)
+            {
+                helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null; threat = null;
+                victim = null; watching = null; looking = null; fleeUntil = 0f;
+                SetMood(Mood.Calm);
+            }
+            Unburden();
+            Vector3 home = Stowaway.HomeSpot();
+            if (home != Vector3.zero && Flat(transform.position, home) < SpiderPet.BoardRange && Mathf.Abs(home.y - transform.position.y) < 2f) Stowaway.RunIn(this, home);
+            return true;
+        }
+
+        // Host, from the AI interval: run for the doors.
+        private bool RecallInterval()
+        {
+            if (!Recalled || mood != Mood.Calm) return false;
+            Vector3 home = Stowaway.HomeSpot();       // below the catwalk railing, outside the doors
+            watching = null;
+            if (home != Vector3.zero)
+            {
+                agent.speed = SpiderPet.RecallSpeed;
+                SetDestinationToPosition(home, false);
+            }
+            base.DoAIInterval();
+            return true;
+        }
+    }
+}
+
+namespace SpiderCocoon
+{
+    // Everything that touches DawnLib's types lives here, so the mod still loads without DawnLib (each method is only compiled when called).
+    internal static class SpiderPetStore
+    {
+        internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";
+        private static int present = -1;
+        internal static bool Present { get { if (present < 0) present = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(DawnGuid) ? 1 : 0; return present == 1; } }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static bool Write(string name, bool aboard, string pets)
+        {
+            global::Dawn.PersistentDataContainer c = global::Dawn.DawnLib.GetCurrentContract();
+            if (c == null) return false;
+            using (new global::Dawn.PersistentDataContainer.EditContext(c))   // one write to disk for both
+            {
+                if (string.IsNullOrEmpty(name)) { c.Remove(KeyName); c.Remove(KeyAboard); c.Remove(KeyPets); }
+                else { c.Set(KeyName, name); c.Set(KeyAboard, aboard); c.Set(KeyPets, pets ?? ""); }
+            }
+            return true;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static bool Read(out string name, out bool aboard)
+        {
+            name = ""; aboard = false;
+            global::Dawn.PersistentDataContainer c = global::Dawn.DawnLib.GetCurrentContract();
+            if (c == null) return false;
+            string n; bool a;
+            if (c.TryGet(KeyName, out n) && n != null) name = n;
+            if (c.TryGet(KeyAboard, out a)) aboard = a;
+            return true;
+        }
+
+        // who has petted it how often (JumpingSpiderFavourite.cs)
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static bool ReadPets(out string pets)
+        {
+            pets = "";
+            global::Dawn.PersistentDataContainer c = global::Dawn.DawnLib.GetCurrentContract();
+            if (c == null) return false;
+            string p; if (c.TryGet(KeyPets, out p) && p != null) pets = p;
+            return true;
+        }
+
+        private static global::Dawn.NamespacedKey KeyPets { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_pets"); } }
+        private static global::Dawn.NamespacedKey KeyName { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_name"); } }
+        private static global::Dawn.NamespacedKey KeyAboard { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_aboard"); } }
+    }
+}
