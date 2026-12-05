@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.16.0
+Better manners alongside other mods, plus everything from 1.15.1 (which was only on GitHub). Everyone in the lobby needs 1.16.0.
+
+**Jumping spider**
+- **Loyal to the end:** if the crew gets fired, it won't let you go alone (`StowawayRidesOutWhenFired`).
+- **Watches its step:** it keeps clear of mines that are about to go off.
+
+**Compatibility with Wesley's mods**
+- **The right spider:** with Wesley's Enemy Variants installed, our trapdoor spiders and outdoor spiders are always the real bunker spider.
+- **Infected spiders stay as Wesley made them:** they don't wrap, hang or ambush anyone. The jumping spider gives them, and his other nasties, a wide berth.
+- **Weather:** with Wesley's Weathers, a Hurricane counts as a storm, Forsaken feels like an eclipse, and there are no trapdoor spiders in a Hurricane (`TrapdoorNoSpawnWeather`). Someone wrapped in a cocoon no longer sets off the Minefield's mines.
+- **Bonus:** with Wesley's Enemy Variants installed, a cocoon left behind may hatch something nastier than usual (`AbandonedCocoonInfectedChance`, `AbandonedCocoonInfectedBite`).
+
+**Fixes**
+- **Trapdoor spider:** its legs no longer twitch while it has someone buried.
+- **Under the hood:** a tidy-up of the code. Nothing should play any differently.
+
 ## 1.15.1
 A small update. Everyone in the lobby needs 1.15.1.
 

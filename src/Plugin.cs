@@ -20,9 +20,10 @@ namespace SpiderCocoon
     [BepInDependency("ainavt.lc.lethalconfig", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("evaisa.lethallib", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(DawnGuid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.15.1";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.16.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -173,6 +174,8 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> AbandonedCocoonScaleToCrew;
         internal static ConfigEntry<float> AbandonedCocoonSpiderScale;
         internal static ConfigEntry<int> AbandonedCocoonSpiderBite;
+        internal static ConfigEntry<int> AbandonedCocoonInfectedChance;
+        internal static ConfigEntry<int> AbandonedCocoonInfectedBite;
         internal static ConfigEntry<bool> FixManticoilDeath;
         internal static ConfigEntry<int> JumpingSpiders;
         internal static ConfigEntry<int> JumpingSpiderChance;
@@ -453,8 +456,8 @@ namespace SpiderCocoon
                 "Trapdoor", "TrapdoorGripStart", 0.3f,
                 new ConfigDescription("Advanced. How tight the grip is the moment the trapdoor spider grabs you.", new AcceptableValueRange<float>(0.05f, 0.9f)));
             TrapdoorNoSpawnWeather = Config.Bind(
-                "Trapdoor", "TrapdoorNoSpawnWeather", "Rainy, Stormy, Flooded",
-                "Advanced. Weathers in which there are no trapdoor spiders (a burrow would be under water or mud): the spiders that would have been trapdoor spiders stalk instead. Comma-separated: None, DustClouds, Rainy, Stormy, Foggy, Flooded, Eclipsed. Empty = any weather.");
+                "Trapdoor", "TrapdoorNoSpawnWeather", "Rainy, Stormy, Flooded, Hurricane",
+                "Advanced. Weathers in which there are no trapdoor spiders (a burrow would be under water or mud): the spiders that would have been trapdoor spiders stalk instead. Comma-separated: None, DustClouds, Rainy, Stormy, Foggy, Flooded, Eclipsed, or a modded weather's name as the terminal shows it (Hurricane is Wesley's Weathers' heavy rain). Empty = any weather.");
             TrapdoorBurrowModel = Config.Bind(
                 "Trapdoor", "TrapdoorBurrowModel", true,
                 "Advanced. Build the burrow from the model file trapdoor_burrow.obj next to the mod (lid, earth rim, a vertical tunnel with a silk lining and roots, seen when you are buried). Off, or the file missing: the simple burrow made in code.");
@@ -516,6 +519,12 @@ namespace SpiderCocoon
             AbandonedCocoonSpiderBite = Config.Bind(
                 "Rescue", "AbandonedCocoonSpiderBite", 8,
                 new ConfigDescription("Advanced. How much damage a bite from one of the small spiders that burst out of an abandoned cocoon does. They only bite: they cannot wrap or hang anyone.", new AcceptableValueRange<int>(0, 100)));
+            AbandonedCocoonInfectedChance = Config.Bind(
+                "Rescue", "AbandonedCocoonInfectedChance", 30,
+                new ConfigDescription("Advanced. Only with Wesley's Enemy Variants installed: the chance (in percent) that an abandoned cocoon full of spiders hatches tiny infected spiders instead. They rush the nearest crew member and never give up, bite harder (AbandonedCocoonInfectedBite), cannot wrap anyone and burn out after about a minute. 0 = never. Only the host's setting matters.", new AcceptableValueRange<int>(0, 100)));
+            AbandonedCocoonInfectedBite = Config.Bind(
+                "Rescue", "AbandonedCocoonInfectedBite", 12,
+                new ConfigDescription("Advanced. How much damage a bite from one of the tiny infected spiders does (see AbandonedCocoonInfectedChance).", new AcceptableValueRange<int>(0, 100)));
             JumpingSpiders = Config.Bind(
                 "Jumping", "JumpingSpiders", 2,
                 new ConfigDescription("The most jumping spiders that can turn up outside in one day (0 = none). A jumping spider is friendly: it greets the crew, hops about, and takes tulip snakes off players who come near. Hit it and it lunges at you as a warning. Needs LethalLib. Only the host's setting matters.", new AcceptableValueRange<int>(0, 5)));
@@ -909,6 +918,7 @@ namespace SpiderCocoon
             {
                 Log.LogWarning("Landmine patch failed: " + e.Message);
             }
+            ProximityMinePatch.Apply(harmony);
             try
             {
                 // Turrets and spike traps look for the real body, which is hidden (but still there) while wrapped.
@@ -1314,7 +1324,8 @@ namespace SpiderCocoon
                     return;
                 }
 
-                EnemyType enemyType = null;
+                EnemyType enemyType = aiType == typeof(SandSpiderAI) ? BunkerSpiderType.Get() : null;
+                if (enemyType == null)
                 foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
                 {
                     if (t != null && t.enemyPrefab != null && t.enemyPrefab.GetComponentInChildren(aiType) != null)
@@ -1871,7 +1882,7 @@ namespace SpiderCocoon
             {
                 foreach (SandSpiderAI sp in UnityEngine.Object.FindObjectsOfType<SandSpiderAI>())
                 {
-                    if (sp == null || sp == dead || sp.isEnemyDead || !SpiderCanReach(sp, victim)) continue;
+                    if (sp == null || sp == dead || sp.isEnemyDead || PlainSpider.Is(sp) || !SpiderCanReach(sp, victim)) continue;
                     if (sp.currentlyHeldBody != null) continue; // already busy with someone
                     float d = Vector3.Distance(sp.transform.position, victim.transform.position);
                     if (d < bestD) { bestD = d; best = sp; }
@@ -2027,10 +2038,10 @@ namespace SpiderCocoon
             try
             {
                 if (v == null) return false;
-                if (v.inAnimationWithEnemy != null && !(v.inAnimationWithEnemy is SandSpiderAI)) { by = v.inAnimationWithEnemy.GetType().Name; return true; }
+                if (v.inAnimationWithEnemy != null && (!(v.inAnimationWithEnemy is SandSpiderAI) || PlainSpider.Is(v.inAnimationWithEnemy))) { by = v.inAnimationWithEnemy.GetType().Name; return true; }
                 foreach (EnemyAI e in UnityEngine.Object.FindObjectsOfType<EnemyAI>())
                 {
-                    if (e == null || e is SandSpiderAI || e.isEnemyDead) continue;
+                    if (e == null || (e is SandSpiderAI && !PlainSpider.Is(e)) || e.isEnemyDead) continue;
                     SandWormAI worm = e as SandWormAI;
                     if (worm != null)
                     {
@@ -5944,8 +5955,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), "PlayerTripWebClientRpc")]
     internal static class WebTripRpcPatch
     {
-        private static bool Prefix(int playerNum)
+        private static bool Prefix(SandSpiderAI __instance, int playerNum)
         {
+            if (PlainSpider.Is(__instance)) return true;
             try
             {
                 StartOfRound sor = StartOfRound.Instance;
@@ -5994,6 +6006,7 @@ namespace SpiderCocoon
         [HarmonyPriority(Priority.First)]
         private static void Prefix(SandSpiderAI __instance, Collider other, float ___timeSinceHittingPlayer, bool ___onWall, bool ___spoolingPlayerBody, DeadBodyInfo ___currentlyHeldBody)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (!Plugin.DebugLogging.Value || !Plugin.VerboseLogs.Value || __instance == null) return;
@@ -6034,6 +6047,7 @@ namespace SpiderCocoon
             bool ___spoolingPlayerBody,
             DeadBodyInfo ___currentlyHeldBody)
         {
+            if (PlainSpider.Is(__instance)) return true;
             if (__instance.isEnemyDead || ___onWall) return false;
             if (Spiderling.Is(__instance)) { Spiderling.Bite(__instance, other, ref ___timeSinceHittingPlayer, ___spoolingPlayerBody); return false; }
 
@@ -6203,6 +6217,7 @@ namespace SpiderCocoon
 
         private static bool Prefix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return true;
             try
             {
                 if (!Plugin.VenomAvoidsWeapons.Value || __instance.isEnemyDead || !__instance.IsOwner) return true;
@@ -6315,6 +6330,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (SpiderAvoidWeaponPatch.AvoidSpider != __instance || Time.time > SpiderAvoidWeaponPatch.AvoidUntil) return;
@@ -6335,6 +6351,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance, int playerId)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 PlayerControllerB[] players = StartOfRound.Instance.allPlayerScripts;
@@ -6360,6 +6377,7 @@ namespace SpiderCocoon
     {
         private static Exception Finalizer(SandSpiderAI __instance, PlayerControllerB playerWhoHit, Exception __exception)
         {
+            if (PlainSpider.Is(__instance)) return __exception;
             try
             {
                 Cocoon.SpiderWasHit(__instance, playerWhoHit);
@@ -6384,7 +6402,7 @@ namespace SpiderCocoon
             try
             {
                 SandSpiderAI s = __instance as SandSpiderAI;
-                if (s == null || !setToStunned || !Plugin.TrapdoorStunLetsGo.Value) return;
+                if (s == null || !setToStunned || !Plugin.TrapdoorStunLetsGo.Value || PlainSpider.Is(s)) return;
                 Trapdoor.OnHit(s, true);
             }
             catch (Exception) { }
@@ -6477,7 +6495,7 @@ namespace SpiderCocoon
 
         internal static bool Applies(SandSpiderAI s)
         {
-            return Plugin.TrapdoorEnabled.Value && s != null && !s.isEnemyDead && !Spiderling.Is(s) && Cocoon.SpiderOutdoors(s) && !TreePerch.Chosen(s) && !TreePerch.Roams(s);
+            return Plugin.TrapdoorEnabled.Value && s != null && !s.isEnemyDead && !Spiderling.Is(s) && !PlainSpider.Is(s) && Cocoon.SpiderOutdoors(s) && !TreePerch.Chosen(s) && !TreePerch.Roams(s);
         }
 
         internal static TD Get(SandSpiderAI s, bool create)
@@ -7579,9 +7597,7 @@ namespace SpiderCocoon
                 lastLevelKey = key;
                 if (!sor.currentLevel.spawnEnemiesAndScrap) { Plugin.Log.LogInfo("Guaranteed trapdoor spiders: none on " + sor.currentLevel.PlanetName + " (no monsters there)."); return; }
                 if (TreePerch.WeatherStopsTrapdoors()) { Plugin.Log.LogInfo("Guaranteed trapdoor spiders: none today (weather)."); return; }
-                EnemyType spiderType = null;
-                foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
-                    if (t != null && t.enemyPrefab != null && t.enemyPrefab.GetComponentInChildren<SandSpiderAI>() != null) { spiderType = t; break; }
+                EnemyType spiderType = BunkerSpiderType.Get();
                 if (spiderType == null) { Plugin.Log.LogWarning("Guaranteed trapdoor spiders: no bunker spider type found."); return; }
                 int have = 0;
                 foreach (SandSpiderAI sp in UnityEngine.Object.FindObjectsOfType<SandSpiderAI>())
@@ -9415,7 +9431,7 @@ namespace SpiderCocoon
     {
         // Last of this mod's four LateUpdate postfixes on the spider (as late as Harmony allows), so the gripping legs are the pose drawn.
         [HarmonyPriority(Priority.Last)]
-        private static void Postfix(SandSpiderAI __instance) { TrapdoorGrip.Legs(__instance); }
+        private static void Postfix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return; TrapdoorGrip.Legs(__instance); }
     }
 
     // No ordinary bite while a trapdoor spider is holding someone at its lid (the tug-of-war decides).
@@ -9423,7 +9439,7 @@ namespace SpiderCocoon
     internal static class TrapdoorGripNoBitePatch
     {
         [HarmonyPriority(Priority.First)]
-        private static bool Prefix(SandSpiderAI __instance) { return !TrapdoorGrip.Gripping(__instance); }
+        private static bool Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return true; return !TrapdoorGrip.Gripping(__instance); }
     }
 
     // Outdoor spiders: the trees. Which spiders wait in trees is decided the same way on every player's game (by the
@@ -9452,7 +9468,7 @@ namespace SpiderCocoon
 
         internal static bool Roams(SandSpiderAI s)
         {
-            if (s == null || Spiderling.Is(s)) return false;
+            if (s == null || Spiderling.Is(s) || PlainSpider.Is(s)) return false;
             if (TrapdoorMinimum.IsForced(s)) return false; // placed as a guaranteed trapdoor spider
             if (!Plugin.TreeStalk.Value) return false;
             Unity.Netcode.NetworkObject no = s.NetworkObject;
@@ -9500,7 +9516,7 @@ namespace SpiderCocoon
 
         internal static bool Chosen(SandSpiderAI s)
         {
-            if (s == null || Spiderling.Is(s) || !Plugin.TreeEnabled.Value || TrapdoorMinimum.IsForced(s) || Roams(s)) return false;
+            if (s == null || Spiderling.Is(s) || PlainSpider.Is(s) || !Plugin.TreeEnabled.Value || TrapdoorMinimum.IsForced(s) || Roams(s)) return false;
             Unity.Netcode.NetworkObject no = s.NetworkObject;
             ulong id = no != null ? no.NetworkObjectId : (ulong)(uint)s.GetInstanceID();
             // a moon with no trees (Experimentation): a "tree" spider would only wander like a vanilla spider, so it
@@ -9766,7 +9782,7 @@ namespace SpiderCocoon
 
         internal static bool Applies(SandSpiderAI s)
         {
-            return Plugin.CeilingEnabled.Value && s != null && !s.isEnemyDead && !Spiderling.Is(s) && (!Cocoon.SpiderOutdoors(s) || TreePerch.Chosen(s) || TreePerch.Roams(s));
+            return Plugin.CeilingEnabled.Value && s != null && !s.isEnemyDead && !Spiderling.Is(s) && !PlainSpider.Is(s) && (!Cocoon.SpiderOutdoors(s) || TreePerch.Chosen(s) || TreePerch.Roams(s));
         }
 
         private static void Roll(CS cs)
@@ -10849,6 +10865,7 @@ namespace SpiderCocoon
 
         private static void Prefix(SandSpiderAI __instance, out St __state)
         {
+            if (PlainSpider.Is(__instance)) { __state = null; return; }
             __state = null;
             try
             {
@@ -10878,6 +10895,7 @@ namespace SpiderCocoon
 
         private static void Postfix(SandSpiderAI __instance, St __state)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (__state == null || __instance.meshContainer == null) return;
@@ -10894,7 +10912,7 @@ namespace SpiderCocoon
     internal static class CeilingUndoRollPatch
     {
         [HarmonyPriority(Priority.First)]
-        private static void Prefix(SandSpiderAI __instance) { try { Ceiling.UndoRoll(__instance); Ceiling.PinModel(__instance); } catch (Exception) { } }
+        private static void Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return; try { Ceiling.UndoRoll(__instance); Ceiling.PinModel(__instance); } catch (Exception) { } }
     }
 
     // The owner tells every other game how deep each spider is and whether it is hidden.
@@ -10977,6 +10995,7 @@ namespace SpiderCocoon
 
         private static void Prefix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (__instance == null || __instance.isOutside || __instance.isEnemyDead) return;
@@ -11021,7 +11040,7 @@ namespace SpiderCocoon
             {
                 foreach (SandSpiderAI s in UnityEngine.Object.FindObjectsOfType<SandSpiderAI>())
                 {
-                    if (s == null || s.isEnemyDead || !s.isOutside) continue;
+                    if (s == null || s.isEnemyDead || !s.isOutside || PlainSpider.Is(s)) continue;
                     Unity.Netcode.NetworkObject no = s.NetworkObject;
                     if (no != null && no.IsSpawned) ids.Add(no.NetworkObjectId);
                 }
@@ -11031,7 +11050,7 @@ namespace SpiderCocoon
                 foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
                 {
                     SandSpiderAI s = e as SandSpiderAI;
-                    if (s == null || s.isEnemyDead || !s.isOutside) continue;
+                    if (s == null || s.isEnemyDead || !s.isOutside || PlainSpider.Is(s)) continue;
                     Unity.Netcode.NetworkObject no = s.NetworkObject;
                     if (no != null && no.IsSpawned) ids.Add(no.NetworkObjectId);
                 }
@@ -11076,6 +11095,7 @@ namespace SpiderCocoon
         [HarmonyPriority(Priority.First)]
         private static bool Prefix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return true;
             try { return Trapdoor.Interval(__instance) && Ceiling.Interval(__instance); }
             catch (Exception e) { Plugin.Log.LogError("Trapdoor interval failed: " + e); return true; }
         }
@@ -11086,6 +11106,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             // Once every player is dead the game stops placing the spider's body each frame (LateUpdate returns early).
             // Our raise/sink offsets are added to the body's current position, so they would pile up frame after frame
             // and fling the body into the sky (or deep underground). Freeze it where it is instead, like the game does.
@@ -11102,7 +11123,7 @@ namespace SpiderCocoon
         private static bool Prefix(EnemyAI __instance, ref bool __result)
         {
             SandSpiderAI sp = __instance as SandSpiderAI;
-            if (sp != null && (Trapdoor.Ambushing(sp) || Ceiling.Ambushing(sp) || Ceiling.Stalker(sp))) { __result = false; return false; }
+            if (sp != null && !PlainSpider.Is(sp) && (Trapdoor.Ambushing(sp) || Ceiling.Ambushing(sp) || Ceiling.Stalker(sp))) { __result = false; return false; }
             return true;
         }
     }
@@ -11168,6 +11189,7 @@ namespace SpiderCocoon
     {
         private static bool Prefix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition)
         {
+            if (PlainSpider.Is(__instance)) return true;
             try { if (__instance != null && __instance.IsOwner && WebSpacing.TooClose(__instance, startPosition, endPosition)) return false; }
             catch (Exception) { }
             return true;
@@ -11180,6 +11202,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (__instance == null) return;
@@ -11209,6 +11232,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 SandSpiderAI s = __instance;
@@ -11256,6 +11280,7 @@ namespace SpiderCocoon
     {
         private static bool Prefix(SandSpiderAI __instance, ref bool __result)
         {
+            if (PlainSpider.Is(__instance)) return true;
             if (Trapdoor.Ambushing(__instance) || Ceiling.Ambushing(__instance)) { __result = false; return false; }
             return true;
         }
@@ -11288,6 +11313,7 @@ namespace SpiderCocoon
     {
         private static bool Prefix(SandSpiderAI __instance, ref DeadBodyInfo ___currentlyHeldBody, ref bool ___decidedChanceToHangBodyEarly)
         {
+            if (PlainSpider.Is(__instance)) return true;
             try
             {
                 // Outdoors there is no ceiling to hang from: the spider drops the cocoon where it stands, and the victim
@@ -11413,6 +11439,7 @@ namespace SpiderCocoon
 
         private static void Postfix(SandSpiderAI __instance, bool ___watchFromDistance, float ___timeSinceHittingPlayer, DeadBodyInfo ___currentlyHeldBody, bool ___spoolingPlayerBody)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (!__instance.IsOwner || __instance.isEnemyDead) return;
@@ -11475,6 +11502,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance, int trapID)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (!__instance.IsOwner || __instance.isEnemyDead) return;
@@ -11495,6 +11523,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance, ref bool ___reachedWallPosition, bool ___gotWallPositionInLOS, bool ___onWall)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 float reach = Plugin.WallReachMeters.Value;
@@ -11521,6 +11550,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 float m = Plugin.WebCountMultiplier.Value;
@@ -11603,6 +11633,54 @@ namespace SpiderCocoon
                 __instance.localPlayerOnMine = false;
             }
             catch (Exception) { }
+        }
+    }
+
+    // Wesley's Weathers' Minefield (its mines come from Wesley's Shenanigans, WesleysInteriorTools.ProximityBomb): the host counts
+    // every collider tagged Player that enters a mine's trigger and the mine goes off 1.7 s later. A wrapped host's real body (moved
+    // to the cocoon, collider still on on their own game) counted too, so a cocoon near a mine blew up. Same rule as the game's
+    // landmines: a wrapped player does not count. Only when that mod is installed (looked up by name, no reference to it).
+    internal static class ProximityMinePatch
+    {
+        private static readonly HashSet<long> skipped = new HashSet<long>();   // mine + collider whose entry was not counted
+
+        internal static void Apply(Harmony harmony)
+        {
+            try
+            {
+                Type mine = AccessTools.TypeByName("WesleysInteriorTools.Features.ProximityBomb");
+                if (mine == null) return;
+                MethodInfo enter = AccessTools.Method(mine, "OnTriggerEnter", new[] { typeof(Collider) });
+                MethodInfo exit = AccessTools.Method(mine, "OnTriggerExit", new[] { typeof(Collider) });
+                if (enter == null || exit == null) { Plugin.Log.LogWarning("Wesley's proximity mines: trigger methods not found, not patched."); return; }
+                harmony.Patch(enter, prefix: new HarmonyMethod(typeof(ProximityMinePatch), nameof(EnterPrefix)));
+                harmony.Patch(exit, prefix: new HarmonyMethod(typeof(ProximityMinePatch), nameof(ExitPrefix)));
+                Plugin.Log.LogInfo("Wesley's proximity mines found: a wrapped player will not set them off.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Wesley's proximity mines patch failed: " + e.Message); }
+        }
+
+        private static long Key(Component mine, Collider other) { return ((long)mine.GetInstanceID() << 32) ^ (uint)other.GetInstanceID(); }
+
+        // false = skip the mine's own code
+        internal static bool EnterPrefix(Component __instance, Collider other)
+        {
+            try
+            {
+                if (other == null || !other.CompareTag("Player")) return true;
+                PlayerControllerB pc = other.GetComponent<PlayerControllerB>();
+                if (pc == null || !Cocoon.IsCocooned(pc)) return true;
+                if (skipped.Add(Key(__instance, other))) Plugin.Dbg("Wesley's proximity mine: player " + pc.playerClientId + " is wrapped, the mine does not count them.");
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+
+        // leaving: not counted if its entry was not counted either (keeps the mine's own count right)
+        internal static bool ExitPrefix(Component __instance, Collider other)
+        {
+            try { return other == null || !skipped.Remove(Key(__instance, other)); }
+            catch (Exception) { return true; }
         }
     }
 
@@ -11705,6 +11783,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try { WrapSpin.Begin(__instance); } catch (Exception) { }
         }
     }
@@ -11743,14 +11822,14 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.SyncMeshContainerPositionClientRpc))]
     internal static class JoinerSmoothReceivePatch
     {
-        private static void Postfix(SandSpiderAI __instance) { try { JoinerSmooth.Received(__instance); } catch (Exception) { } }
+        private static void Postfix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return; try { JoinerSmooth.Received(__instance); } catch (Exception) { } }
     }
 
     // Before the game's LateUpdate moves the body towards that target: swap in the smoothed one.
     [HarmonyPatch(typeof(SandSpiderAI), "LateUpdate")]
     internal static class JoinerSmoothFramePatch
     {
-        private static void Prefix(SandSpiderAI __instance) { try { JoinerSmooth.Before(__instance); } catch (Exception) { } }
+        private static void Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return; try { JoinerSmooth.Before(__instance); } catch (Exception) { } }
     }
 
     // The web's "stuck" loop is started on every player's game when someone trips it, but the game only stops it for the
@@ -12147,6 +12226,7 @@ namespace SpiderCocoon
 
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 Found f;
@@ -12674,6 +12754,7 @@ namespace SpiderCocoon
                 if (no != null)
                 {
                     no.transform.localScale = Vector3.one * scale;
+                    InfectedSpiderlings.Blunt(no.gameObject);
                     Plugin.Dbg("Abandoned cocoons: spider " + id + " shrunk to " + scale.ToString("0.00") + ".");
                     yield break;
                 }
@@ -12767,9 +12848,7 @@ namespace SpiderCocoon
             }
             if (loot) { SpawnLoot(pos, id); yield break; }
 
-            EnemyType et = null;
-            foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
-                if (t != null && t.enemyPrefab != null && t.enemyPrefab.GetComponentInChildren<SandSpiderAI>() != null) { et = t; break; }
+            EnemyType et = BunkerSpiderType.Get();
             if (et == null) { Plugin.Log.LogWarning("Abandoned cocoons: no bunker spider type found; the cocoon is empty."); yield break; }
             PlayerControllerB victim = null; float best = 1e9f; int alive = 0;
             foreach (PlayerControllerB pl in StartOfRound.Instance.allPlayerScripts)
@@ -12784,7 +12863,9 @@ namespace SpiderCocoon
             if (Plugin.AbandonedCocoonScaleToCrew.Value) hi = Mathf.Min(hi, 2 + 2 * Mathf.Max(1, alive)); // a small crew meets a smaller swarm
             lo = Mathf.Min(lo, hi);
             int n = UnityEngine.Random.Range(lo, hi + 1);
-            Plugin.Log.LogInfo("Abandoned cocoons: cocoon " + id + " was cut open; " + n + " spider(s) burst out at " + pos.ToString("F1") + " (range " + lo + "-" + hi + ", " + alive + " alive).");
+            bool infected;
+            et = InfectedSpiderlings.PickSwarm(et, out infected);
+            Plugin.Log.LogInfo("Abandoned cocoons: cocoon " + id + " was cut open; " + n + (infected ? " infected" : "") + " spider(s) burst out at " + pos.ToString("F1") + " (range " + lo + "-" + hi + ", " + alive + " alive).");
             for (int i = 0; i < n; i++)
             {
                 try
@@ -12799,6 +12880,7 @@ namespace SpiderCocoon
                         SendSmall(no.NetworkObjectId, Mathf.Clamp(Plugin.AbandonedCocoonSpiderScale.Value, 0.15f, 1f));
                         SandSpiderAI sp = no.GetComponentInChildren<SandSpiderAI>();
                         if (sp != null && victim != null) { try { sp.SetMovingTowardsTargetPlayer(victim); sp.SwitchToBehaviourState(1); } catch (Exception) { } }
+                        if (sp != null && infected) CocoonRunner.Run(InfectedSpiderlings.Rage(sp));
                     }
                 }
                 catch (Exception e) { Plugin.Log.LogWarning("Abandoned cocoons: a spider did not spawn: " + e.Message); }
@@ -12891,7 +12973,8 @@ namespace SpiderCocoon
         {
             if (cocoonLooked) return;
             cocoonLooked = true;
-            foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
+            EnemyType bt = BunkerSpiderType.Get();
+            foreach (EnemyType t in bt != null ? new[] { bt } : Resources.FindObjectsOfTypeAll<EnemyType>())
             {
                 if (t == null || t.enemyPrefab == null) continue;
                 SandSpiderAI sp = t.enemyPrefab.GetComponentInChildren<SandSpiderAI>();
@@ -13137,7 +13220,7 @@ namespace SpiderCocoon
             PlayerControllerB p = s.MeetsStandardPlayerCollisionConditions(other, spooling);
             if (p == null || Cocoon.IsCocooned(p) || sinceHit < 2f) return;
             sinceHit = 0f;
-            int dmg = Plugin.AbandonedCocoonSpiderBite.Value;
+            int dmg = InfectedSpiderlings.Bite(s);
             if (dmg > 0) p.DamagePlayer(dmg, true, true, CauseOfDeath.Mauling, 0);
             s.HitPlayerServerRpc((int)p.playerClientId); // the bite animation and sound, on every game
         }
@@ -13147,7 +13230,7 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), "GrabBody")]
     internal static class SpiderlingNoGrabPatch
     {
-        private static bool Prefix(SandSpiderAI __instance) { return !Spiderling.Is(__instance); }
+        private static bool Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return true; return !Spiderling.Is(__instance); }
     }
 
     // Trapdoor spiders only: scales the spider's root object to TrapdoorSpiderSize percent, once, on every game.
@@ -13157,6 +13240,7 @@ namespace SpiderCocoon
         private static readonly HashSet<int> Done = new HashSet<int>();
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 int pct = Plugin.TrapdoorSpiderSize.Value;
@@ -13489,13 +13573,8 @@ namespace SpiderCocoon
             {
                 if (newLevel == null || newLevel.OutsideEnemies == null) return;
                 int r = Mathf.RoundToInt(Plugin.OutdoorSpawnRarity.Value);
-                EnemyType et = null;
-                if (newLevel.Enemies != null)
-                    foreach (SpawnableEnemyWithRarity e in newLevel.Enemies)
-                        if (e != null && e.enemyType != null && e.enemyType.enemyPrefab != null && e.enemyType.enemyPrefab.GetComponent<SandSpiderAI>() != null) { et = e.enemyType; break; }
-                if (et == null)
-                    foreach (EnemyType e in Resources.FindObjectsOfTypeAll<EnemyType>())
-                        if (e != null && e.enemyPrefab != null && e.enemyPrefab.GetComponent<SandSpiderAI>() != null) { et = e; break; }
+                // the game's own bunker spider, never another mod's SandSpiderAI variant (such as Wesley's Infected Bunker Spider)
+                EnemyType et = BunkerSpiderType.Get();
                 if (et == null) { Plugin.Log.LogWarning("Outdoor spawning: could not find the bunker spider's enemy type."); return; }
                 SpawnableEnemyWithRarity existing = null;
                 foreach (SpawnableEnemyWithRarity e in newLevel.OutsideEnemies) if (e != null && e.enemyType == et) { existing = e; break; }
@@ -13519,6 +13598,7 @@ namespace SpiderCocoon
 
         private static void Postfix(SandSpiderAI __instance, ref bool ___onWall, ref bool ___reachedWallPosition, ref bool ___gotWallPositionInLOS, DeadBodyInfo ___currentlyHeldBody)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 Ceiling.StalkSpeed(__instance);
@@ -13776,6 +13856,7 @@ namespace SpiderCocoon
         [HarmonyPriority(Priority.Last)]
         private static void Postfix(SandSpiderAI __instance)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (__instance == null || !__instance.IsOwner || __instance.isEnemyDead) return;
@@ -13796,6 +13877,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance, ref float ___timeSincePlacingWebTrap)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (!__instance.IsOwner || __instance.isEnemyDead || __instance.currentBehaviourStateIndex != 0) return;
@@ -14103,6 +14185,7 @@ namespace SpiderCocoon
 
         private static void Postfix(SandSpiderAI __instance, Vector3 ___averageVelocity, DeadBodyInfo ___currentlyHeldBody, bool ___spoolingPlayerBody)
         {
+            if (PlainSpider.Is(__instance)) return;
             try
             {
                 if (!Plugin.WaitingFadeEnabled.Value && !States.TryGetValue(__instance, out _) && Ceiling.ForcedOpacity(__instance) < 0f) return;
@@ -14180,6 +14263,7 @@ namespace SpiderCocoon
     {
         private static bool Prefix(SandSpiderAI __instance, DeadBodyInfo ___currentlyHeldBody)
         {
+            if (PlainSpider.Is(__instance)) return true;
             try
             {
                 if (__instance.IsOwner || ___currentlyHeldBody != null) return true;
@@ -14200,6 +14284,7 @@ namespace SpiderCocoon
     {
         private static bool Prefix(SandSpiderAI __instance, DeadBodyInfo ___currentlyHeldBody)
         {
+            if (PlainSpider.Is(__instance)) return true;
             try
             {
                 if (__instance.IsOwner || ___currentlyHeldBody != null) return true;

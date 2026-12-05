@@ -384,6 +384,7 @@ namespace SpiderCocoon
             FetchGuard();                                                   // busy with something else: it drops what it was fetching (JumpingSpiderFetch.cs)
             GetHungrier();
             if (QuakeUpdate()) return;                                      // an earth leviathan close: it leaps clear (JumpingSpiderHide.cs)
+            if (MineUpdate()) return;                                       // a mine beeping close: it leaps clear (JumpingSpiderMines.cs)
             if (HideUpdate()) return;                                       // a forest keeper, puma, dog... about: it hides
             if (JumpQueueUpdate()) return;                                  // a queue of jumps under way (JumpingSpiderJumps.cs)
             if (ShelterUpdate()) return;                                    // a storm: it shelters under the ship or something else (JumpingSpiderWeather.cs)

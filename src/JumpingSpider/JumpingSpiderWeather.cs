@@ -194,12 +194,33 @@ namespace SpiderCocoon
             }
         }
 
-        internal static bool Flooded { get { return Now == LevelWeatherType.Flooded; } }
-        internal static bool Eclipsed { get { return Now == LevelWeatherType.Eclipsed; } }
+        // Modded weathers (WeatherRegistry: Wesley's Weathers and others) have LevelWeatherType values past the game's own, with no
+        // name in the enum; WeatherRegistry hooks Enum.ToString so they print as their own names ("Hurricane"). None of Wesley's
+        // five uses the game's storm, flood or eclipse objects, so these lists say which of them count as which (names, any case):
+        internal static string[] StormLike = { "Hurricane" };        // strong wind and heavy rain: a storm (stay aboard, shelter, run home)
+        internal static string[] EclipseLike = { "Forsaken" };       // the haunting: like an eclipse, it makes for the ship
+        private static LevelWeatherType namedType = (LevelWeatherType)int.MinValue;
+        private static string namedAs = "";
+        // the weather's name, worked out once a weather (ToString on a modded weather goes through WeatherRegistry's dictionary)
+        internal static string Name(LevelWeatherType w)
+        {
+            if (w != namedType) { namedType = w; namedAs = w.ToString(); }
+            return namedAs;
+        }
+        private static bool Named(LevelWeatherType w, string[] names)
+        {
+            if ((int)w <= (int)LevelWeatherType.Eclipsed) return false;     // the game's own weathers are matched by type
+            string n = Name(w);
+            foreach (string x in names) if (string.Equals(x, n, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
 
-        internal static string Why { get { return Flooded ? "flooded moon" : Eclipsed ? "eclipse" : "weather " + Now; } }
-        internal static float DoorScale { get { LevelWeatherType w = Now; return w == LevelWeatherType.Flooded ? Mathf.Lerp(FloodedDoorLow, FloodedDoorHigh, Risen) : w == LevelWeatherType.Eclipsed ? EclipsedDoor : 1f; } }
-        internal static float RideScale { get { LevelWeatherType w = Now; return w == LevelWeatherType.Flooded ? Mathf.Lerp(FloodedRideLow, FloodedRideHigh, Risen) : w == LevelWeatherType.Eclipsed ? EclipsedRide : 1f; } }
+        internal static bool Flooded { get { return Now == LevelWeatherType.Flooded; } }
+        internal static bool Eclipsed { get { LevelWeatherType w = Now; return w == LevelWeatherType.Eclipsed || Named(w, EclipseLike); } }
+
+        internal static string Why { get { LevelWeatherType w = Now; return Flooded ? "flooded moon" : w == LevelWeatherType.Eclipsed ? "eclipse" : "weather " + Name(w); } }
+        internal static float DoorScale { get { return Flooded ? Mathf.Lerp(FloodedDoorLow, FloodedDoorHigh, Risen) : Eclipsed ? EclipsedDoor : 1f; } }
+        internal static float RideScale { get { return Flooded ? Mathf.Lerp(FloodedRideLow, FloodedRideHigh, Risen) : Eclipsed ? EclipsedRide : 1f; } }
 
         // how far the flood has risen, 0 (as it was at landing) to 1 (its highest): the game raises it by
         // Clamp(globalTime / 1080, 0, 100) * currentWeatherVariable2 (FloodWeather.OnGlobalTimeSync), so this is the same share of the day
@@ -208,7 +229,7 @@ namespace SpiderCocoon
 
         // A stowaway aboard stays in the ship on a stormy moon (lightning outside): it does not walk out when the ship lands.
         // Logged once a landing.
-        // Stormy = the vanilla Stormy weather, or any weather that has the game's lightning in it: the StormyWeather component (random
+        // Stormy = the vanilla Stormy weather, a modded weather in StormLike (Hurricane), or any weather that has the game's lightning in it: the StormyWeather component (random
         // and targeted strikes) is on the weather's permanent object, which the game switches on for the whole landing when it lands
         // in that weather (StartOfRound: effectPermanentObject.SetActive) and off as the ship leaves; being inside the facility does not
         // touch it. A weather mod that brings lightning into its own weather, or forces it mid-day, switches the same component on.
@@ -217,7 +238,8 @@ namespace SpiderCocoon
         {
             get
             {
-                if (Now == LevelWeatherType.Stormy) return true;
+                LevelWeatherType now = Now;
+                if (now == LevelWeatherType.Stormy || Named(now, StormLike)) return true;
                 StartOfRound s = StartOfRound.Instance;
                 if (s == null || s.inShipPhase) { lightning = false; return false; }
                 if (Time.time >= lightningLookAt)

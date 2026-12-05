@@ -220,7 +220,7 @@ Some 1.9.0 settings were renamed or replaced in 1.10.0 (the tables above already
 | `TrapdoorGripStart` | 0.3 | How tight the grip is the moment the trapdoor spider grabs you. |
 | `TrapdoorGripRate` | 0.2 | How fast the trapdoor spider's grip tightens by itself (share of the bar per second). Full grip = dragged under. |
 | `TrapdoorMashStep` | 0.07 | How much each press of the struggle key loosens the trapdoor spider's grip. No grip = you break free. |
-| `TrapdoorNoSpawnWeather` | Rainy, Stormy, Flooded | Weathers in which there are no trapdoor spiders (a burrow would be under water or mud): the spiders that would have been trapdoor spiders stalk instead. Comma-separated: None, DustClouds, Rainy, Stormy, Foggy, Flooded, Eclipsed. Empty = any weather. |
+| `TrapdoorNoSpawnWeather` | Rainy, Stormy, Flooded, Hurricane | Weathers in which there are no trapdoor spiders (a burrow would be under water or mud): the spiders that would have been trapdoor spiders stalk instead. Comma-separated: None, DustClouds, Rainy, Stormy, Foggy, Flooded, Eclipsed, or a modded weather's name as the terminal shows it (Hurricane is Wesley's Weathers' heavy rain). Empty = any weather. Hurricane was added in 1.16.0; an existing config keeps its old value until you add it. |
 | `TrapdoorBurrowModel` | true | Build the burrow from the model file trapdoor_burrow.obj next to the mod (lid, earth rim, a vertical tunnel with a silk lining and roots, seen when you are buried). Off, or the file missing: the simple burrow made in code. |
 
 ### Stalking and the web pull (`[Stalk]`)
@@ -353,3 +353,12 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `StowawayRidesOutWhenFired` | true | When the crew is fired, a jumping spider that has made itself at home on the ship goes too. |
+
+## Added in 1.16.0
+
+### Rescue (`[Rescue]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `AbandonedCocoonInfectedChance` | 30 | Only with Wesley's Enemy Variants installed: the chance (in percent) that a cocoon left behind hatches something nastier than usual. 0 = never. Only the host's setting matters. |
+| `AbandonedCocoonInfectedBite` | 12 | How hard those bite (0 to 100). Only the host's setting matters. |

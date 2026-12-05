@@ -1,5 +1,5 @@
 // The jumping spider hides from the big dangerous creatures outside (forest keeper, puma, eyeless dog, giant sapsucker, Old Bird,
-// kidnapper fox). From an earth leviathan it leaps clear instead (QuakeUpdate). When one comes near it runs to a spot the creature cannot see, cloaks there (the Barber's speckle
+// kidnapper fox, and the creatures of Wesley's Enemy Variants, see ModThreats). From an earth leviathan it leaps clear instead (QuakeUpdate). When one comes near it runs to a spot the creature cannot see, cloaks there (the Barber's speckle
 // dissolve, like the stowaway) and stays hidden until the creature has gone, then fades back in. The host decides and announces it as a
 // mood (Hide = running, Hidden = cloaked, Unhide = fading back in); every game draws the fade from the mood's start time.
 using System.Collections.Generic;
@@ -29,7 +29,7 @@ namespace SpiderCocoon
             if (e == null || e.isEnemyDead) return false;
             string n = e.GetType().Name;
             for (int i = 0; i < Threats.Length; i++) if (n == Threats[i]) return true;
-            return false;
+            return ModThreats.Is(e.enemyType);
         }
 
         private EnemyAI NearestThreat(float range)
@@ -234,6 +234,50 @@ namespace SpiderCocoon
             if (JumperModel.CanDissolve) JumperModel.SetDissolve(hideSkin, shown);
             else { JumperModel.SetDissolve(hideSkin, 1f); hideSkin.enabled = shown > 0.5f; }   // no Barber material: it just disappears
             hideShown = shown;
+        }
+    }
+
+    // Creatures from other mods that the jumper hides from too (Matthew, 5 Dec: "make the jumper run from the other enemy types in
+    // Wesley's mod"). Each one is known by the key DawnLib gives it (namespace:key, e.g. magicwesleysmod:snatcher), so a new variant
+    // in a later version of those mods is covered without a change here. Wesley's variants use his own scripts or reuse the game's
+    // (an Elder is a ForestGiantAI and is already hidden from by class name above).
+    internal static class ModThreats
+    {
+        internal static readonly string[] Namespaces = { "magicwesleysmod" };
+        // not hidden from: the Duck; the Assimilated growth (a growth on the floor, it does not move); the Ice leviathan (a leviathan:
+        // it is felt coming and leapt from, see QuakeUpdate); Hailey and Emma (ghost girls only their haunted player can see).
+        internal static readonly string[] Except = { "duck", "assimilated_growth", "ice_leviathan", "hailey", "emma" };
+        private static readonly Dictionary<EnemyType, bool> Known = new Dictionary<EnemyType, bool>();
+
+        internal static bool Is(EnemyType t)
+        {
+            if (t == null) return false;
+            bool r;
+            if (Known.TryGetValue(t, out r)) return r;
+            string key = null;
+            if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid))
+            {
+                try { key = DawnKey(t); } catch (System.Exception) { key = null; }
+            }
+            if (key == null) return false; // DawnLib has not named it (yet): ask again next time
+            r = false;
+            int c = key.IndexOf(':');
+            if (c > 0)
+            {
+                string ns = key.Substring(0, c), k = key.Substring(c + 1);
+                if (System.Array.IndexOf(Namespaces, ns) >= 0 && System.Array.IndexOf(Except, k) < 0) r = true;
+            }
+            Known[t] = r;
+            if (r) Plugin.Dbg("Jumping Spider: hides from " + t.enemyName + " (" + key + ") too.");
+            return r;
+        }
+
+        // Only called when DawnLib is loaded (its types are only touched from here). Null = no DawnLib name for it yet.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static string DawnKey(EnemyType t)
+        {
+            Dawn.DawnEnemyInfo info = Dawn.EnemyTypeExtensions.GetDawnInfo(t);
+            return info != null && info.Key != null ? info.Key.Namespace + ":" + info.Key.Key : null;
         }
     }
 }
