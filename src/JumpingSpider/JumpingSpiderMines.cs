@@ -69,6 +69,15 @@ namespace SpiderCocoon
     // Host: which mines are about to go off.
     internal static class MineWatch
     {
+        // Wesley's proximity mine type, looked up only in his own DLL and only when his plugin is loaded (AccessTools.TypeByName
+        // would scan every loaded assembly and fill the log of anyone without his mods with HarmonyX type-load warnings)
+        internal static Type WesleyMineType()
+        {
+            BepInEx.PluginInfo pi;
+            if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("MagicWesley.WesleysInteriorTools", out pi) || pi == null || pi.Instance == null) return null;
+            return pi.Instance.GetType().Assembly.GetType("WesleysInteriorTools.Features.ProximityBomb", false);
+        }
+
         private static readonly List<Component> primed = new List<Component>();
         private static readonly List<float> primedUntil = new List<float>();
         internal static float LandminePrimed = 10f;      // the game's mine: after the beep it waits for the player to step off
@@ -106,7 +115,7 @@ namespace SpiderCocoon
             if (!bombLooked)
             {
                 bombLooked = true;
-                bombType = AccessTools.TypeByName("WesleysInteriorTools.Features.ProximityBomb");
+                bombType = MineWatch.WesleyMineType();
                 if (bombType != null)
                 {
                     try { bombNear = AccessTools.FieldRefAccess<int>(bombType, "PlayersNear"); bombExploded = AccessTools.FieldRefAccess<bool>(bombType, "Exploded"); }

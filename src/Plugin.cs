@@ -11648,7 +11648,7 @@ namespace SpiderCocoon
         {
             try
             {
-                Type mine = AccessTools.TypeByName("WesleysInteriorTools.Features.ProximityBomb");
+                Type mine = MineWatch.WesleyMineType();
                 if (mine == null) return;
                 MethodInfo enter = AccessTools.Method(mine, "OnTriggerEnter", new[] { typeof(Collider) });
                 MethodInfo exit = AccessTools.Method(mine, "OnTriggerExit", new[] { typeof(Collider) });
