@@ -50,10 +50,9 @@ namespace SpiderCocoon
             {
                 ulong id, snake; float time;
                 reader.ReadValueSafe(out id); reader.ReadValueSafe(out snake); reader.ReadValueSafe(out time);
-                JumpingSpiderAI a; Unity.Netcode.NetworkObject o;
+                JumpingSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
-                if (!Unity.Netcode.NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(snake, out o) || o == null) return;
-                EnemyAI f = o.GetComponent<EnemyAI>();
+                EnemyAI f = Net.Find<EnemyAI>(snake);
                 if (f != null) a.Hold(f, Mathf.Clamp(time, 0.5f, 60f));
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider snake message failed: " + e.Message); }

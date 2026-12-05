@@ -345,3 +345,11 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `FestiveHatRarity` | 8 | How often each hat turns up (the game's own scrap rarity, 1 to 100; most scrap is between 5 and 100). Only the host's setting matters. |
 | `StowawayWearsHats` | true | A hat left in the ship may not stay on the floor for long. Only the host's setting matters. |
 | `HatSwapCooldown` | 60 | Seconds before a hat that has been put on can be swapped for another (0 to 600). Only the host's setting matters. |
+
+## Added in 1.15.1
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `StowawayRidesOutWhenFired` | true | When the crew is fired, a jumping spider that has made itself at home on the ship goes too. |

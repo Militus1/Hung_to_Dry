@@ -47,6 +47,8 @@ namespace SpiderCocoon
             ai.enemyType = type;
             ai.agent = agent;
             ai.enemyBehaviourStates = new EnemyBehaviourState[0];
+            // The game's defaults (EnemyAI) are AIIntervalTime 0.2, updatePositionThreshold 1 and syncMovementSpeed 0.22: here the
+            // position is sent after 0.25 m of movement instead of 1 m, and followed a little faster.
             ai.AIIntervalTime = 0.2f;
             ai.updatePositionThreshold = 0.25f;
             ai.syncMovementSpeed = 0.2f;
@@ -148,7 +150,7 @@ namespace SpiderCocoon
         internal static float TurnRate = 200f;           // degrees per second
         private const float WalkSpeed = 2.7f, SendEvery = 0.05f, PlayBehind = 0.12f;
         internal const string MoveName = "HungToDry.JumpingSpiderMove";
-        private static readonly Dictionary<ulong, JumpingSpiderAI> All = new Dictionary<ulong, JumpingSpiderAI>();
+        internal static readonly Dictionary<ulong, JumpingSpiderAI> All = new Dictionary<ulong, JumpingSpiderAI>();   // every jumper seen, by network id (destroyed ones read as null)
         private struct Snap { public float T; public Vector3 P; public float Yaw; }
         private readonly List<Snap> snaps = new List<Snap>();
         private PlayerControllerB watching;
@@ -340,8 +342,8 @@ namespace SpiderCocoon
                 laid = true;   // dead: on its back
                 if (legs != null) legs.Rest();
                 if (life != null) life.Rest();
-                model.transform.localPosition = new Vector3(0f, 0.9f, 0f);
-                model.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+                model.transform.localPosition = new Vector3(0f, 0.9f, 0f);       // turned over (180 degrees round z) the model would sit in the
+                model.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);   // ground; lifted 0.9 m it lies on its back on top of it
             }
         }
     }

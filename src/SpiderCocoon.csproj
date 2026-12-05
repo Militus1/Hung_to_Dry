@@ -40,7 +40,9 @@
     <!-- The game's own code and the Unity / Netcode libraries it uses -->
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Assembly-CSharp.dll" Private="false" Publicize="true" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\UnityEngine*.dll" Private="false" />
-    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.*.dll" Private="false" />
+    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.*.dll" Exclude="$(GameDir)\Lethal Company_Data\Managed\Unity.Netcode.Runtime.dll" Private="false" />
+    <!-- Netcode is publicized too, so the festive hats can set NetworkObject.GlobalObjectIdHash (internal) directly -->
+    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.Netcode.Runtime.dll" Private="false" Publicize="true" />
   </ItemGroup>
 
 </Project>

@@ -27,6 +27,7 @@ namespace SpiderCocoon
             if (p == null || !p.isPlayerControlled || p.isPlayerDead) return false;
             if (GameNetworkManager.Instance != null && p == GameNetworkManager.Instance.localPlayerController) return OwnDance(p);
             float when;
+            // a joiner says so every 0.4 s while dancing (Tick), so nothing for 1.5 s means they have stopped
             return p.performingEmote && Told.TryGetValue(p.actualClientId, out when) && Time.time - when < 1.5f && Time.time >= when;
         }
 

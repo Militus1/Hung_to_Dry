@@ -11,6 +11,8 @@ namespace SpiderCocoon
 {
     public partial class JumpingSpiderAI
     {
+        // Sent over the network as a byte (its place in this list): add new moods at the end only, never reorder or remove one,
+        // or games on different builds read each other's moods wrongly.
         internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch, Dance, Jam, Hide, Hidden, Unhide }
         // tuning, live with the kit on the host: 'set JumpingSpiderAI.SnakeRange 20'
         internal static float TellTime = 0.85f;      // the rearing-up warning
@@ -18,6 +20,7 @@ namespace SpiderCocoon
         internal static float LeapReach = 7f, NoticeRange = 12f, WarnShort = 1.6f;   // a warning lunge stops this far short of the player
         internal static float SnakeRange = 7f;       // how near (and in plain sight) a player with a tulip snake on them must come for it to help
         internal const string MoodName = "HungToDry.JumpingSpiderMood";
+        internal const float LeapSpeed = 9f;         // m/s: a leap takes its length / 9 seconds (each kind of leap clamps that to its own range)
         private const float LandTime = 0.45f;
 
         private Mood mood = Mood.Calm;
@@ -124,6 +127,9 @@ namespace SpiderCocoon
         }
 
         private float nextMoodSend;
+        // Host -> every other game: the mood and the leap that goes with it (from, to, seconds, arc), the victim, the trunk or wall
+        // normal and trunk radius, the perch turn. OnMood reads them in this order; the perch turn last, read only if it is there
+        // (so a shorter message from an older build still reads). Sent on each change and again once a second while not Calm, so a game that missed one catches up.
         private void SendMood()
         {
             nextMoodSend = Time.time + 1f;
@@ -256,7 +262,7 @@ namespace SpiderCocoon
             Vector3 from = transform.position;
             var found = new System.Collections.Generic.List<Vector3>();
             bool seek = StowWeather.Seeks(this);               // flood or eclipse: it makes for the ship
-            Vector3 door = seek ? StowWeather.Door() : Vector3.zero; if (door == Vector3.zero) seek = false;
+            Vector3 door = seek ? Stowaway.DoorOutside() : Vector3.zero; if (door == Vector3.zero) seek = false;
             int take = seek ? int.MaxValue : HopNodes;           // seeking: every node in reach counts (it picks the one nearest the doors)
             // the nodes in reach, nearest first; only the first HopNodes of them that have a free spot count (up to two nodes away)
             var near = new System.Collections.Generic.List<GameObject>();
@@ -325,20 +331,11 @@ namespace SpiderCocoon
             return false;
         }
 
+        // how high a hop from the ground arcs: 0.8 m, plus 0.12 m per metre of leap, plus half of any climb
         private static float HopArc(Vector3 from, Vector3 to) { return 0.8f + 0.12f * Vector3.Distance(from, to) + Mathf.Max(0f, to.y - from.y) * 0.5f; }
 
-        private bool ArcClear(Vector3 from, Vector3 to, float arc)
-        {
-            Vector3 last = from + Vector3.up * 0.6f;
-            for (int i = 1; i <= 8; i++)
-            {
-                float t = i / 8f;
-                Vector3 next = Vector3.Lerp(from, to, t) + Vector3.up * (Mathf.Sin(Mathf.PI * t) * arc + 0.6f);
-                if (Physics.Linecast(last, next, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
-                last = next;
-            }
-            return true;
-        }
+        // a hop from the ground: the same arc test, lifted 0.6 m off the ground at both ends
+        private static bool ArcClear(Vector3 from, Vector3 to, float arc) { return ArcFree(from + Vector3.up * 0.6f, to + Vector3.up * 0.6f, arc); }
 
         // crouched: turn to the spot, then go
         private void AimUpdate()
@@ -349,7 +346,7 @@ namespace SpiderCocoon
             if (held < AimLeast || (held < AimMost && Vector3.Angle(transform.forward, to) > 8f)) return;
             leapFrom = transform.position; leapTo = hopTo;
             float len = Vector3.Distance(leapFrom, leapTo);
-            leapDur = Mathf.Clamp(len / 9f, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
+            leapDur = Mathf.Clamp(len / LeapSpeed, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
             agent.enabled = false;
             SetMood(Mood.Hop);
             Plugin.Dbg("Jumping Spider: hops " + len.ToString("0.0") + " m to " + leapTo.ToString("F1") + ".");
@@ -368,7 +365,7 @@ namespace SpiderCocoon
             if (!NavMesh.SamplePosition(transform.position, out h, 40f, NavMesh.AllAreas) || h.position.y < -100f) return false;
             leapFrom = transform.position; leapTo = h.position;
             float len = Vector3.Distance(leapFrom, leapTo);
-            leapDur = Mathf.Clamp(len / 9f, 0.45f, 1.1f); leapArc = 0.6f;
+            leapDur = Mathf.Clamp(len / LeapSpeed, 0.45f, 1.1f); leapArc = 0.6f;
             hopping = true; helping = false; pouncing = false; prey = null; watching = null;
             agent.enabled = false;
             SetMood(Mood.Hop);
@@ -380,7 +377,7 @@ namespace SpiderCocoon
         private void AttackUpdate()
         {
             if (!IsOwner || isEnemyDead || stowed) return;
-            if (mood != Mood.Calm && Time.time >= nextMoodSend) SendMood();
+            if (mood != Mood.Calm && Time.time >= nextMoodSend) SendMood();   // the once-a-second resend
             StudyTick();                                                    // studying the crew carry scrap: head tilted (JumpingSpiderFetch.cs)
             if (Rescued()) return;
             if (RecallUpdate()) return;                                     // the crew's named spider, running back to the ship (JumpingSpiderPet.cs)

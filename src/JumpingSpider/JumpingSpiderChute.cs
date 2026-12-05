@@ -18,7 +18,7 @@ namespace SpiderCocoon
 
         private GameObject chute; private LineRenderer[] chuteLines; private float chuteOpen;
 
-        private bool Chuting { get { return mood == Mood.Hop && leapArc < 0f; } }
+        private bool Chuting { get { return mood == Mood.Hop && leapArc < 0f; } }   // a hop with a negative arc is a parachute (see the top of this file)
 
         // host, from StartExit: a long way down becomes a parachute ride
         private bool MaybeChute(Vector3 from, Vector3 to)

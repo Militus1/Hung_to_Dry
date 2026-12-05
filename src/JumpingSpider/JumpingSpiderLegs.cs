@@ -2,7 +2,7 @@
 // a foot stays planted on the ground until its resting spot (which moves and turns with the body) has got too far from it, then it steps
 // there in a short arc. The legs go in two alternating sets of four (left 1, right 2, left 3, right 4, then the others), and each leg is
 // bent to reach its foot: the first piece swings sideways at the hip, the next two bend like a knee.
-using System;
+// The pose numbers in this file (angles, lengths, timings) are hand-set to look right in game; they are not taken from the game.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -31,7 +31,6 @@ namespace SpiderCocoon
         }
 
         private readonly Transform model;
-        private Transform body; private Vector3 bodyRest;
         internal Transform Carrier;                               // what it stands on, if that moves (the ship): feet ride along
         internal float? FlatFloor;                                // a level floor at this height on the carrier, in place of looking for ground
         private Matrix4x4 carried; private bool riding;
@@ -79,7 +78,6 @@ namespace SpiderCocoon
             this.model = model;
             var found = new Dictionary<string, Transform>();
             foreach (Transform t in model.GetComponentsInChildren<Transform>(true)) found[t.name] = t;
-            if (found.TryGetValue("body", out body)) bodyRest = body.localPosition;
             foreach (string side in new[] { "L", "R" })
                 for (int n = 1; n <= 4; n++)
                 {
@@ -129,9 +127,9 @@ namespace SpiderCocoon
             Vector3 pos = model.position;
             Vector3 vel = started ? (pos - lastPos) / dt : Vector3.zero;
             float turn = started ? Mathf.DeltaAngle(lastRot.eulerAngles.y, model.eulerAngles.y) / dt : 0f;
-            bool jumped = !started || (pos - lastPos).magnitude > 1.5f;
+            bool jumped = !started || (pos - lastPos).magnitude > 1.5f;   // over 1.5 m in one frame: moved there at once (teleport, spawn), not walked
             lastPos = pos; lastRot = model.rotation; started = true;
-            if (vel.magnitude > 12f) vel = Vector3.zero;
+            if (vel.magnitude > 12f) vel = Vector3.zero;                  // faster than it can run: a glitch in the position, ignored
             vel.y = 0f;
             smoothVel = Vector3.Lerp(smoothVel, vel, 1f - Mathf.Exp(-18f * dt)); vel = smoothVel;
             // Walking (or turning fast) it is a continuous gait: one set of four is always in the air, the quicker it goes the quicker the
@@ -299,6 +297,8 @@ namespace SpiderCocoon
             float reach = l.L1 + l.L2 - 0.002f;
             if (d > reach) d = reach;
             d = Mathf.Max(d, Mathf.Abs(l.L1 - l.L2) + 0.002f);
+            // law of cosines: the angle at the first joint between the line to the foot and the first piece (pieces L1 and L2, distance d;
+            // d was kept between |L1 - L2| and L1 + L2 above, so the triangle always exists)
             float cos = Mathf.Clamp((l.L1 * l.L1 + d * d - l.L2 * l.L2) / (2f * l.L1 * d), -1f, 1f);
             // A knee bends upwards. A raised, waving front leg points up itself, so 'upwards' no longer says which way the knee goes and it
             // went in through the head: while waving, the knee is bent out to the leg's own side instead.

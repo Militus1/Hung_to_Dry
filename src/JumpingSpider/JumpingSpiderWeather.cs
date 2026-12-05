@@ -14,9 +14,6 @@ namespace SpiderCocoon
 {
     public partial class JumpingSpiderAI
     {
-        // Seeking the ship (flood or eclipse), when its next hop is due: plan a chain of leaps to the doors with the jump queue
-        // (JumpingSpiderJumps.cs: ground spots, trunks, and wall perches when something offers them), never landing in deep water;
-        // at the end of the chain it tries the doors at once. True: a chain is under way. False: none nearer, it hops as usual.
         // ---- a storm: wild jumpers outside shelter (under the ship, a catwalk, pipes, an overhang, a tree...) until it passes ----
         private Vector3 shelterAt; private bool shelterHas, shelterIn; private float shelterLookAt;
 
@@ -59,7 +56,7 @@ namespace SpiderCocoon
                         hullHas = false;                                // blocked or taken: it stays on the ground under there
                     }
                     RaycastHit roof;
-                    bool under = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.up, out roof, StowWeather.ShelterRoof, StartOfRound.Instance.collidersAndRoomMaskAndDefault | 33554432, QueryTriggerInteraction.Ignore);
+                    bool under = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.up, out roof, StowWeather.ShelterRoof, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
                     Plugin.Dbg("Jumping Spider: sheltering from the storm at " + shelterAt.ToString("F1") + (under ? " under " + roof.collider.name + " (" + roof.distance.ToString("0.0") + " m up)." : "."));
                 }
                 else if (agent != null && agent.enabled && agent.isOnNavMesh && Time.time >= shelterLookAt) { shelterLookAt = Time.time + 2f; agent.speed = HideSpeed; SetDestinationToPosition(shelterAt, false); }
@@ -125,13 +122,15 @@ namespace SpiderCocoon
             return SeekByJumps(true);
         }
 
+        // Seeking the ship (flood or eclipse), when its next hop is due: plan a chain of leaps to the doors with the jump queue
+        // (JumpingSpiderJumps.cs: ground spots, trunks, and wall perches when something offers them), never landing in deep water;
+        // at the end of the chain it tries the doors at once. True: a chain is under way. False: none nearer, it hops as usual.
         private bool SeekByJumps(bool onlyAllTheWay = false)
         {
             leapPlannedAt = Time.time;
             if (!StowWeather.Seeks(this)) return false;
             if (onlyAllTheWay && !StowWeather.Flooded) return false;            // (no flood: walking gets there, no need to plan)
-            if (!StowWeather.Seeks(this)) return false;
-            Vector3 door = StowWeather.Door(); if (door == Vector3.zero) return false;
+            Vector3 door = Stowaway.DoorOutside(); if (door == Vector3.zero) return false;
             if (StowWeather.Cost(transform.position, door) < Stowaway.DoorRange) return false;     // there: HopSpot keeps it by the doors
             StowWeather.Hook();
             // aim at the ground by the doors (clear line to them), not the doors' own point: aimed there, the planner (flat distances)
@@ -330,7 +329,7 @@ namespace SpiderCocoon
         // another spider has (or is going for) a spot within 'space' of p
         private static bool Taken(JumpingSpiderAI me, Vector3 p, float space, bool hull)
         {
-            foreach (JumpingSpiderAI o in UnityEngine.Object.FindObjectsOfType<JumpingSpiderAI>())
+            foreach (JumpingSpiderAI o in JumpingSpiderAI.All.Values)
             {
                 if (o == null || o == me || o.isEnemyDead) continue;
                 Vector3 at;
@@ -362,7 +361,7 @@ namespace SpiderCocoon
                     if (!Physics.Raycast(g.point + Vector3.up * 0.4f, Vector3.up, out up, HullMaxUp, mask, QueryTriggerInteraction.Ignore)) continue;
                     if (!up.transform.IsChildOf(s.elevatorTransform) || up.normal.y > -0.85f) continue;
                     hull++;
-                    if (!GoodSpotDown(up.point, up.normal, mask)) continue;
+                    if (!JumpingSpiderAI.GoodSpot(up.point, up.normal, mask)) continue;
                     if (Wet(g.point) || !NavMesh.SamplePosition(g.point, out h, 1.5f, nav)) continue;
                     if (Taken(spider, up.point, HullSpace, true)) continue;
                     if (NearMetal(up.point, MetalAvoid) || NearMetal(g.point, MetalAvoid)) continue;   // the lightning goes for metal
@@ -380,14 +379,13 @@ namespace SpiderCocoon
             HullInfo = "looked " + looked + ", hull over " + hull + ", spots " + found.Count + ", none it can walk under";
             return false;
         }
-        private static bool GoodSpotDown(Vector3 p, Vector3 n, int mask) { return JumpingSpiderAI.FlatPatch(p, n, mask) && JumpingSpiderAI.Roomy(p, n, mask, JumpingSpiderAI.WallRoom); }
 
         // the nearest dry spot with something solid overhead that it can walk to: rings round it, and the ground under the ship
         internal static bool Shelter(JumpingSpiderAI spider, out Vector3 best)
         {
             best = Vector3.zero; shelterSpots.Clear();
             StartOfRound s = StartOfRound.Instance;
-            int mask = s.collidersAndRoomMaskAndDefault | 33554432;        // and trees (the game's tree layer)
+            int mask = s.collidersAndRoomMaskAndDefault;        // includes trees (the game's tree layer)
             int nav = spider.agent != null ? spider.agent.areaMask : NavMesh.AllAreas;
             Vector3 from = spider.transform.position;
             NavMeshHit h;
@@ -449,7 +447,7 @@ namespace SpiderCocoon
             if (former == null) return;
             bool want = CallsHome(former);
             if (!SpiderPet.Is(former)) former.Recalled = want;           // (the named one is set by SpiderPet.Tick)
-            if (want && !calling) Plugin.Dbg("Jumping Spider: a storm on " + s.currentLevel.PlanetName + ", the stowaway that got off runs back to the ship (" + Vector3.Distance(former.transform.position, Stowaway.DoorOutsidePoint()).ToString("0") + " m from the doors).");
+            if (want && !calling) Plugin.Dbg("Jumping Spider: a storm on " + s.currentLevel.PlanetName + ", the stowaway that got off runs back to the ship (" + Vector3.Distance(former.transform.position, Stowaway.DoorOutside()).ToString("0") + " m from the doors).");
             calling = want;
         }
 
@@ -470,7 +468,7 @@ namespace SpiderCocoon
         {
             if (spider.InShelter) return true;                         // a storm: it stays in (or on its way to) its shelter, no wandering
             if (!Seeks(spider)) return false;
-            Vector3 door = Door(); if (door == Vector3.zero) return false;
+            Vector3 door = Stowaway.DoorOutside(); if (door == Vector3.zero) return false;
             Vector3 at = spider.transform.position;
             float now = Cost(at, door);
             if (now < Stowaway.DoorRange * 0.5f) return true;             // there already: it waits by the doors (no wandering off)
@@ -478,7 +476,7 @@ namespace SpiderCocoon
             // way is round the south of the basin)
             if (spider.LeapAllTheWay()) return true;                     // a chain of leaps that gets there beats the walk round
             Vector3 g;
-            if (DoorGround(spider, door, out g) && Cost(g, door) < now - 2f && spider.SetDestinationToPosition(g, true)) { walking[spider.GetInstanceID()] = Time.time; Log(spider, "walks round to the ground by the ship's doors", now); return true; }
+            if (DoorGround(spider, door, out g) && Cost(g, door) < now - 2f && spider.SetDestinationToPosition(g, true)) { walking[spider.GetInstanceID()] = Time.time; Log("walks round to the ground by the ship's doors", now); return true; }
             var nodes = new System.Collections.Generic.List<Vector3>();
             foreach (GameObject n in spider.allAINodes)
             {
@@ -489,11 +487,11 @@ namespace SpiderCocoon
             }
             nodes.Sort((p1, p2) => Cost(p1, door).CompareTo(Cost(p2, door)));
             for (int k = 0; k < nodes.Count && k < 6; k++)
-                if (spider.SetDestinationToPosition(nodes[k], true)) { Log(spider, "walks toward the ship", Vector3.Distance(nodes[k], door)); return true; }
+                if (spider.SetDestinationToPosition(nodes[k], true)) { Log("walks toward the ship", Vector3.Distance(nodes[k], door)); return true; }
             // nothing nearer it can walk to (on a flooded moon the water may cut the way): it stays put and waits to leap across,
             // rather than wander off (now and then it does wander, so it cannot sit stuck all day)
             if (UnityEngine.Random.value < 0.3f) return false;
-            Log(spider, "can walk no nearer the ship and waits to leap", now);
+            Log("can walk no nearer the ship and waits to leap", now);
             return true;
         }
 
@@ -537,7 +535,7 @@ namespace SpiderCocoon
         internal static void Note(string why) { if (Diag) Plugin.Dbg("Jumping Spider (weather diag): " + why); }
 
         private static float loggedAt = -100f;
-        private static void Log(JumpingSpiderAI spider, string what, float metres)
+        private static void Log(string what, float metres)
         {
             if (Time.time - loggedAt < 10f) return;
             loggedAt = Time.time;
@@ -591,12 +589,6 @@ namespace SpiderCocoon
             return w < 0 ? NavMesh.AllAreas : NavMesh.AllAreas & ~(1 << w);
         }
 
-        // where it heads for: just outside the ship's doors
-        internal static Vector3 Door()
-        {
-            HangarShipDoor d = UnityEngine.Object.FindObjectOfType<HangarShipDoor>();
-            return d != null && d.outsideDoorPoint != null ? d.outsideDoorPoint.position : Vector3.zero;
-        }
     }
 
     // every game: the static warning before a targeted lightning strike (the host's jumpers use it)

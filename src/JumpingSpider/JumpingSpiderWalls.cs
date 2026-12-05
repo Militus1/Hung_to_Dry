@@ -151,7 +151,7 @@ namespace SpiderCocoon
             Vector3 from = transform.position;
             leapFrom = from; leapTo = to; clingN = n; clingR = radius; trunkAt = ground; onWall = true;
             float len = Vector3.Distance(from, to);
-            leapDur = Mathf.Clamp(len / 9f, 0.5f, 1.2f); leapArc = arc;
+            leapDur = Mathf.Clamp(len / LeapSpeed, 0.5f, 1.2f); leapArc = arc;
             hopping = false; watching = null; moveTowardsDestination = false;
             if (agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
             SetMood(Mood.Climb);
@@ -192,6 +192,11 @@ namespace SpiderCocoon
 
         internal static void Rescan() { perchKey = int.MinValue; }
 
+        // One key per 2 m cube (x and z with two primes, then y), so a spot already found from another ray isn't added twice.
+        // Pole heights (cell * 13 + y) and ledge tops (cell * 7 + 3) get their own key made from the cell's, so they don't clash
+        // with the wall spot in the same cube.
+        private static long CellKey(Vector3 p) { return ((long)Mathf.RoundToInt(p.x / 2f) * 100003L + Mathf.RoundToInt(p.z / 2f)) * 1009L + Mathf.RoundToInt(p.y / 2f); }
+
         private static void ScanPerches()
         {
             perches.Clear();
@@ -210,11 +215,11 @@ namespace SpiderCocoon
                         foreach (float hgt in new[] { 1.5f, 3.2f })
                         {
                             rays++;
-                            Vector3 dir = Quaternion.Euler(0f, d * 45f + x * 7f, 0f) * Vector3.forward;
+                            Vector3 dir = Quaternion.Euler(0f, d * 45f + x * 7f, 0f) * Vector3.forward;   // 8 directions, turned a little more per column
                             RaycastHit h;
                             if (!Physics.Raycast(o + Vector3.up * hgt, dir, out h, 6f, mask, QueryTriggerInteraction.Ignore)) continue;
                             if (Mathf.Abs(h.normal.y) > 0.3f || (ship != null && h.transform.IsChildOf(ship))) continue;
-                            long cell = ((long)Mathf.RoundToInt(h.point.x / 2f) * 100003L + Mathf.RoundToInt(h.point.z / 2f)) * 1009L + Mathf.RoundToInt(h.point.y / 2f);
+                            long cell = CellKey(h.point);
                             if (!seen.Add(cell)) continue;
                             if (GoodSpot(h.point, h.normal, mask)) perches.Add(new Perch { Pos = h.point + h.normal * WallGap, Normal = h.normal, Wall = true, What = h.collider.name });
                             else
@@ -254,7 +259,7 @@ namespace SpiderCocoon
                     NavMeshHit nh2; if (NavMesh.SamplePosition(t.point, out nh2, 0.6f, NavMesh.AllAreas)) continue;   // walkable already
                     if (Physics.CheckSphere(t.point + Vector3.up * 0.7f, 0.45f, mask, QueryTriggerInteraction.Ignore)) continue;
                     if (!FlatPatch(t.point, Vector3.up, mask, 0.35f)) continue;
-                    long cell = ((long)Mathf.RoundToInt(t.point.x / 2f) * 100003L + Mathf.RoundToInt(t.point.z / 2f)) * 1009L + Mathf.RoundToInt(t.point.y / 2f);
+                    long cell = CellKey(t.point);
                     if (!seen.Add(cell * 7L + 3L)) continue;
                     perches.Add(new Perch { Pos = t.point, Normal = Vector3.up, Wall = false, What = t.collider.name + " (deck)" });
                 }
@@ -305,7 +310,7 @@ namespace SpiderCocoon
         {
             if (!force && (!WallsOn || !StowWeather.Flooded || Time.time < nextRoute)) return null;
             nextRoute = Time.time + RouteEvery;
-            Vector3 door = StowWeather.Door(); if (door == Vector3.zero) return null;
+            Vector3 door = Stowaway.DoorOutside(); if (door == Vector3.zero) return null;
             bool perched = mood == Mood.Perch;
             return PlanRoute(transform.position, perched ? clingN : Vector3.up, !perched, door);
         }
@@ -336,6 +341,8 @@ namespace SpiderCocoon
             legs[0] = 0;
             var open = new List<int> { 0 };
             int end = -1, expanded = 0, nearDoor = 0;
+            // A* score: legs so far, plus the straight distance left in legs (distance / the longest leg). It never guesses too high,
+            // so the route found has the fewest leaps.
             Func<int, float> score = i => legs[i] + Flat(nodes[i].At, door) / reach;
             while (open.Count > 0)
             {
@@ -356,9 +363,9 @@ namespace SpiderCocoon
                     Node b = nodes[j]; float d = Vector3.Distance(a.At, b.At);
                     if (d > reach || d < 2f) continue;
                     float up = b.At.y - a.At.y;
-                    if (b.Ground ? (a.Ground && (up > 4.5f || up < -8f)) : up > 8f) continue;
+                    if (b.Ground ? (a.Ground && (up > MaxHopUp || up < -MaxHopDown)) : up > 8f) continue;
                     bool clear;
-                    if (b.Ground) clear = ArcFree(start, b.At + Vector3.up * 0.6f, a.Ground ? HopArc(a.At, b.At) : 0.6f + 0.05f * d);
+                    if (b.Ground) clear = ArcFree(start, b.At + Vector3.up * 0.6f, a.Ground ? HopArc(a.At, b.At) : PerchArc(d));
                     else
                     {
                         Vector3 bn = b.P.Wall ? b.N : Vector3.up;

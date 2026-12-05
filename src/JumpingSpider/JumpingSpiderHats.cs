@@ -5,7 +5,6 @@
 // and syncing stay the game's own), made ungrabbable while it is worn.
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using BepInEx.Configuration;
 using HarmonyLib;
 using Unity.Netcode;
@@ -22,7 +21,6 @@ namespace SpiderCocoon
     // ---------------------------------------------------------------- settings and registration
     internal static class FestiveHats
     {
-        internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";
         internal static ConfigEntry<FestiveWhen> When;
         internal static ConfigEntry<int> Rarity;
         internal static ConfigEntry<bool> Wear;
@@ -78,7 +76,7 @@ namespace SpiderCocoon
         // Plugin.Awake: build the five items and hand them to DawnLib (only if it is installed)
         internal static void Register()
         {
-            if (!BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(DawnGuid)) { Plugin.Log.LogInfo("Festive hats: DawnLib is not installed, so there are no festive hats."); return; }
+            if (!BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid)) { Plugin.Log.LogInfo("Festive hats: DawnLib is not installed, so there are no festive hats."); return; }
             try
             {
                 foreach (HatKind k in All) Items[k] = HatItemMaker.Make(k);
@@ -90,7 +88,8 @@ namespace SpiderCocoon
         }
     }
 
-    // only this class touches DawnLib's types, so the mod still loads without it
+    // Only this class touches DawnLib's types, so the mod still loads without DawnLib (each method is only compiled when called;
+    // NoInlining keeps a DawnLib call from being pulled into a method that runs without it).
     internal static class FestiveHatsDawn
     {
         private sealed class Season : Dawn.IWeighted
@@ -157,8 +156,11 @@ namespace SpiderCocoon
             p.tag = "PhysicsProp";
             NetworkObject no = p.AddComponent<NetworkObject>();
             no.AutoObjectParentSync = false;     // like the game's own items: lets a dropped hat be parented to the ship so it rides along when the ship takes off
+            // Every game builds this prefab itself, so they must all give it the same network id or a spawned hat can't be matched up.
+            // The id is an MD5 of a fixed name: the same on every game and every build. (GlobalObjectIdHash is internal in Netcode;
+            // the csproj publicizes Netcode so it can be set directly.)
             uint hash = Hash("Militus.HungToDry." + id);
-            AccessTools.Field(typeof(NetworkObject), "GlobalObjectIdHash").SetValue(no, hash);
+            no.GlobalObjectIdHash = hash;
 
             GameObject model = new GameObject("model");
             model.transform.SetParent(p.transform, false);
@@ -249,11 +251,8 @@ namespace SpiderCocoon
     {
         internal const string Name = "HungToDry.FestiveHatWear";
         internal static float WearSize = 1.4f;               // on the jumper, in its model units per hat unit
-        internal static float Reach = 2.2f;                  // without walking: dropped this near its spot (m)
 
-        private static FieldInfo fState, fHidden, fProp, fSkin;
-        private static MethodInfo mFetch;                    // Stowaway.Fetch(Vector3, Action), once the stowaway can walk to it
-        private static bool lookedUp, failed;
+        private static bool failed;                          // an error stopped the wearing for this session
 
         private static GrabbableObject worn;                 // every game: the hat on its head
         private static ulong wornId;
@@ -269,38 +268,16 @@ namespace SpiderCocoon
         private static readonly Dictionary<ulong, float> stillSince = new Dictionary<ulong, float>();
         private static readonly Dictionary<ulong, Vector3> lastSeen = new Dictionary<ulong, Vector3>();
 
-        private static bool IsHost { get { var nm = NetworkManager.Singleton; return nm != null && nm.IsServer; } }
-
-        private static bool Lookup()
-        {
-            if (lookedUp) return !failed;
-            lookedUp = true;
-            Type t = typeof(Stowaway);
-            fState = AccessTools.Field(t, "state"); fHidden = AccessTools.Field(t, "hidden"); fProp = AccessTools.Field(t, "prop"); fSkin = AccessTools.Field(t, "skin");
-            mFetch = AccessTools.Method(t, "Fetch", new[] { typeof(Vector3), typeof(Action) });
-            if (fState == null || fHidden == null || fProp == null || fSkin == null) { failed = true; Plugin.Log.LogWarning("Festive hats: the stowaway cannot wear hats (it has changed)"); }
-            return !failed;
-        }
-
-        private static string State() { return fState.GetValue(null).ToString(); }
-        private static Transform Ship { get { return StartOfRound.Instance != null ? StartOfRound.Instance.elevatorTransform : null; } }
-
-        // its sitting area, and a spot beside it (toward the room) for a hat it takes off
-        private static Vector3 Spot() { return Ship.TransformPoint(Stowaway.Corner()); }
-        private static Vector3 Beside()
-        {
-            Vector3 home = Spot(), mid = StartOfRound.Instance.middleOfShipNode.position;
-            Vector3 d = mid - home; d.y = 0f;
-            return home + (d.sqrMagnitude > 0.01f ? d.normalized : Vector3.left) * 0.7f;
-        }
+        // its sitting area
+        private static Vector3 Spot() { return Stowaway.Ship.TransformPoint(Stowaway.Corner()); }
 
         // every game, right after the stowaway is drawn (and again after the hat's own LateUpdate)
         internal static void Tick()
         {
-            if (!Lookup()) return;
+            if (failed) return;
             try
             {
-                if (IsHost) HostTick();
+                if (Net.IsHost) HostTick();
                 Place();
             }
             catch (Exception e) { failed = true; Plugin.Log.LogWarning("Festive hats: wearing stopped (" + e.Message + ")"); }
@@ -312,8 +289,8 @@ namespace SpiderCocoon
         internal static void Place()
         {
             if (worn == null) return;
-            GameObject prop = fProp.GetValue(null) as GameObject;
-            SkinnedMeshRenderer skin = fSkin.GetValue(null) as SkinnedMeshRenderer;
+            GameObject prop = Stowaway.Prop;
+            SkinnedMeshRenderer skin = Stowaway.Skin;
             MeshRenderer r = worn.mainObjectRenderer as MeshRenderer;
             Transform body = null;
             if (prop != null) foreach (Transform k in prop.GetComponentsInChildren<Transform>(true)) if (k.name == "body") { body = k; break; }
@@ -361,8 +338,8 @@ namespace SpiderCocoon
         // ---- host ----
         private static void HostTick()
         {
-            string st = State();
-            bool hidden = (bool)fHidden.GetValue(null);
+            string st = Stowaway.StateName;
+            bool hidden = Stowaway.Hidden;
             // it is going (or gone): the hat stays in its sitting area
             if (worn != null && (st == "None" || st == "ToDoor" || st == "Leaving"))
             {
@@ -376,7 +353,7 @@ namespace SpiderCocoon
             if (st != "Aboard" || hidden || Time.time < nextLook || Time.time < fetching || Time.time < restUntil) return;
             if (worn != null && Time.time < swapUntil) return;
             nextLook = Time.time + 0.5f;
-            if (fProp.GetValue(null) == null) return;
+            if (Stowaway.Prop == null) return;
 
             GrabbableObject best = null; float bd = 999f; Vector3 home = Spot();
             foreach (GrabbableObject g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
@@ -393,13 +370,8 @@ namespace SpiderCocoon
             }
             if (best == null) return;
             GrabbableObject take = best;
-            if (mFetch != null)
-            {
-                bool going = (bool)mFetch.Invoke(null, new object[] { take.transform.position, (Action)(() => { if (take != null && !take.isHeld && !take.isPocketed) SetWorn(take, take.transform.position, true); }) });
-                if (going) { fetching = Time.time + 20f; Plugin.Dbg("Festive hats: the stowaway goes to fetch a " + take.itemProperties.itemName + " (" + bd.ToString("F1") + " m)."); }
-                return;
-            }
-            if (bd <= Reach) SetWorn(take, Beside(), true);
+            bool going = Stowaway.Fetch(take.transform.position, () => { if (take != null && !take.isHeld && !take.isPocketed) SetWorn(take, take.transform.position, true); });
+            if (going) { fetching = Time.time + 20f; Plugin.Dbg("Festive hats: the stowaway goes to fetch a " + take.itemProperties.itemName + " (" + bd.ToString("F1") + " m)."); }
         }
 
         // host: put this hat on (null = take the current one off), the old one going to 'dropAt'
@@ -426,7 +398,7 @@ namespace SpiderCocoon
         {
             if (released != 0)
             {
-                GrabbableObject r = Find(released);
+                GrabbableObject r = Net.Find<GrabbableObject>(released);
                 if (r != null) Release(r, dropAt);
                 if (worn != null && worn.NetworkObjectId == released) { worn = null; }
             }
@@ -434,7 +406,7 @@ namespace SpiderCocoon
             wornId = now;
             if (now != 0 && worn == null)
             {
-                worn = Find(now);
+                worn = Net.Find<GrabbableObject>(now);
                 if (worn != null) { worn.grabbable = false; worn.EnablePhysics(false); ToShipFloor(worn, worn.transform.position); }
             }
         }
@@ -465,13 +437,6 @@ namespace SpiderCocoon
             g.isInShipRoom = s.shipInnerRoomBounds != null && s.shipInnerRoomBounds.bounds.Contains(at);
         }
 
-        private static GrabbableObject Find(ulong id)
-        {
-            var nm = NetworkManager.Singleton; NetworkObject no;
-            if (nm == null || nm.SpawnManager == null || !nm.SpawnManager.SpawnedObjects.TryGetValue(id, out no) || no == null) return null;
-            return no.GetComponent<GrabbableObject>();
-        }
-
         private static void Send(ulong now, ulong released, Vector3 dropAt)
         {
             try
@@ -495,7 +460,7 @@ namespace SpiderCocoon
                 if (nm == null || nm.IsServer || sender != NetworkManager.ServerClientId) return;
                 ulong now, released; Vector3 dropAt;
                 reader.ReadValueSafe(out now); reader.ReadValueSafe(out released); reader.ReadValueSafe(out dropAt);
-                if (!Lookup()) return;
+                if (failed) return;
                 if (now == wornId && released == 0) { if (worn == null && now != 0) Apply(now, 0, dropAt); return; }
                 Apply(now, released, dropAt);
             }
@@ -507,9 +472,10 @@ namespace SpiderCocoon
         // the host's save: a worn hat is saved lying in its sitting area, not floating at head height
         internal static Vector3? SaveMoveOut()
         {
-            if (worn == null || !IsHost) return null;
+            if (worn == null || !Net.IsHost) return null;
             Vector3 was = worn.transform.position;
             RaycastHit h; Vector3 floor = Spot();
+            // 268437760: the mask the game's own items fall to the floor with (GrabbableObject's drop ray): layers 8, 11 and 28.
             if (Physics.Raycast(floor + Vector3.up * 0.3f, Vector3.down, out h, 2f, 268437760, QueryTriggerInteraction.Ignore)) floor = h.point;
             worn.transform.position = floor + Vector3.up * worn.itemProperties.verticalOffset;
             return was;
@@ -518,7 +484,7 @@ namespace SpiderCocoon
 
         internal static string Report()
         {
-            return "worn=" + (worn != null ? worn.itemProperties.itemName + " at " + worn.transform.position.ToString("F2") : "none") + " id=" + wornId + " declined=" + declined.Count + " fetch=" + (mFetch != null) + " failed=" + failed + " season=" + FestiveHats.InSeason() + " registered=" + FestiveHats.Registered;
+            return "worn=" + (worn != null ? worn.itemProperties.itemName + " at " + worn.transform.position.ToString("F2") : "none") + " id=" + wornId + " declined=" + declined.Count + " failed=" + failed + " season=" + FestiveHats.InSeason() + " registered=" + FestiveHats.Registered;
         }
     }
 
@@ -539,6 +505,7 @@ namespace SpiderCocoon
     }
 
     // ---------------------------------------------------------------- the models
+    // The shape numbers here (sizes, offsets, angles) are hand-set to look right in game.
     internal static class HatModels
     {
         private const int Brown = 0, Currant = 1, White = 2, Holly = 3, Berry = 4, BandRed = 5, SantaRed = 6, ElfGreen = 7, Gold = 8, Antler = 9, Black = 10, Headband = 11, Colours = 12;
@@ -613,25 +580,11 @@ namespace SpiderCocoon
                 Material donor = SpiderFadePatch.FindDissolveDonor();
                 if (donor == null) { fadeFailed = true; return null; }
                 Texture2D speck = new Texture2D(Colours * Cells, Cells, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "HungToDry_festive_hats_speckle" };
-                System.Random noise = new System.Random(2512);
+                System.Random noise = new System.Random(2512);   // a fixed seed: the same speckle pattern on every game, every time
                 for (int y = 0; y < Cells; y++)
                     for (int x = 0; x < Colours * Cells; x++) { Color c = Palette[x / Cells]; c.a = (float)noise.NextDouble(); speck.SetPixel(x, y, c); }
                 speck.Apply(false, false);
-                Texture2D flatMask = new Texture2D(1, 1, TextureFormat.RGBA32, false, true) { name = "HungToDry_festive_hats_flatmask" };
-                flatMask.SetPixel(0, 0, new Color(0f, 1f, 0f, 1f)); flatMask.Apply(false, false);
-                Material dm = new Material(donor) { name = "HungToDry_festive_hats (dissolve)" };
-                // as JumperModel.MakeDissolve: the donor's shader switches stay, its maps are made harmless
-                if (dm.HasProperty("_MaskMap")) dm.SetTexture("_MaskMap", flatMask);
-                foreach (var f in new[] { new KeyValuePair<string, float>("_Metallic", 0f), new KeyValuePair<string, float>("_MetallicRemapMin", 0f), new KeyValuePair<string, float>("_MetallicRemapMax", 0f),
-                                          new KeyValuePair<string, float>("_Smoothness", 0.3f), new KeyValuePair<string, float>("_SmoothnessRemapMin", 0.3f), new KeyValuePair<string, float>("_SmoothnessRemapMax", 0.3f),
-                                          new KeyValuePair<string, float>("_AORemapMin", 1f), new KeyValuePair<string, float>("_AORemapMax", 1f), new KeyValuePair<string, float>("_NormalScale", 0f) })
-                    if (dm.HasProperty(f.Key)) dm.SetFloat(f.Key, f.Value);
-                dm.SetTexture("_BaseColorMap", speck); dm.SetTextureScale("_BaseColorMap", Vector2.one); dm.SetTextureOffset("_BaseColorMap", Vector2.zero);
-                if (dm.HasProperty("_BaseColor")) dm.SetColor("_BaseColor", Color.white);
-                if (dm.HasProperty("_AlphaCutoffEnable")) dm.SetFloat("_AlphaCutoffEnable", 1f);
-                SpiderFadePatch.NoGlow(dm);
-                dm.EnableKeyword("_ALPHATEST_ON");
-                fadeMat = dm;
+                fadeMat = SpiderFadePatch.DissolveFrom(donor, "HungToDry_festive_hats (dissolve)", speck, SpiderFadePatch.FlatMask("HungToDry_festive_hats_flatmask"), 0.3f);
             }
             catch (Exception e) { fadeFailed = true; Plugin.Log.LogWarning("Festive hats: cannot fade (" + e.Message + ")"); }
             return fadeMat;
@@ -641,7 +594,7 @@ namespace SpiderCocoon
         private sealed class Builder
         {
             private readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); private readonly List<Vector2> uv = new List<Vector2>(); private readonly List<int> tri = new List<int>();
-            private readonly System.Random rng = new System.Random(1225);
+            private readonly System.Random rng = new System.Random(1225);   // a fixed seed: the same hats on every game, every time
             internal double Roll() { return rng.NextDouble(); }
 
             internal void Tri(int colour, Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc)

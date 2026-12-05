@@ -1,8 +1,7 @@
 // The jumping spider hides from the big dangerous creatures outside (forest keeper, puma, eyeless dog, giant sapsucker, Old Bird,
-// kidnapper fox, earth leviathan). When one comes near it runs to a spot the creature cannot see, cloaks there (the Barber's speckle
+// kidnapper fox). From an earth leviathan it leaps clear instead (QuakeUpdate). When one comes near it runs to a spot the creature cannot see, cloaks there (the Barber's speckle
 // dissolve, like the stowaway) and stays hidden until the creature has gone, then fades back in. The host decides and announces it as a
 // mood (Hide = running, Hidden = cloaked, Unhide = fading back in); every game draws the fade from the mood's start time.
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
@@ -17,9 +16,10 @@ namespace SpiderCocoon
         internal static float HideSpeed = 6f;        // running for cover
         internal static float HideRunMost = 8f;      // seconds it looks for cover before it cloaks where it is
         // (the earth leviathan is not hidden from: hiding behind a rock is no use against it. It is felt coming instead, see QuakeUpdate.)
+        // the game's class names: forest keeper, puma, eyeless dog, giant sapsucker, Old Bird, kidnapper fox
         internal static readonly string[] Threats = { "ForestGiantAI", "PumaAI", "MouthDogAI", "GiantKiwiAI", "RadMechAI", "BushWolfEnemy" };
 
-        private EnemyAI threat; private Vector3 hideAt; private bool hideSpot; private float nextThreatLook, threatSeenAt;
+        private Vector3 hideAt; private bool hideSpot; private float nextThreatLook, threatSeenAt;
         private SkinnedMeshRenderer hideSkin; private float hideShown = 1f;
 
         private bool Hiding { get { return mood == Mood.Hide || mood == Mood.Hidden || mood == Mood.Unhide; } }
@@ -56,7 +56,7 @@ namespace SpiderCocoon
                 {
                     nextThreatLook = Time.time + 0.5f;
                     EnemyAI t = NearestThreat(ThreatRange + 8f);
-                    if (t != null) { threat = t; threatSeenAt = Time.time; }
+                    if (t != null) threatSeenAt = Time.time;
                     else if (Time.time - threatSeenAt >= SafeAfter) { EndHiding(false); return true; }   // gone before it got to cover
                 }
                 bool there = !hideSpot || Flat(transform.position, hideAt) < 1.2f;
@@ -75,7 +75,7 @@ namespace SpiderCocoon
                 {
                     nextThreatLook = Time.time + 0.5f;
                     EnemyAI t = NearestThreat(ThreatRange + 8f);
-                    if (t != null) { threat = t; threatSeenAt = Time.time; }
+                    if (t != null) threatSeenAt = Time.time;
                     else if (Time.time - threatSeenAt >= SafeAfter) { SetMood(Mood.Unhide); Plugin.Dbg("Jumping Spider: nothing big about any more, it comes out."); }
                 }
                 return true;
@@ -97,7 +97,7 @@ namespace SpiderCocoon
 
         private void StartHiding(EnemyAI th)
         {
-            threat = th; threatSeenAt = Time.time;
+            threatSeenAt = Time.time;
             helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null; watching = null; looking = null;
             movingTowardsTargetPlayer = false;
             hideSpot = Cover(th, out hideAt);
@@ -109,7 +109,7 @@ namespace SpiderCocoon
 
         private void EndHiding(bool faded)
         {
-            threat = null; nextMove = 0f; nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
+            nextMove = 0f; nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
             if (agent != null && agent.enabled && agent.isOnNavMesh) agent.speed = WalkSpeed;
             SetMood(Mood.Calm);
             if (!faded) Plugin.Dbg("Jumping Spider: it has gone, no need to hide.");
@@ -122,9 +122,9 @@ namespace SpiderCocoon
             spot = transform.position;
             Vector3 from = transform.position, eye = EyeOf(th);
             float mine = Flat(from, th.transform.position);
-            int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault | TreeMask;
+            int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;   // includes the tree layer: a trunk is cover too
             var found = new List<Vector3>();
-            float[] rings = { 5f, 9f, 14f, 20f };
+            float[] rings = { 5f, 9f, 14f, 20f };   // 12 spots on each ring (every other ring turned half a step), checked nearest first
             for (int r = 0; r < rings.Length; r++)
                 for (int a = 0; a < 12; a++)
                 {
@@ -212,7 +212,7 @@ namespace SpiderCocoon
             helping = false; pouncing = false; prey = null; dancer = null; jamBox = null; watching = null; looking = null;
             moveTowardsDestination = false; movingTowardsTargetPlayer = false;
             leapFrom = from; leapTo = best;
-            leapDur = Mathf.Clamp(bestLen / 9f, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
+            leapDur = Mathf.Clamp(bestLen / LeapSpeed, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
             hopping = true;
             if (agent != null) agent.enabled = false;
             SetMood(Mood.Hop);

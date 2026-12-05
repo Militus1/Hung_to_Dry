@@ -1,7 +1,7 @@
 // What the jumping spider does while it is not walking anywhere: it breathes, its pedipalps drift and now and then drum quickly, its fangs
 // work a little; and when a player stands in front of it, it tips back to look up at them and waves one front leg. Every game works this
 // out for itself from where the spider and the players are (nothing is sent). The legs are in JumpingSpiderLegs.cs.
-using System.Collections.Generic;
+// The pose numbers in this file (angles, lengths, timings) are hand-set to look right in game; they are not taken from the game.
 using GameNetcodeStuff;
 using UnityEngine;
 
@@ -54,7 +54,7 @@ namespace SpiderCocoon
 
         internal SpiderLife(Transform model, SpiderLegs legs, ulong id)
         {
-            this.model = model; this.legs = legs; offset = (id % 97) * 0.731f;
+            this.model = model; this.legs = legs; offset = (id % 97) * 0.731f;   // from the network id: the same on every game, different per spider
             foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
             {
                 if (t.name == "body") body = t; else if (t.name == "abdomen") abdomen = t;
@@ -64,22 +64,6 @@ namespace SpiderCocoon
             if (body != null) bodyRest = body.localPosition;
             if (legs != null) legs.WaveLeft = id % 2 == 0;      // which front leg it waves with: the same on every game
             nextDrum = Time.time + 1f + (offset % 2f);
-        }
-
-        private PlayerControllerB InFront()
-        {
-            if (StartOfRound.Instance == null) return null;
-            Vector3 f = model.forward; f.y = 0f;
-            PlayerControllerB best = null; float bd = GreetRange;
-            foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
-            {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead || p.isInsideFactory) continue;
-                Vector3 to = p.transform.position - model.position;
-                if (Mathf.Abs(to.y) > 3.5f) continue;
-                to.y = 0f; float d = to.magnitude;
-                if (d < bd && Vector3.Angle(f, to) < (greeting ? GreetAngle + 15f : GreetAngle)) { bd = d; best = p; }
-            }
-            return best;
         }
 
         // Every frame, before the legs: it moves the body the legs hang from.

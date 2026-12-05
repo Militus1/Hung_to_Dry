@@ -132,6 +132,7 @@ namespace SpiderCocoon
             return r;
         }
 
+        // The physics settings here (drag, solver iterations, depenetration) are hand-set by testing in game.
         private Rigidbody Piece(Transform t, float mass)
         {
             Rigidbody b = t.gameObject.AddComponent<Rigidbody>();
@@ -207,6 +208,7 @@ namespace SpiderCocoon
         {
             if (layer != -2) return layer;
             int player = LayerMask.NameToLayer("Player");
+            // before StartOfRound exists: Default plus layers 8 and 11, two of the ground layers in the game's collidersAndRoomMaskAndDefault
             int ground = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : (1 | 1 << 8 | 1 << 11);
             var order = new List<int>();
             foreach (string n in new[] { "PlayerRagdoll", "Enemies", "PhysicsObject", "Props", "Ignore Raycast" }) { int l = LayerMask.NameToLayer(n); if (l >= 0) order.Add(l); }
@@ -317,7 +319,8 @@ namespace SpiderCocoon
             Send(false);
         }
 
-        // host: where the body is
+        // host: where the body is. Positions go unreliable every 0.05 s (a lost one is soon replaced); the last one, where it comes to
+        // rest, goes reliable.
         private void Send(bool last)
         {
             if (body == null) return;
@@ -349,7 +352,8 @@ namespace SpiderCocoon
                     else { r.snaps.Add(s); if (r.snaps.Count > 40) r.snaps.RemoveAt(0); }
                     return;
                 }
-                // the death has not reached this game yet
+                // the death has not reached this game yet: keep them for when it does (40 snapshots = 2 s at 20 a second); more than 64
+                // waiting for deaths that never arrived: throw them all away
                 if (early.Count + earlyFinal.Count > 64) { early.Clear(); earlyFinal.Clear(); }
                 if (last) earlyFinal[id] = s;
                 else { List<Snap> l; if (!early.TryGetValue(id, out l)) early[id] = l = new List<Snap>(); l.Add(s); if (l.Count > 40) l.RemoveAt(0); }

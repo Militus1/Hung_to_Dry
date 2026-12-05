@@ -2,7 +2,6 @@
 // picks it like any other creature, by weight, through the day. Because some moons have nothing else in that list (which would mean a
 // spider there every single day), the host also rolls once per landing whether the spider can turn up at all.
 using System;
-using UnityEngine;
 
 namespace SpiderCocoon
 {

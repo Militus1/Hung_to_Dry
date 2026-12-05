@@ -8,7 +8,6 @@ using System.Text;
 using GameNetcodeStuff;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.AI;
 
 namespace SpiderCocoon
 {
@@ -32,12 +31,11 @@ namespace SpiderCocoon
         private static ulong labelled = None;
 
         internal static bool Named { get { return Name.Length > 0; } }
-        private static bool IsHost { get { var nm = Unity.Netcode.NetworkManager.Singleton; return nm != null && nm.IsServer; } }
 
         internal static bool Is(JumpingSpiderAI s)
         {
             if (s == null || !Named) return false;
-            return IsHost ? roams && s == roaming : s.NetworkObjectId == PetId;
+            return Net.IsHost ? roams && s == roaming : s.NetworkObjectId == PetId;
         }
 
         // ---- host ----
@@ -46,7 +44,7 @@ namespace SpiderCocoon
             if (s == null) return;
             if (s != seenFor) { seenFor = s; Reset(); }                   // another game session: nothing carries over until told or loaded
             LocalTick();
-            if (!IsHost) return;
+            if (!Net.IsHost) return;
             if (loadedFor != s && s.inShipPhase && GameNetworkManager.Instance != null && s.localPlayerController != null) { if (Load(s)) loadedFor = s; }
             if (!roams) { leavingSince = 0f; return; }
             if (roaming == null) { Forget(Name + " was left behind."); return; }      // despawned without dying
@@ -56,7 +54,7 @@ namespace SpiderCocoon
             if (leavingSince <= 0f)
             {
                 leavingSince = Time.time; roaming.Recalled = true;
-                Plugin.Dbg("Jumping Spider: the ship is leaving, " + Name + " runs for it (" + Vector3.Distance(roaming.transform.position, Stowaway.DoorOutsidePoint()).ToString("0") + " m from the doors).");
+                Plugin.Dbg("Jumping Spider: the ship is leaving, " + Name + " runs for it (" + Vector3.Distance(roaming.transform.position, Stowaway.DoorOutside()).ToString("0") + " m from the doors).");
             }
             if (Time.time - leavingSince >= LastLeapAfter) Stowaway.LastLeap(roaming);
         }
@@ -78,14 +76,14 @@ namespace SpiderCocoon
 
         internal static void Died(JumpingSpiderAI spider)
         {
-            if (!IsHost || !Is(spider)) return;
+            if (!Net.IsHost || !Is(spider)) return;
             Forget(Name + " has died.");
         }
 
         private static void Forget(string news)
         {
             Plugin.Dbg("Jumping Spider: " + news);
-            if (Named) Chat(news);
+            if (Named) Net.Chat(news);
             Name = ""; roaming = null; roams = false; PetId = None;
             SpiderFavourite.Forget(); SpiderFavourite.Send();      // its favourite goes with it
             Stowaway.SendSoon();
@@ -101,14 +99,8 @@ namespace SpiderCocoon
             bool first = !Named;
             Name = n;
             Stowaway.SendSoon();
-            Chat((string.IsNullOrEmpty(who) ? "Someone" : who) + (first ? " named the stowaway " : " renamed the stowaway ") + n + ".");
+            Net.Chat((string.IsNullOrEmpty(who) ? "Someone" : who) + (first ? " named the stowaway " : " renamed the stowaway ") + n + ".");
             Plugin.Dbg("Jumping Spider: the stowaway is now called " + n + ".");
-        }
-
-        private static void Chat(string text)
-        {
-            try { if (HUDManager.Instance != null) HUDManager.Instance.AddTextToChatOnServer(text, -1); }
-            catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: no chat line (" + e.Message + ")"); }
         }
 
         internal static string Clean(string want)
@@ -223,7 +215,7 @@ namespace SpiderCocoon
         internal static void Ask(string name)
         {
             PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-            if (IsHost) { Rename(name, me != null ? me.playerUsername : ""); return; }
+            if (Net.IsHost) { Rename(name, me != null ? me.playerUsername : ""); return; }
             try
             {
                 var nm = Unity.Netcode.NetworkManager.Singleton;
@@ -241,7 +233,7 @@ namespace SpiderCocoon
         {
             try
             {
-                if (!IsHost) return;
+                if (!Net.IsHost) return;
                 string n; reader.ReadValueSafe(out n);
                 string who = "";
                 foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
@@ -302,13 +294,13 @@ namespace SpiderCocoon
             if (mood == Mood.Perch) { ComeDown("the ship is leaving"); return true; }
             if (mood != Mood.Calm)
             {
-                helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null; threat = null;
+                helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null;
                 victim = null; watching = null; looking = null; fleeUntil = 0f;
                 SetMood(Mood.Calm);
             }
             Unburden();
             Vector3 home = Stowaway.HomeSpot();
-            if (home != Vector3.zero && Flat(transform.position, home) < SpiderPet.BoardRange && Mathf.Abs(home.y - transform.position.y) < 2f) Stowaway.RunIn(this, home);
+            if (home != Vector3.zero && Flat(transform.position, home) < SpiderPet.BoardRange && Mathf.Abs(home.y - transform.position.y) < 2f) Stowaway.RunIn(this);
             return true;
         }
 
@@ -334,9 +326,8 @@ namespace SpiderCocoon
     // Everything that touches DawnLib's types lives here, so the mod still loads without DawnLib (each method is only compiled when called).
     internal static class SpiderPetStore
     {
-        internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";
         private static int present = -1;
-        internal static bool Present { get { if (present < 0) present = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(DawnGuid) ? 1 : 0; return present == 1; } }
+        internal static bool Present { get { if (present < 0) present = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid) ? 1 : 0; return present == 1; } }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         internal static bool Write(string name, bool aboard, string pets)

@@ -49,7 +49,6 @@ namespace SpiderCocoon
 
         internal static bool OnProp { get { return Item != null && carrierId == AtProp; } }
         internal static bool Carrying(JumpingSpiderAI s) { return Item != null && s != null && s.NetworkObject != null && carrierId == s.NetworkObjectId; }
-        private static bool IsHost { get { var nm = Unity.Netcode.NetworkManager.Singleton; return nm != null && nm.IsServer; } }
 
         internal static void Bind(ConfigFile c)
         {
@@ -72,7 +71,7 @@ namespace SpiderCocoon
         {
             if (g == null || g.itemProperties == null || !g.itemProperties.isScrap || g.itemProperties.twoHanded) return false;
             if (g is RagdollGrabbableObject || g.itemProperties.itemName == "Hive") return false;      // bodies; the bees' hive
-            float pounds = Mathf.Clamp(g.itemProperties.weight - 1f, 0f, 100f) * 105f;                // as the game shows it
+            float pounds = Mathf.Clamp(g.itemProperties.weight - 1f, 0f, 100f) * 105f;                // as the game shows it: the HUD's (weight - 1) x 105 lb
             return pounds <= (MaxPounds != null ? MaxPounds.Value : 20) + 0.5f;
         }
 
@@ -87,7 +86,7 @@ namespace SpiderCocoon
         internal static void Tick()
         {
             StartOfRound s = StartOfRound.Instance;
-            if (s == null || !IsHost) return;
+            if (s == null || !Net.IsHost) return;
             if (!s.inShipPhase) orbitDone = false;
             else if (!orbitDone)
             {
@@ -132,7 +131,7 @@ namespace SpiderCocoon
         // ---- holding and letting go (host decides, every game does it) ----
         internal static void Take(JumpingSpiderAI s, GrabbableObject g)
         {
-            if (!IsHost || s == null || g == null) return;
+            if (!Net.IsHost || s == null || g == null) return;
             if (Item != null) DropHere(Item.transform.position);
             Hold(g, s.NetworkObjectId);
             Send(1, itemId, carrierId, Vector3.zero);
@@ -142,7 +141,7 @@ namespace SpiderCocoon
         // host: the creature is going aboard: the thing goes with the figure, or (cloaking) is put down where it is
         internal static void ToProp(JumpingSpiderAI s, bool cloaking)
         {
-            if (!IsHost || !Carrying(s)) return;
+            if (!Net.IsHost || !Carrying(s)) return;
             if (cloaking) { DropHere(s.transform.position); return; }
             carrierId = AtProp;
             Send(1, itemId, carrierId, Vector3.zero);
@@ -151,7 +150,7 @@ namespace SpiderCocoon
         // host: put it down here (world)
         internal static void DropHere(Vector3 at)
         {
-            if (!IsHost || Item == null) return;
+            if (!Net.IsHost || Item == null) return;
             ulong id = itemId;
             GrabbableObject g = Item;
             Vector3 floor = Floor(at);
@@ -173,6 +172,7 @@ namespace SpiderCocoon
             DropHere(s.transform.position);
         }
 
+        // 268437760: the mask the game's own items fall to the floor with (GrabbableObject's drop ray): layers 8, 11 and 28.
         private static Vector3 Floor(Vector3 at)
         {
             RaycastHit h;
@@ -259,13 +259,13 @@ namespace SpiderCocoon
         {
             try
             {
-                if (IsHost || sender != Unity.Netcode.NetworkManager.ServerClientId) return;
+                if (Net.IsHost || sender != Unity.Netcode.NetworkManager.ServerClientId) return;
                 byte op; ulong item, carrier; Vector3 at;
                 reader.ReadValueSafe(out op); reader.ReadValueSafe(out item); reader.ReadValueSafe(out carrier); reader.ReadValueSafe(out at);
                 if (op == 1)
                 {
                     if (Item != null && itemId == item) { carrierId = carrier; return; }
-                    GrabbableObject g = Find(item);
+                    GrabbableObject g = Net.Find<GrabbableObject>(item);
                     if (g != null) Hold(g, carrier);
                 }
                 else
@@ -274,13 +274,6 @@ namespace SpiderCocoon
                 }
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider fetch message failed: " + e.Message); }
-        }
-
-        private static GrabbableObject Find(ulong id)
-        {
-            var nm = Unity.Netcode.NetworkManager.Singleton; Unity.Netcode.NetworkObject no;
-            if (nm == null || nm.SpawnManager == null || !nm.SpawnManager.SpawnedObjects.TryGetValue(id, out no) || no == null) return null;
-            return no.GetComponent<GrabbableObject>();
         }
 
         // host: a crewmate petted it for what it just brought back

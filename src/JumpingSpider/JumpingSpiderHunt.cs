@@ -3,7 +3,6 @@
 // later. The host decides everything.
 using System;
 using UnityEngine;
-using UnityEngine.AI;
 
 namespace SpiderCocoon
 {
@@ -72,6 +71,7 @@ namespace SpiderCocoon
             Vector3 now = PreyAt(prey);
             if (Time.deltaTime > 0f)
             {
+                // its speed from frame to frame, capped at 14 m/s (a jump in position is not a speed) and smoothed, for aiming the pounce
                 Vector3 v = (now - preyLast) / Time.deltaTime; if (v.magnitude > 14f) v = v.normalized * 14f;
                 preyVel = Vector3.Lerp(preyVel, v, 0.15f);
             }

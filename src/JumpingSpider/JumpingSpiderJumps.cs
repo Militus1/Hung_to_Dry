@@ -49,6 +49,10 @@ namespace SpiderCocoon
         internal static Func<JumpingSpiderAI, Vector3, float, IEnumerable<JumpStep>> ExtraJumpSpots = null;
 
         internal static float ChainLegMax = 26f;          // no single leg of a queue longer than this
+        // the most a ground-to-ground hop may climb or drop; the jump queue and the flood route finder (Walls) use the same numbers
+        internal const float MaxHopUp = 4.5f, MaxHopDown = 8f;
+        // the arc of a leap off a trunk, wall or ledge down to the ground (lower than a hop from the ground, HopArc)
+        private static float PerchArc(float len) { return 0.6f + 0.05f * len; }
 
         private readonly List<JumpStep> jumps = new List<JumpStep>();
         private int jumpAt = -1;                           // index of the leg under way (-1 = no queue)
@@ -117,14 +121,14 @@ namespace SpiderCocoon
                     Vector3 to = h.position;
                     if (AvoidAt(to)) { bad = "landing spot is to be avoided"; break; }
                     if (Vector3.Distance(from, to) > ChainLegMax) { bad = "too far (" + Vector3.Distance(from, to).ToString("0") + " m)"; break; }
-                    float arc = perched ? 0.6f + 0.05f * Vector3.Distance(from, to) : HopArc(from, to);
+                    float arc = perched ? PerchArc(Vector3.Distance(from, to)) : HopArc(from, to);
                     if (!ArcFree(start, to + Vector3.up * 0.6f, arc)) { bad = "arc blocked"; break; }
                     jumpLegTo = to;
                     if (perched || mood == Mood.Landed && (agent == null || !agent.enabled || !agent.isOnNavMesh))
                     {   // straight off the trunk / wall / ledge, as when coming down
                         leapFrom = from; leapTo = to; onWall = false;
                         float len = Vector3.Distance(from, to);
-                        leapDur = Mathf.Clamp(len / 9f, 0.45f, 1.3f); leapArc = arc;
+                        leapDur = Mathf.Clamp(len / LeapSpeed, 0.45f, 1.3f); leapArc = arc;
                         hopping = true; watching = null;
                         if (agent != null && agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
                         SetMood(Mood.Hop);
@@ -150,12 +154,7 @@ namespace SpiderCocoon
                     Vector3 to = bark ? p + n * (off + TrunkGap) : p + n * 0.08f;
                     if (Vector3.Distance(from, to) > ChainLegMax) { bad = "tree too far"; break; }
                     if (Physics.Linecast(start, to + n * 0.8f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) { bad = "way to the trunk blocked"; break; }
-                    float radius = tr, aside;
-                    if (bark && Bark(c0, p + n * off + Vector3.Cross(Vector3.up, n).normalized * 0.22f, n, out aside))
-                    {
-                        float drop = Mathf.Max(0.005f, -aside);
-                        radius = Mathf.Clamp((0.22f * 0.22f + drop * drop) / (2f * drop), 0.22f, 1.2f);
-                    }
+                    float radius = bark ? TrunkRadius(c0, p, n, off, tr) : tr;
                     Cling(from, to, n, c0, radius, 0.8f + 0.1f * Vector3.Distance(from, to));
                     onWall = false;
                     break;
@@ -187,13 +186,13 @@ namespace SpiderCocoon
         {
             leapFrom = from; leapTo = to; clingN = n; trunkAt = anchor; clingR = radius; jumpLegTo = to;
             float len = Vector3.Distance(from, to);
-            leapDur = Mathf.Clamp(len / 9f, 0.5f, 1.3f); leapArc = arc;
+            leapDur = Mathf.Clamp(len / LeapSpeed, 0.5f, 1.3f); leapArc = arc;
             hopping = false; watching = null; moveTowardsDestination = false;
             if (agent != null && agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
             SetMood(Mood.Climb);
         }
 
-        // like ArcClear, but from any start point (off a trunk or wall the start sits out from the surface)
+        // is the hop's arc clear? 8 straight pieces along a sine arc that peaks 'arc' m above the line from start to end
         private static bool ArcFree(Vector3 start, Vector3 end, float arc)
         {
             Vector3 last = start;
@@ -213,7 +212,8 @@ namespace SpiderCocoon
             if (!Jumping) return false;
             if (isEnemyDead || stowed) { EndJumps(false, isEnemyDead ? "died" : "stowed away"); return false; }
             if (stunNormalizedTimer > 0f) { EndJumps(false, "stunned"); return false; }
-            // something else has the spider now (hiding, a quake leap, a latch...): let it be
+            // something else has the spider now (hiding, a quake leap, a latch...): let it be. The leg is still ours only while the spider
+            // flies (or has landed) where this leg aimed; anything that re-aimed it has taken over.
             bool ours = mood == Mood.Aim ? (hopTo - jumpLegTo).sqrMagnitude < 0.01f
                       : (mood == Mood.Hop || mood == Mood.Climb || mood == Mood.Landed || mood == Mood.Perch) && (leapTo - jumpLegTo).sqrMagnitude < 0.01f;
             if (!ours) { EndJumps(false, "something else took over (" + mood + ")"); return false; }
@@ -279,9 +279,9 @@ namespace SpiderCocoon
                     if (d >= bestD) continue;
                     float len = Vector3.Distance(at, land);
                     if (len > ChainLegMax || len < 2f) continue;
-                    if (c.Kind == JumpKind.Ground && (land.y - at.y > 4.5f || land.y - at.y < -8f)) continue;
+                    if (c.Kind == JumpKind.Ground && (land.y - at.y > MaxHopUp || land.y - at.y < -MaxHopDown)) continue;
                     if (AvoidAt(c.Kind == JumpKind.Wall ? land + Vector3.down * 0.6f : land)) continue;
-                    bool clear = c.Kind == JumpKind.Ground ? ArcFree(start, land + Vector3.up * 0.6f, atGround ? HopArc(at, land) : 0.6f + 0.05f * len)
+                    bool clear = c.Kind == JumpKind.Ground ? ArcFree(start, land + Vector3.up * 0.6f, atGround ? HopArc(at, land) : PerchArc(len))
                                                           : !Physics.Linecast(start, land + n * 0.6f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
                     if (!clear) continue;
                     best = c; bestD = d; bestAt = land; bestN = n; found = true;

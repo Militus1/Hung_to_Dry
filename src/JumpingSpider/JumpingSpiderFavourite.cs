@@ -18,6 +18,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> On;
         internal static ConfigEntry<int> MopeFor;
         internal static ConfigEntry<bool> ComfortCounts;
+        internal static ConfigEntry<bool> FiredRide;
         internal static void Bind(ConfigFile c)
         {
             On = c.Bind("Jumping", "PetFavourite", true,
@@ -27,6 +28,30 @@ namespace SpiderCocoon
             ComfortCounts = c.Bind("Jumping", "PetFavouriteComfortCounts", true,
                 "While it is sad, petting it (E: Comfort) counts toward who its favourite is. It does not end the sadness.");
         }
+        internal static void BindFired(ConfigFile c)
+        {
+            FiredRide = c.Bind("Jumping", "StowawayRidesOutWhenFired", true,
+                "When the crew is fired (the quota was not met), the stowaway aboard leaps on to a crewmate's head and goes out of the airlock with them: the named one picks its favourite (the most-petted crewmate there if they are not), an unnamed one the nearest crewmate.");
+        }
+
+        // host, when the crew is fired: whose head it leaps on to (null: nobody, or switched off)
+        internal static PlayerControllerB RideTarget(Vector3 from)
+        {
+            if (FiredRide != null && !FiredRide.Value) return null;
+            StartOfRound s = StartOfRound.Instance; if (s == null) return null;
+            PlayerControllerB best = null; int bestN = -1; float bestD = float.MaxValue;
+            bool counts = SpiderPet.Named && Enabled;
+            foreach (PlayerControllerB p in s.allPlayerScripts)
+            {
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
+                int n = 0;
+                if (counts) { string k = KeyOf(p); if (Has && k == Key) n = int.MaxValue; else Count.TryGetValue(k, out n); }
+                float d = Vector3.Distance(p.transform.position, from);
+                if (n > bestN || (n == bestN && d < bestD)) { best = p; bestN = n; bestD = d; }
+            }
+            return best;
+        }
+
         internal static bool Enabled { get { return On == null || On.Value; } }
 
         // tuning, live with the kit (host)
@@ -45,7 +70,6 @@ namespace SpiderCocoon
         // host: today
         private static bool diedToday, mourned; private static float nextTick, nextSend, nextShift;
 
-        private static bool IsHost { get { var nm = Unity.Netcode.NetworkManager.Singleton; return nm != null && nm.IsServer; } }
         internal static bool Has { get { return Enabled && Key.Length > 0; } }
 
         internal static string KeyOf(PlayerControllerB p) { return p == null ? "" : p.playerSteamId != 0 ? "s" + p.playerSteamId : "n" + p.playerUsername; }
@@ -86,7 +110,7 @@ namespace SpiderCocoon
         // ---- host ----
         internal static void Petted(PlayerControllerB p, bool comfort)
         {
-            if (!IsHost || !Enabled || p == null || (comfort && ComfortCounts != null && !ComfortCounts.Value)) return;
+            if (!Net.IsHost || !Enabled || p == null || (comfort && ComfortCounts != null && !ComfortCounts.Value)) return;
             string k = KeyOf(p);
             int n; Count.TryGetValue(k, out n); Count[k] = ++n; Names[k] = p.playerUsername;
             int best; Count.TryGetValue(Key, out best);
@@ -94,14 +118,14 @@ namespace SpiderCocoon
             else if (Key.Length == 0 || n > best)
             {
                 Key = k; Who = p.playerUsername; Send();
-                Chat(Who + " is " + SpiderPet.Name + "'s favourite now.");
+                Net.Chat(Who + " is " + SpiderPet.Name + "'s favourite now.");
             }
             Plugin.Dbg("Jumping Spider: " + p.playerUsername + " has petted " + SpiderPet.Name + " " + n + " time(s); favourite " + (Who.Length > 0 ? Who : "-") + " (" + best + ").");
         }
 
         internal static void Tick(StartOfRound s)
         {
-            if (!IsHost || s == null) return;
+            if (!Net.IsHost || s == null) return;
             if (Time.time >= nextSend && Has) { nextSend = Time.time + 5f; Send(); }       // for anyone who joined since
             if (Time.time < nextTick) return;
             nextTick = Time.time + 0.25f;
@@ -181,7 +205,7 @@ namespace SpiderCocoon
                     float knee = ground + 0.4f;
                     Vector3 eye = new Vector3(spot.x, knee, spot.z), aim = new Vector3(body.x, knee, body.z);
                     if (Physics.Linecast(eye, eye + (aim - eye).normalized * Mathf.Max(0.1f, clear - 0.3f), mask, QueryTriggerInteraction.Ignore)) continue;   // a wall or the desk between
-                    float score = -r + 0.25f * Vector3.Dot(dir, toMid);
+                    float score = -r + 0.25f * Vector3.Dot(dir, toMid);   // the nearest ring wins; facing into the room adds up to 0.25 m, so it settles ties
                     if (score > bestScore) { bestScore = score; best = spot; bestClear = clear; }
                 }
             if (bestScore == float.MinValue)
@@ -197,12 +221,9 @@ namespace SpiderCocoon
         // every game: the stowaway figure's E prompt and the creature's greeting are worked out from these
         internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); diedToday = mourned = false; }
 
-        private static void Chat(string text)
-        {
-            try { if (HUDManager.Instance != null) HUDManager.Instance.AddTextToChatOnServer(text, -1); } catch (Exception) { }
-        }
-
         // ---- the save (host; DawnLib, beside the name) ----
+        // Save format: first line "fav<TAB>key", then one line per crewmate "key<TAB>pets<TAB>name". Tabs and newlines are taken out
+        // of keys and names so the split can't break. Change it only in a way FromBlob can still read old saves.
         internal static string Blob()
         {
             var b = new StringBuilder();
@@ -252,7 +273,7 @@ namespace SpiderCocoon
         {
             try
             {
-                if (IsHost) return;
+                if (Net.IsHost) return;
                 string k, w; reader.ReadValueSafe(out k); reader.ReadValueSafe(out w);
                 Key = k ?? ""; Who = w ?? "";
             }

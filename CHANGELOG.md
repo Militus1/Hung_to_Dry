@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.1
+A small update. Everyone in the lobby needs 1.15.1.
+
+**Jumping spider**
+- **Loyal to the end:** if the crew gets fired, it won't let you go alone (`StowawayRidesOutWhenFired`).
+
+**Fixes**
+- **Trapdoor spider:** its legs no longer twitch while it has someone buried.
+- **Under the hood:** a tidy-up of the code. Nothing should play any differently.
+
 ## 1.15.0
 The jumping spider has grown more at home with the crew, and it is the festive season. Everyone in the lobby needs 1.15.0. The festive hats need [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) (a mod manager installs it for you).
 

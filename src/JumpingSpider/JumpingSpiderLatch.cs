@@ -2,7 +2,6 @@
 // while, turning and tipping with their head and doing no harm. Then it jumps off: at a manticoil if there is one to catch, otherwise to
 // a spot by an outdoor AI node. A hit, the ship, the facility or a stun make it get off at once. The host decides; every game places it on
 // its own drawn copy of the player.
-using System;
 using GameNetcodeStuff;
 using UnityEngine;
 using UnityEngine.AI;
@@ -84,11 +83,12 @@ namespace SpiderCocoon
         {
             if (!Fair(victim) || stunNormalizedTimer > 0f || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2f) { watching = null; SetMood(Mood.Calm); return; }
             Vector3 to = victim.transform.position - transform.position; to.y = 0f;
+            // wait at least ReadySeconds; then leap once it faces the player (within 12 degrees), or at 2 s whichever way it faces
             if (Time.time - moodAt < ReadySeconds || (Time.time - moodAt < 2f && Vector3.Angle(transform.forward, to) > 12f)) return;
             Vector3 seat; Quaternion r; Seat(victim, out seat, out r);
             leapFrom = transform.position; leapTo = seat;
             float len = Vector3.Distance(leapFrom, leapTo);
-            leapDur = Mathf.Clamp(len / 9f, 0.45f, 0.8f); leapArc = 0.7f + 0.09f * len;
+            leapDur = Mathf.Clamp(len / LeapSpeed, 0.45f, 0.8f); leapArc = 0.7f + 0.09f * len;
             agent.enabled = false; latchReadyAt = Time.time + LatchRest;
             SetMood(Mood.Mount);
             Plugin.Dbg("Jumping Spider: hops on to " + victim.playerUsername + " (" + len.ToString("0.0") + " m).");
@@ -143,7 +143,9 @@ namespace SpiderCocoon
             Plugin.Dbg("Jumping Spider: gets off (" + why + ").");
         }
 
-        // time to go
+        // Time to go. In order: spring at a manticoil within 16 m if it is hungry (catching it), maybe leap into a tree (ClimbChance),
+        // else land on a random AI node 5-13 m away and at least 3 m from the player, with a clear arc; failing all that, 6 m off
+        // in a random direction. Whoever it rode is ignored afterwards (up to 40 s, see Attack).
         private void JumpOff()
         {
             Vector3 from = transform.position, pp = victim.transform.position;
@@ -182,7 +184,7 @@ namespace SpiderCocoon
                 }
             if (!found) to = BelowRider(pp + Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward * 6f);
             float len = Vector3.Distance(from, to);
-            StartExit(from, to, Mathf.Clamp(len / 9f, 0.6f, 1.1f), 1.8f + 0.18f * len);     // pushes off high and comes down on the spot
+            StartExit(from, to, Mathf.Clamp(len / LeapSpeed, 0.6f, 1.1f), 1.8f + 0.18f * len);     // pushes off high and comes down on the spot
             Plugin.Dbg("Jumping Spider: jumps off to " + (found ? "an AI node" : "the ground") + " " + len.ToString("0.0") + " m away.");
         }
 

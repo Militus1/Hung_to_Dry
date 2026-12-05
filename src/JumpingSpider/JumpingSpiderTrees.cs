@@ -17,9 +17,8 @@ namespace SpiderCocoon
         private Vector3 clingN = Vector3.forward, trunkAt; private float perchFor, clingR = 0.6f;
 
         private static readonly Dictionary<int, Vector3[]> VCache = new Dictionary<int, Vector3[]>();
-        private const int TreeMask = 33554432;   // the game's tree layer
         private static readonly float[] TreeHeights = { 4.2f, 3.4f, 2.8f };   // how high above the ground it perches: as high as the trunk reaches, up to the first
-        private static Vector3 lastTC; private static float lastTR = 0.85f;   // the trunk (centre, radius) PickTrunk last chose
+        private static float lastTR = 0.85f;   // the radius of the trunk PickTrunk last chose
         private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
 
         private static Vector3[] TreeVerts(GameObject tree)
@@ -114,7 +113,7 @@ namespace SpiderCocoon
             UnityEngine.AI.NavMeshHit nh;
             if (UnityEngine.AI.NavMesh.SamplePosition(c, out nh, 10f, UnityEngine.AI.NavMesh.AllAreas)) gy = nh.position.y;
             Vector3 o = new Vector3(c.x, gy + h, c.z) + outward * 3f;
-            RaycastHit[] hits = Physics.RaycastAll(o, -outward, 6f, TreeMask, QueryTriggerInteraction.Ignore);
+            RaycastHit[] hits = Physics.RaycastAll(o, -outward, 6f, TreePerch.TreeMask, QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0) return false;
             RaycastHit hit = hits[0]; float nearest = 1e9f;
             foreach (RaycastHit hh in hits) { float da = Flat(hh.point, c); if (da < nearest) { nearest = da; hit = hh; } } // the trunk is what is nearest the axis; branches stick out
@@ -130,7 +129,7 @@ namespace SpiderCocoon
             p = Vector3.zero; n = Vector3.forward; c = Vector3.zero;
             GameObject[] trees = TreePerch.Trees();
             float bestScore = 1e9f; bool found = false;
-            Vector3 bestTC = Vector3.zero; float bestTR = 0.85f;
+            float bestTR = 0.85f;
             float curToT = hasTarget ? Flat(center0, target) : 0f;
             for (int i = 0; i < trees.Length; i++)
             {
@@ -158,9 +157,9 @@ namespace SpiderCocoon
                 }
                 else foreach (float hgt in TreeHeights) { if (TrunkFit(tg, outward, hgt, out pp, out nn, out ptc, out ptr)) { okTrunk = true; break; } }
                 if (!okTrunk) continue;
-                bestScore = score; found = true; p = pp; n = nn; c = cc; bestTC = ptc; bestTR = ptr;
+                bestScore = score; found = true; p = pp; n = nn; c = cc; bestTR = ptr;
             }
-            if (found) { lastTC = bestTC; lastTR = bestTR; }
+            if (found) lastTR = bestTR;
             return found;
         }
 
@@ -199,6 +198,17 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Dbg("Jumping Spider: tree triangles unavailable: " + e.Message); }
             ICache[m.GetInstanceID()] = tris;
             return tris;
+        }
+
+        // How round the drawn trunk is here: how much further in the bark lies 0.22 m to the side (p + n * off is the bark found
+        // straight in). A circle through both points has radius (w^2 + d^2) / 2d (w = 0.22 m aside, d = how much further in);
+        // kept between 0.22 and 1.2 m. No bark to the side: the fallback.
+        private static float TrunkRadius(Vector3 trunk, Vector3 p, Vector3 n, float off, float fallback)
+        {
+            float aside;
+            if (!Bark(trunk, p + n * off + Vector3.Cross(Vector3.up, n).normalized * 0.22f, n, out aside)) return fallback;
+            float drop = Mathf.Max(0.005f, -aside);
+            return Mathf.Clamp((0.22f * 0.22f + drop * drop) / (2f * drop), 0.22f, 1.2f);
         }
 
         // p = a spot near the trunk, n = outward. True: 'off' is how far outward of p the drawn surface is (negative = further in).
@@ -327,13 +337,6 @@ namespace SpiderCocoon
             return true;
         }
 
-        private static Quaternion OnTrunk(Vector3 n)
-        {
-            Vector3 f = Vector3.ProjectOnPlane(Vector3.up, n);
-            if (f.sqrMagnitude < 1e-4f) f = Vector3.ProjectOnPlane(Vector3.forward, n);   // a flat ledge top (from the jump queue)
-            return Quaternion.LookRotation(f.normalized, n);
-        }
-
         // a leap from where it is to a trunk in reach (not the one it is on)
         private bool TryClimb()
         {
@@ -351,16 +354,10 @@ namespace SpiderCocoon
             { if (atH > 0f) Plugin.Dbg("Jumping Spider: something is in the way of the trunk " + Flat(from, c).ToString("0") + " m off."); return false; }
             cameFrom = mood == Mood.Perch ? trunkAt : Vector3.zero;
             leapFrom = from; leapTo = to; clingN = n; trunkAt = c; onWall = false;
-            // how round the drawn trunk is here: how much further in the bark lies a little to the side
-            float radius = lastTR, aside;
-            if (bark && Bark(c, p + n * off + Vector3.Cross(Vector3.up, n).normalized * 0.22f, n, out aside))
-            {
-                float drop = Mathf.Max(0.005f, -aside);
-                radius = Mathf.Clamp((0.22f * 0.22f + drop * drop) / (2f * drop), 0.22f, 1.2f);
-            }
+            float radius = bark ? TrunkRadius(c, p, n, off, lastTR) : lastTR;
             clingR = radius;
             float len = Vector3.Distance(from, to);
-            leapDur = Mathf.Clamp(len / 9f, 0.5f, 1.2f); leapArc = 0.8f + 0.1f * len;
+            leapDur = Mathf.Clamp(len / LeapSpeed, 0.5f, 1.2f); leapArc = 0.8f + 0.1f * len;
             hopping = false; watching = null; moveTowardsDestination = false; scaling = false; climbGoal = 0f; descending = false;
             if (agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
             SetMood(Mood.Climb);
@@ -423,7 +420,7 @@ namespace SpiderCocoon
             bool wasWall = onWall;
             leapFrom = from; leapTo = to; onWall = false;
             float len = Vector3.Distance(from, to);
-            leapDur = Mathf.Clamp(len / 9f, 0.5f, 1.1f); leapArc = 0.8f;
+            leapDur = Mathf.Clamp(len / LeapSpeed, 0.5f, 1.1f); leapArc = 0.8f;
             hopping = true; nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
             SetMood(Mood.Hop);
             Plugin.Dbg("Jumping Spider: leaps down from " + (onHull ? "under the ship's hull" : wasWall ? "its perch" : "the trunk") + " (" + why + ").");
