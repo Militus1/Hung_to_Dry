@@ -26,7 +26,7 @@ namespace SpiderCocoon
             MopeFor = c.Bind("Jumping", "PetFavouriteMopeSeconds", 60,
                 "If the favourite died and their body was never brought back: how many seconds it waits by the doors, drooped, once the ship is back in orbit (0 = it does not).");
             ComfortCounts = c.Bind("Jumping", "PetFavouriteComfortCounts", true,
-                "While it is sad, petting it (E: Comfort) counts toward who its favourite is. It does not end the sadness.");
+                "While it is sad, comforting it (E: Comfort) counts toward who its favourite is (once per crewmate each time it is sad; the favourite only changes on a later pet). It does not end the sadness.");
         }
         internal static void BindFired(ConfigFile c)
         {
@@ -115,7 +115,7 @@ namespace SpiderCocoon
             int n; Count.TryGetValue(k, out n); Count[k] = ++n; Names[k] = p.playerUsername;
             int best; Count.TryGetValue(Key, out best);
             if (Key == k) { Who = p.playerUsername; Send(); }
-            else if (Key.Length == 0 || n > best)
+            else if (!comfort && (Key.Length == 0 || n > best))                 // comforting counts, but only a pet can change who it is (a new favourite would end the sad spell)
             {
                 Key = k; Who = p.playerUsername; Send();
                 Net.Chat(Who + " is " + SpiderPet.Name + "'s favourite now.");

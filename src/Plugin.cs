@@ -7,6 +7,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using OpCodes = System.Reflection.Emit.OpCodes;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -23,7 +24,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.16.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.17.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -82,6 +83,16 @@ namespace SpiderCocoon
         internal static ConfigEntry<float> BrackenAmbushPatienceSeconds;
         internal static ConfigEntry<bool> LootBugYield;
         internal static ConfigEntry<float> LootBugYieldMeters;
+        internal static ConfigEntry<float> LootBugStealChancePercent;
+        internal static ConfigEntry<float> LootBugNoticeMeters;
+        internal static ConfigEntry<bool> LootBugDropsScrap;
+        internal static ConfigEntry<bool> ThiefNeedsSight;
+        internal static ConfigEntry<float> ThiefCloseMeters;
+        internal static ConfigEntry<float> ThiefCloseBonusPercent;
+        internal static ConfigEntry<float> ThiefRetrySeconds;
+        internal static ConfigEntry<float> ThiefRetryBonusPercent;
+        internal static ConfigEntry<int> ThiefMaxTries;
+        internal static ConfigEntry<float> ThiefIgnoreSeconds;
         internal static ConfigEntry<bool> EmergencyReleaseKey;                // F9 frees yourself instantly (off by default: it skips the whole mechanic)
         internal static ConfigEntry<bool> SuffocationDeath;                    // cause of death shown on scanner/other mods: Suffocation instead of Mauling
         internal static ConfigEntry<bool> WrapOnCatch;                         // wrap the victim where they are caught, then drag
@@ -109,6 +120,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> TreeCloak;
         internal static ConfigEntry<bool> MuffleVoices;
         internal static ConfigEntry<bool> SmoothJoinerSpider;
+        internal static ConfigEntry<bool> BehaviouralOverride;   // other mods' SandSpiderAI spiders (Wangerd, Wesley's Infected) get all our spider behaviour
         internal static ConfigEntry<float> MuffleCutoff;
         internal static ConfigEntry<float> MuffleResonance;
         internal static ConfigEntry<bool> ShowAdvancedInMenu;
@@ -208,6 +220,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<float> WebPlaceRateMultiplier;     // how often it places them (1 = normal)
         internal static ConfigEntry<float> PatrolRadiusMultiplier;     // how far from its home it roams while placing webs (1 = normal)
         internal static ConfigEntry<float> HangHeightAboveGround;      // how high above the floor a victim hangs (0 = the game's own height)
+        internal static ConfigEntry<float> HangMaxCeilingMeters;       // rooms with a higher ceiling are not used to hang victims (HangHeight.cs)
         internal static ConfigEntry<bool> WaitingDissolve;             // use the Barber's dissolve effect instead of a plain fade
         internal static ConfigEntry<bool> WaitingFadeEnabled;          // spider fades out while it is waiting, motionless
         internal static ConfigEntry<float> WaitingOpacityPercent;      // how visible it is while waiting (100 = not at all faded)
@@ -349,6 +362,9 @@ namespace SpiderCocoon
             SmoothJoinerSpider = Config.Bind(
                 "Spider", "SmoothJoinerSpider", true,
                 "Advanced. On a joining player's game, the spider's body is moved smoothly towards the positions the host sends, instead of jumping from one to the next (the jumps made its legs jitter). Host unaffected.");
+            BehaviouralOverride = Config.Bind(
+                "Spider", "BehaviouralOverride", false,
+                "Other mods' bunker spider variants that are built on the game's own bunker spider (for example Boom Variants' Wangerd and Wesley's Enemy Variants' Infected Bunker Spider) act like this mod's spiders: they wrap players in cocoons, hang them, ambush from ceilings and burrows and so on, while keeping their own looks and extras. Off: they are left exactly as their mod made them. Spiders with their own code (such as Boom Variants' Garnice, Velvet, Palnij and Kabos) are never changed. This mod's own spiders are always the game's bunker spider either way. Only the host's setting matters. Best changed between rounds.");
             MuffleCutoff = Config.Bind(
                 "Cocoon", "MuffleCutoffHz", 500f,
                 new ConfigDescription("How muffled a wrapped player's voice is: sounds above this pitch are cut off. Lower is more muffled. The snare flea uses 500.", new AcceptableValueRange<float>(200f, 5000f)));
@@ -478,7 +494,7 @@ namespace SpiderCocoon
                 "Advanced. Now and then, while someone is near a burrow but not on its trip-lines, the spider lifts its lid a crack for a second or two: a warning for sharp-eyed players. Needs TrapdoorLidFollowsSpider.");
             TrapdoorStunLetsGo = Config.Bind(
                 "Trapdoor", "TrapdoorStunLetsGo", true,
-                "Advanced. Stunning a trapdoor spider that is holding someone at its lid (zap gun, stun grenade) makes it let go, the same as hitting it with a weapon does.");
+                "Advanced. Stunning a trapdoor spider that is holding someone at its lid, or a stalking spider that has grabbed someone (zap gun, stun grenade), makes it let go, the same as hitting it with a weapon does.");
             ShovelDigMultiplier = Config.Bind(
                 "Rescue", "ShovelDigMultiplier", 0.5f,
                 new ConfigDescription("Digging a buried friend out with a shovel in your hand takes this share of the normal time (0.5 = half as long). 1 = a shovel makes no difference.",
@@ -536,7 +552,7 @@ namespace SpiderCocoon
                 new ConfigDescription("Its spawn weight among the moon's daytime creatures on a day when it can turn up; the game picks it like any other creature (manticoils weigh about 60 to 100, bees 12 to 70). Higher = more likely and sooner. Only the host's setting matters.", new AcceptableValueRange<int>(0, 100)));
             JumpingSpiderPrey = Config.Bind(
                 "Jumping", "JumpingSpiderPrey", true,
-                "A jumping spider hunts manticoils: it creeps up, pounces and eats its catch. (It takes tulip snakes off players either way.) Only the host's setting matters.");
+                "A jumping spider hunts manticoils (and snare fleas that end up outdoors): it creeps up, pounces and eats its catch. (It takes tulip snakes off players either way.) Only the host's setting matters.");
             JumpingSpiderLatch = Config.Bind(
                 "Jumping", "JumpingSpiderLatch", true,
                 "After greeting you, a jumping spider sometimes hops on to your head, rides there harmlessly for a few seconds and jumps off. Only the host's setting matters.");
@@ -650,7 +666,7 @@ namespace SpiderCocoon
                 "How close (in metres) a Bracken must be to a hung victim to notice them.");
             BrackenStealChancePercent = Config.Bind(
                 "Thieves", "BrackenStealChancePercent", 50f,
-                "Chance (0 to 100) that a Bracken that notices a victim goes for them. It rolls once per victim.");
+                "Chance (0 to 100) that a Bracken that notices a victim goes for them. A Bracken that passes may try again later (see ThiefRetrySeconds and ThiefMaxTries).");
             BrackenStealDelaySeconds = Config.Bind(
                 "Thieves", "BrackenStealDelaySeconds", 5f,
                 "How long (in seconds) a victim must have been hanging before a Bracken may take them. The Bracken waits next to the cocoon meanwhile, so the spider can finish hanging them first.");
@@ -659,7 +675,7 @@ namespace SpiderCocoon
                 "Show a countdown to death: on the cocooned player's screen, and next to the 'cut them down' prompt for rescuers.");
             LootBugSteals = Config.Bind(
                 "Thieves", "LootBugSteals", true,
-                "Loot bugs may also carry a hung victim off to their nest (they use the same notice, chance, delay and reach settings as the Bracken).");
+                "Loot bugs may also carry a hung victim off to their nest (their chance and notice range are LootBugStealChancePercent and LootBugNoticeMeters; they use the Bracken's delay, reach and give-up settings).");
             LootBugCarryHeight = Config.Bind(
                 "Thieves", "LootBugCarryHeight", 2.2f,
                 "How high (in metres) above itself a loot bug holds a stolen cocoon, so it is not dragged along the floor.");
@@ -680,7 +696,7 @@ namespace SpiderCocoon
                 "A Bracken that has not reached the victim after this many seconds gives up.");
             BrackenScaredMeters = Config.Bind(
                 "Thieves", "BrackenScaredMeters", 6f,
-                "A Bracken will not go for (or will give up on) a victim while another player is within this many metres of them.");
+                "A Bracken or loot bug will not go for (or is put off from) a victim while another player within this many metres can see the victim or the thief.");
             BrackenCarryStyle = Config.Bind(
                 "Thieves", "BrackenCarryStyle", "Shoulder",
                 "How a Bracken carries a stolen cocoon: Shoulder (over its shoulder), Drag (trailing behind it) or Hand (the game's normal carry, held out in front).");
@@ -744,6 +760,36 @@ namespace SpiderCocoon
             LootBugYieldMeters = Config.Bind(
                 "Thieves", "LootBugYieldMeters", 15f,
                 "How close (in metres) a loot bug has to be to such a Bracken, or to the cocoon it wants, before it backs away.");
+            LootBugStealChancePercent = Config.Bind(
+                "Thieves", "LootBugStealChancePercent", 50f,
+                new ConfigDescription("Chance (0 to 100) that a loot bug that notices a hung victim goes for them. A loot bug that passes may try again later (see ThiefRetrySeconds).", new AcceptableValueRange<float>(0f, 100f)));
+            LootBugNoticeMeters = Config.Bind(
+                "Thieves", "LootBugNoticeMeters", 25f,
+                "How close (in metres) a loot bug must be to a hung victim to notice them.");
+            LootBugDropsScrap = Config.Bind(
+                "Thieves", "LootBugDropsScrap", true,
+                "A loot bug carrying scrap may drop it to go for a hung victim instead. Turn off and loot bugs leave cocoons alone while they carry something.");
+            ThiefNeedsSight = Config.Bind(
+                "Thieves", "ThiefNeedsSight", true,
+                "A Bracken or loot bug only notices a hung victim it can see (or one very close by, see ThiefCloseMeters). Turn off to notice them by distance alone, even through walls and floors.");
+            ThiefCloseMeters = Config.Bind(
+                "Thieves", "ThiefCloseMeters", 6f,
+                new ConfigDescription("Advanced. Within this many metres (and on the same floor) a Bracken or loot bug notices a victim even without a clear view, and if it can see them from here it is more likely to go for them (see ThiefCloseBonusPercent).", new AcceptableValueRange<float>(0f, 30f)));
+            ThiefCloseBonusPercent = Config.Bind(
+                "Thieves", "ThiefCloseBonusPercent", 30f,
+                new ConfigDescription("Advanced. Added to the steal chance when the Bracken or loot bug can see the victim from close by (ThiefCloseMeters).", new AcceptableValueRange<float>(0f, 100f)));
+            ThiefRetrySeconds = Config.Bind(
+                "Thieves", "ThiefRetrySeconds", 20f,
+                new ConfigDescription("Advanced. A Bracken or loot bug that passed on a victim, or was put off (a player close by, no way through, took too long), tries again after this many seconds.", new AcceptableValueRange<float>(3f, 300f)));
+            ThiefRetryBonusPercent = Config.Bind(
+                "Thieves", "ThiefRetryBonusPercent", 15f,
+                new ConfigDescription("Advanced. Added to the steal chance for every time this Bracken or loot bug has already passed on the same victim.", new AcceptableValueRange<float>(0f, 100f)));
+            ThiefMaxTries = Config.Bind(
+                "Thieves", "ThiefMaxTries", 3,
+                new ConfigDescription("After passing on the same victim this many times (or being put off this many times), a Bracken or loot bug gives up: it goes back to its nest and wanders as normal.", new AcceptableValueRange<int>(1, 20)));
+            ThiefIgnoreSeconds = Config.Bind(
+                "Thieves", "ThiefIgnoreSeconds", 60f,
+                new ConfigDescription("After giving up, a Bracken or loot bug ignores that victim for this many seconds. After that it may notice them again and start over.", new AcceptableValueRange<float>(0f, 600f)));
             StuckSeconds = Config.Bind(
                 "General", "StuckSeconds", 8f,
                 "If a spider stands still this many seconds while carrying a victim, it hangs them where it stands.");
@@ -790,6 +836,9 @@ namespace SpiderCocoon
             HangHeightAboveGround = Config.Bind(
                 "Spider", "HangHeightAboveGround", 1.6f,
                 "How high above the floor, in metres, a victim's body hangs (measured to their middle). Because it is measured from the floor, a victim is never out of reach of a rescuer standing there, and never hangs higher than just under the ceiling. Set 0 to use the game's own hanging height. Everyone should use the same value.");
+            HangMaxCeilingMeters = Config.Bind(
+                "Spider", "HangMaxCeilingMeters", 8f,
+                new ConfigDescription("A spider will not hang a victim in a room whose ceiling is higher than this many metres: it carries them to the nearest spot with a lower ceiling first (if there is none close by, it hangs them where it is, still low enough to cut down). Stops cocoons ending up out of reach in very tall rooms. 0 = no limit. Only the host's setting matters.", new AcceptableValueRange<float>(0f, 30f)));
             WaitingDissolve = Config.Bind(
                 "Spider", "WaitingDissolve", true,
                 "Use the Barber's dissolve effect (the spider breaks up into flickering speckles) instead of a smooth fade. If the Barber's material cannot be found the smooth fade is used.");
@@ -878,7 +927,7 @@ namespace SpiderCocoon
             try
             {
                 // Webs ignore wrapped-up players: patch the web trigger's OnTriggerStay (the only place a web catches a player).
-                System.Reflection.MethodBase mb = AccessTools.Method(typeof(SandSpiderWebTrap), "OnTriggerStay", new[] { typeof(Collider) });
+                MethodBase mb = AccessTools.Method(typeof(SandSpiderWebTrap), nameof(SandSpiderWebTrap.OnTriggerStay), new[] { typeof(Collider) });
                 if (mb != null) harmony.Patch(mb, prefix: new HarmonyMethod(typeof(WebIgnorePatch), "Prefix"));
                 else Log.LogWarning("Could not find the spider web's trigger; webs may still catch a wrapped player's hidden body.");
             }
@@ -888,7 +937,7 @@ namespace SpiderCocoon
             }
             try
             {
-                System.Reflection.MethodBase targetable = AccessTools.Method(typeof(EnemyAI), "PlayerIsTargetable");
+                MethodBase targetable = AccessTools.Method(typeof(EnemyAI), nameof(EnemyAI.PlayerIsTargetable));
                 if (targetable != null)
                 {
                     harmony.Patch(targetable, postfix: new HarmonyMethod(typeof(SpiderTargetPatch), "Postfix"));
@@ -906,12 +955,12 @@ namespace SpiderCocoon
             {
                 // A wrapped-up player (and the stand-in body the spider carries) must not set off landmines.
                 Type mine = typeof(Landmine);
-                foreach (string m in new[] { "OnTriggerEnter", "OnTriggerExit" })
+                foreach (string m in new[] { nameof(Landmine.OnTriggerEnter), nameof(Landmine.OnTriggerExit) })
                 {
-                    System.Reflection.MethodBase mb = AccessTools.Method(mine, m, new[] { typeof(Collider) });
+                    MethodBase mb = AccessTools.Method(mine, m, new[] { typeof(Collider) });
                     if (mb != null) harmony.Patch(mb, prefix: new HarmonyMethod(typeof(LandmineIgnorePatch), "Prefix"));
                 }
-                System.Reflection.MethodBase upd = AccessTools.Method(mine, "Update");
+                MethodBase upd = AccessTools.Method(mine, nameof(Landmine.Update));
                 if (upd != null) harmony.Patch(upd, prefix: new HarmonyMethod(typeof(LandmineIgnorePatch), "UpdatePrefix"));
             }
             catch (Exception e)
@@ -923,26 +972,30 @@ namespace SpiderCocoon
             {
                 // Turrets and spike traps look for the real body, which is hidden (but still there) while wrapped.
                 Type turret = typeof(Turret);
-                System.Reflection.MethodBase mb = AccessTools.Method(turret, "CheckForPlayersInLineOfSight", new[] { typeof(float), typeof(bool) });
+                MethodBase mb = AccessTools.Method(turret, nameof(Turret.CheckForPlayersInLineOfSight), new[] { typeof(float), typeof(bool) });
                 if (mb != null) harmony.Patch(mb, postfix: new HarmonyMethod(typeof(HazardIgnorePatch), "TurretPostfix"));
                 else Log.LogWarning("Could not find the turret's player check; a wrapped player may still be shot.");
                 // A turret already locked onto someone keeps aiming at their hidden real body (and firing at it) for as long as it
                 // can see it. Treat a wrapped target like a dead one: no line of sight, so it gives up after its 2 s timer.
-                System.Reflection.MethodBase tl = AccessTools.Method(turret, "TurnTowardsTargetIfHasLOS");
+                MethodBase tl = AccessTools.Method(turret, nameof(Turret.TurnTowardsTargetIfHasLOS));
                 if (tl != null) harmony.Patch(tl, prefix: new HarmonyMethod(typeof(HazardIgnorePatch), "TurretLosPrefix"));
                 else Log.LogWarning("Could not find the turret's aim code; a turret may keep aiming at a wrapped player.");
-                System.Reflection.MethodBase spike = AccessTools.Method(typeof(SpikeRoofTrap), "OnTriggerStay", new[] { typeof(Collider) });
+                MethodBase spike = AccessTools.Method(typeof(SpikeRoofTrap), nameof(SpikeRoofTrap.OnTriggerStay), new[] { typeof(Collider) });
                 if (spike != null) harmony.Patch(spike, prefix: new HarmonyMethod(typeof(HazardIgnorePatch), "SpikePrefix"));
                 else Log.LogWarning("Could not find the spike trap's crush check; a wrapped player may still be crushed.");
+                // The Company Cruiser runs over (and kills or hurts) whoever its bumper touches, the hidden real body included.
+                MethodBase car = AccessTools.Method(typeof(VehicleCollisionTrigger), nameof(VehicleCollisionTrigger.OnTriggerEnter), new[] { typeof(Collider) });
+                if (car != null) harmony.Patch(car, prefix: new HarmonyMethod(typeof(HazardIgnorePatch), "CruiserPrefix"));
+                else Log.LogWarning("Could not find the cruiser's run-over check; a wrapped player may still be run over.");
             }
             catch (Exception e)
             {
-                Log.LogWarning("Turret / spike trap patch failed: " + e.Message);
+                Log.LogWarning("Turret / spike trap / cruiser patch failed: " + e.Message);
             }
             try
             {
                 // Spider footsteps that the game plays as one-shot sounds: turn those down as well.
-                System.Reflection.MethodBase oneShot = AccessTools.Method(typeof(AudioSource), "PlayOneShot", new Type[] { typeof(AudioClip), typeof(float) });
+                MethodBase oneShot = AccessTools.Method(typeof(AudioSource), nameof(AudioSource.PlayOneShot), new Type[] { typeof(AudioClip), typeof(float) });
                 // The patch only writes debug log lines now, yet it would run for every sound in the game: only add it when debugging.
                 if (oneShot != null && DebugLogging.Value) harmony.Patch(oneShot, prefix: new HarmonyMethod(typeof(SpiderStepSoundPatch), "Prefix"));
             }
@@ -954,26 +1007,24 @@ namespace SpiderCocoon
             {
                 // Snare fleas, thumpers and anything else that picks a player by sight or distance must skip a
                 // wrapped-up player's hidden body, exactly as the spider already does.
-                foreach (string name in new string[] { "GetClosestPlayer", "CheckLineOfSightForPlayer", "CheckLineOfSightForClosestPlayer" })
+                foreach (string name in new string[] { nameof(EnemyAI.GetClosestPlayer), nameof(EnemyAI.CheckLineOfSightForPlayer), nameof(EnemyAI.CheckLineOfSightForClosestPlayer) })
                 {
-                    foreach (System.Reflection.MethodInfo mi in typeof(EnemyAI).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
-                    {
-                        if (mi.Name != name || mi.ReturnType != typeof(PlayerControllerB)) continue;
-                        harmony.Patch(mi, postfix: new HarmonyMethod(typeof(EnemyPickPlayerPatch), "Postfix"));
-                        Dbg("Patched EnemyAI." + name + " so monsters skip wrapped players.");
-                    }
+                    MethodInfo mi = AccessTools.Method(typeof(EnemyAI), name);   // each has one version in the game (checked v73+, 6 Dec)
+                    if (mi == null || mi.ReturnType != typeof(PlayerControllerB)) { Log.LogWarning("Could not find EnemyAI." + name + "; some monsters may still pick a wrapped player."); continue; }
+                    harmony.Patch(mi, postfix: new HarmonyMethod(typeof(EnemyPickPlayerPatch), "Postfix"));
+                    Dbg("Patched EnemyAI." + name + " so monsters skip wrapped players.");
                 }
                 // CentipedeAI is the snare flea, CrawlerAI the thumper: both keep a target of their own that must be dropped when that
                 // player is wrapped. The flea's Update also gets a prefix (see EnemyDropTargetPatch).
-                HashSet<System.Reflection.MethodBase> patchedTargets = new HashSet<System.Reflection.MethodBase>();
+                HashSet<MethodBase> patchedTargets = new HashSet<MethodBase>();
                 foreach (Type t in new Type[] { typeof(CentipedeAI), typeof(CrawlerAI) })
                 {
-                    foreach (string mn in new string[] { "Update", "DoAIInterval" })
+                    foreach (string mn in new string[] { nameof(EnemyAI.Update), nameof(EnemyAI.DoAIInterval) })
                     {
-                        System.Reflection.MethodInfo m = AccessTools.Method(t, mn);
+                        MethodInfo m = AccessTools.Method(t, mn);
                         if (m == null || !patchedTargets.Add(m)) continue;
                         harmony.Patch(m, postfix: new HarmonyMethod(typeof(EnemyDropTargetPatch), "Postfix"));
-                        if (t == typeof(CentipedeAI) && mn == "Update") harmony.Patch(m, prefix: new HarmonyMethod(typeof(EnemyDropTargetPatch), "Prefix"));
+                        if (t == typeof(CentipedeAI) && mn == nameof(EnemyAI.Update)) harmony.Patch(m, prefix: new HarmonyMethod(typeof(EnemyDropTargetPatch), "Prefix"));
                     }
                 }
             }
@@ -1435,6 +1486,7 @@ namespace SpiderCocoon
         public bool BrackenDropped;  // a Bracken carried this victim to its lair and put them down: it will not pick them up again
         public EnemyAI Claim;        // the thief that has first call on this victim (null = nobody)
         public int ClaimRank;        // pecking order: Bracken 2 outranks loot bug 1
+        public float ClaimAt;        // when the claim was made or last repeated (a claim from another game goes stale without repeats)
         public Transform BrackenDragPoint; // where a Bracken drags the cocoon (an empty point behind it)
         public float BugCarryStart;
         public Transform BugCarryPoint; // where a loot bug holds the cocoon (above its back)
@@ -1969,7 +2021,7 @@ namespace SpiderCocoon
                 float t = 0f;
                 while (t < secs)
                 {
-                    if (victim == null || victim.isPlayerDead) yield break;
+                    if (victim == null || victim.isPlayerDead || !victim.isPlayerControlled) yield break; // dead, or left the game
                     if (Active.ContainsKey(id)) { wrappedEarly = true; yield break; } // already wrapped (a stalker won its grab): nothing left for the venom to do
                     if (ForceCollapseIds.Remove(id)) { Plugin.Log.LogInfo("Debug key: collapsing player " + id + " from the venom now."); break; }
                     if (spider == null || spider.isEnemyDead) spiderDied = true; // the venom is already in them: it still runs its course
@@ -2000,13 +2052,13 @@ namespace SpiderCocoon
                     Plugin.Log.LogInfo("Player " + id + ": the spider cannot walk to them (no route, or further than VenomReachMeters); it goes back to patrolling.");
                     ResetSpiderToPatrol(spider);
                 }
-                finished = victim != null && !victim.isPlayerDead && !spiderDied && !caught;
+                finished = victim != null && !victim.isPlayerDead && victim.isPlayerControlled && !spiderDied && !caught;
             }
             finally
             {
                 Venomed.Remove(id);
                 if (local) VenomTimerLeft = -1f;
-                if (spiderDied && victim != null && !victim.isPlayerDead) CocoonRunner.Run(VenomCollapse(victim, spider)); // killed the spider: drops anyway
+                if (spiderDied && victim != null && !victim.isPlayerDead && victim.isPlayerControlled) CocoonRunner.Run(VenomCollapse(victim, spider)); // killed the spider: drops anyway
                 if (wrappedEarly) Plugin.Log.LogInfo("Player " + id + " was wrapped while the venom was still working: the venom stops.");
                 else if (!finished) Plugin.Log.LogInfo("Player " + id + ": the venom wore off (spider dead or player gone).");
                 if (local && victim != null)
@@ -2184,6 +2236,7 @@ namespace SpiderCocoon
         public static void Begin(PlayerControllerB victim, SandSpiderAI spider)
         {
             if (victim == null || victim.isPlayerDead) return;
+            if (!victim.isPlayerControlled) return; // left the game (a disconnected player is neither dead nor in play)
             int id = (int)victim.playerClientId;
             if (Active.ContainsKey(id)) return; // already cocooned (also guards the host running this twice)
             string otherMonster;
@@ -2247,6 +2300,7 @@ namespace SpiderCocoon
                 // 3. Paralyse. Only the victim's own game controls their input.
                 if (isLocal)
                 {
+                    LeaveInteraction(victim);
                     victim.disableMoveInput = true;
                     victim.disableLookInput = true;
 
@@ -2291,6 +2345,27 @@ namespace SpiderCocoon
                 Plugin.Log.LogError("Cocoon.Begin failed, undoing: " + e);
                 End(id);
             }
+        }
+
+        // The victim's own game, just before they are paralysed: get them out of the terminal, off a ladder or out of any other
+        // "special interaction" (a seat, a lever). Otherwise the terminal stays in use by them (and the struggle key is ignored
+        // while the game thinks they are typing there), or the ladder stays taken.
+        private static void LeaveInteraction(PlayerControllerB victim)
+        {
+            try
+            {
+                if (victim.inTerminalMenu)
+                {
+                    Terminal t = UnityEngine.Object.FindObjectOfType<Terminal>();
+                    if (t != null) { t.QuitTerminal(); Plugin.Log.LogInfo("Player " + victim.playerClientId + " was wrapped at the terminal: they leave it."); }
+                }
+                if (victim.currentTriggerInAnimationWith != null)
+                {
+                    Plugin.Log.LogInfo("Player " + victim.playerClientId + " was wrapped while using '" + victim.currentTriggerInAnimationWith.gameObject.name + "': that ends.");
+                    victim.currentTriggerInAnimationWith.CancelAnimationExternally();
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Could not end the victim's terminal / ladder use: " + e.Message); }
         }
 
         // ------------------------------------------------------------------
@@ -2553,7 +2628,7 @@ namespace SpiderCocoon
                     Plugin.Log.LogInfo("Why the death was refused: allowLocalPlayerDeath=" + sr.allowLocalPlayerDeath + ", testRoom=" + (sr.testRoom != null ? "yes" : "no")
                         + ", timeSinceRoundStarted=" + sr.timeSinceRoundStarted.ToString("0.0") + ", shipDoorsEnabled=" + sr.shipDoorsEnabled
                         + ", AllowPlayerDeath()=" + p.AllowPlayerDeath() + ", isPlayerDead=" + p.isPlayerDead + ", IsOwner=" + p.IsOwner + ", cause=" + DeathCause() + ", spawnBody=" + normalBody + ".");
-                    HarmonyLib.Patches pi = HarmonyLib.Harmony.GetPatchInfo(AccessTools.Method(typeof(PlayerControllerB), "KillPlayer"));
+                    HarmonyLib.Patches pi = HarmonyLib.Harmony.GetPatchInfo(AccessTools.Method(typeof(PlayerControllerB), nameof(PlayerControllerB.KillPlayer)));
                     if (pi != null)
                     {
                         foreach (HarmonyLib.Patch x in pi.Prefixes) Plugin.Log.LogInfo("KillPlayer prefix from: " + x.owner + " (" + x.PatchMethod.DeclaringType + "." + x.PatchMethod.Name + ")");
@@ -2578,6 +2653,17 @@ namespace SpiderCocoon
         // A mask-trapped victim was cut down: the mask finishes what it started. Only the victim's own game does the killing.
         // Dead-but-still-hanging cocoons. Kept apart from Active so none of the code that assumes a living victim ever sees them.
         internal static readonly Dictionary<int, CocoonState> Dormants = new Dictionary<int, CocoonState>();
+
+        // The game's networking stopped or restarted (left the lobby, or a new one): nothing kept per player slot may carry over.
+        // (Living cocoons whose player object is gone are ended by RemoveDeadVictims, which also puts the camera back.)
+        internal static void SessionOver()
+        {
+            if (Dormants.Count > 0) Plugin.Log.LogInfo("Left the lobby: forgetting " + Dormants.Count + " cocoon(s) that were still hanging dead and unopened.");
+            Dormants.Clear();
+            PendingStandIns.Clear();
+            ImmuneUntil.Clear();
+            ForceCollapseIds.Clear();
+        }
 
         // Moves a hanging victim from the live list to the dormant list (the cocoon stays, the victim is dead or about to be).
         internal static bool DormantMove(int id)
@@ -2626,6 +2712,9 @@ namespace SpiderCocoon
             CocoonState s;
             if (!Dormants.TryGetValue(id, out s)) return false;
             Dormants.Remove(id);
+            // A leftover (its player object is gone, or that player is wrapped again and alive): never let it take the place of a
+            // living victim's cocoon, or their cut-down would be lost and they would stay wrapped for good.
+            if (s.Player == null || Active.ContainsKey(id)) return false;
             s.Dormant = false;
             Active[id] = s;
             Plugin.Log.LogInfo("Player " + id + "'s cocoon was cut open: the body is freed.");
@@ -2805,7 +2894,8 @@ namespace SpiderCocoon
                 SandSpiderAI spider = s.Spider;
 
                 // One-off diagnostic: wrapped up for a while but still not hung. Shows what the spider is doing.
-                if (!s.DiagLogged && !s.Hung && spider != null && s.Player != null && Time.time - s.BeganAt > 25f)
+                // (Not for a cocoon that was dropped or buried on purpose: that is not a stall.)
+                if (!s.DiagLogged && !s.Hung && !s.Dropped && !s.Buried && spider != null && s.Player != null && Time.time - s.BeganAt > 25f)
                 {
                     s.DiagLogged = true;
                     try
@@ -2913,8 +3003,10 @@ namespace SpiderCocoon
         // The victim's body is lying where the spider dropped it (not carried, not hung up).
         internal static bool LyingOnGround(CocoonState s)
         {
+            // A thief's claim does not count: it is only an intention (a thief can never take a cocoon that is not hung), and
+            // the claim is now known on every game, so it would stop the victim struggling and teammates cutting them free.
             return s != null && s.Dropped && !s.Hung && s.Player != null && s.Player.deadBody != null
-                && s.Player.deadBody.attachedTo == null && s.Claim == null;
+                && s.Player.deadBody.attachedTo == null;
         }
 
         // Runs on every game when a spider is hit; only the spider's owner acts.
@@ -3399,6 +3491,16 @@ namespace SpiderCocoon
             {
                 CocoonState s = Active[id];
                 if (s.Dormant) continue; // dead on purpose: the cocoon stays until it is opened
+                // The victim left the game (disconnect or crash). The game marks such a player as not dead and not in play, so
+                // nothing else would ever end their cocoon, and the next player to get their slot would count as still wrapped.
+                if (s.Player != null && !s.Player.isPlayerDead && !s.Player.isPlayerControlled)
+                {
+                    Plugin.Log.LogInfo("Player " + id + " left the game while wrapped: their cocoon is removed.");
+                    try { End(id); } catch (Exception e) { Plugin.Log.LogWarning("Could not tidy up the cocoon of a player who left: " + e.Message); }
+                    Active.Remove(id);
+                    ImmuneUntil.Remove(id);
+                    continue;
+                }
                 if (s.Hung && s.Player != null && s.Player.isPlayerDead && (Plugin.DeadStayHanging.Value || (s.MaskTrap && !s.MaskSprung && Plugin.MaskTrap.Value)))
                 {
                     if (s.DeadSeenAt < 0f) s.DeadSeenAt = Time.time;
@@ -3407,6 +3509,7 @@ namespace SpiderCocoon
                 if (s.Player == null || s.Player.isPlayerDead)
                 {
                     StopCamera(s, false);
+                    if (s.Hung && s.Player != null) AbandonedCocoons.NoteLeftBehind(id); // left hanging as the ship took off
                     // If a thief was still carrying them, let go: otherwise the corpse stays glued to the thief
                     // and nobody can pick it up.
                     try
@@ -3513,34 +3616,11 @@ namespace SpiderCocoon
             {
                 Plugin.Log.LogInfo("=== Corpse dump ===");
                 foreach (RagdollGrabbableObject r in UnityEngine.Object.FindObjectsOfType<RagdollGrabbableObject>())
-                    Plugin.Log.LogInfo("Grab object '" + r.name + "' pos=" + r.transform.position + " " + DescribeFields(r));
+                    Plugin.Log.LogInfo("Grab object '" + r.name + "' pos=" + r.transform.position + " body=" + (r.ragdoll != null ? r.ragdoll.name : "-"));
                 foreach (DeadBodyInfo d in UnityEngine.Object.FindObjectsOfType<DeadBodyInfo>())
-                    Plugin.Log.LogInfo("Dead body '" + d.name + "' pos=" + d.transform.position + " attachedTo=" + (d.attachedTo != null ? d.attachedTo.name : "-") + " " + DescribeFields(d));
+                    Plugin.Log.LogInfo("Dead body '" + d.name + "' pos=" + d.transform.position + " attachedTo=" + (d.attachedTo != null ? d.attachedTo.name : "-") + " player=" + d.playerObjectId + " deactivated=" + d.deactivated);
             }
             catch (Exception e) { Plugin.Log.LogWarning("Corpse dump failed: " + e.Message); }
-        }
-
-        static string DescribeFields(object o)
-        {
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            foreach (FieldInfo f in o.GetType().GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-            {
-                try
-                {
-                    object v = f.GetValue(o);
-                    if (v == null) { sb.Append(f.Name).Append("=null "); continue; }
-                    Type ft = f.FieldType;
-                    if (ft == typeof(bool) || ft == typeof(int) || ft == typeof(float) || ft == typeof(string) || ft.IsEnum) sb.Append(f.Name).Append('=').Append(v).Append(' ');
-                    else if (ft.Name.StartsWith("NetworkVariable"))
-                    {
-                        PropertyInfo vp = ft.GetProperty("Value");
-                        sb.Append(f.Name).Append('=').Append(vp != null ? vp.GetValue(v, null) : "?").Append(' ');
-                    }
-                    else if (typeof(UnityEngine.Object).IsAssignableFrom(ft)) sb.Append(f.Name).Append("=set ");
-                }
-                catch (Exception) { }
-            }
-            return sb.ToString();
         }
 
         // a trapdoor victim who died BURIED (DeadStayHanging kept them in the burrow until dug out) has its body's
@@ -3881,7 +3961,7 @@ namespace SpiderCocoon
         // a faint light in the pocket. A copy of the local player's own night-vision light (an HDRP light that is
         // already set up; the game only switches the original on inside the facility), dimmed to UndergroundLightPercent.
         private static Light pocketLight;
-        private static Component pocketHd;
+        private static UnityEngine.Rendering.HighDefinition.HDAdditionalLightData pocketHd;   // HDRP's settings for the light (part of the game)
         private static float pocketBase = -1f, pocketLastPct = -1f;
         private static bool lightFailed;
 
@@ -3912,20 +3992,18 @@ namespace SpiderCocoon
             if (pocketLight == null) { UnityEngine.Object.Destroy(g); lightFailed = true; return false; }
             pocketLight.shadows = LightShadows.None;
             pocketLight.color = new Color(1f, 0.86f, 0.7f); // warm, like light leaking in through the earth
-            foreach (Component c in g.GetComponents<Component>()) if (c != null && c.GetType().Name == "HDAdditionalLightData") { pocketHd = c; break; }
+            pocketHd = g.GetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
             pocketBase = ReadIntensity();
             pocketLastPct = -1f; // a re-made light must be dimmed again
             float r = Mathf.Max(Plugin.UndergroundViewMeters.Value, Plugin.BuriedPortMeters.Value + 1.5f) + 1f; // reaches the far tunnel wall from the port
             pocketLight.range = r;
             if (pocketHd != null)
             {
-                CallHd("SetRange", r);
                 try
                 {
-                    var lp = pocketHd.GetType().GetProperty("lightlayersMask");
-                    if (lp != null && lp.CanWrite) lp.SetValue(pocketHd, Enum.ToObject(lp.PropertyType, 255)); // light everything
-                    var sp = pocketHd.GetType().GetProperty("affectsVolumetric");
-                    if (sp != null && sp.CanWrite) sp.SetValue(pocketHd, false); // no glowing fog
+                    pocketHd.SetRange(r);
+                    pocketHd.lightlayersMask = UnityEngine.Rendering.HighDefinition.LightLayerEnum.Everything; // light everything
+                    pocketHd.affectsVolumetric = false; // no glowing fog
                 }
                 catch (Exception) { }
             }
@@ -3938,11 +4016,7 @@ namespace SpiderCocoon
         {
             try
             {
-                if (pocketHd != null)
-                {
-                    var ip = pocketHd.GetType().GetProperty("intensity");
-                    if (ip != null) return Convert.ToSingle(ip.GetValue(pocketHd));
-                }
+                if (pocketHd != null) return pocketHd.intensity;
             }
             catch (Exception) { }
             return pocketLight != null ? pocketLight.intensity : 1f;
@@ -3953,27 +4027,10 @@ namespace SpiderCocoon
             float v = Mathf.Max(0f, pocketBase) * pct / 100f;
             if (pocketHd != null)
             {
-                try
-                {
-                    var ip = pocketHd.GetType().GetProperty("intensity");
-                    if (ip != null && ip.CanWrite) { ip.SetValue(pocketHd, v); return; }
-                }
+                try { pocketHd.intensity = v; return; }
                 catch (Exception) { }
-                if (CallHd("SetIntensity", v)) return;
             }
             pocketLight.intensity = v;
-        }
-
-        private static bool CallHd(string name, float v)
-        {
-            try
-            {
-                var m = pocketHd != null ? pocketHd.GetType().GetMethod(name, new[] { typeof(float) }) : null;
-                if (m == null) return false;
-                m.Invoke(pocketHd, new object[] { v });
-                return true;
-            }
-            catch (Exception) { return false; }
         }
 
         private static bool MakeDarkShell()
@@ -4041,6 +4098,8 @@ namespace SpiderCocoon
 
         private static readonly Dictionary<ConfigEntryBase, string> Originals = new Dictionary<ConfigEntryBase, string>();
         private static bool requested;
+        // settings a host's full list must have: missing (an older host) = the default here, not this player's own value
+        private static readonly string[] DefaultIfHostLacks = { "Spider/BehaviouralOverride" };
 
         // Personal settings: never sent, never taken from the host (testing, camera, keys, the emergency release key, the death timer
         // display, the venom heartbeat, and the waiting spider's fade, which is drawn on each player's own screen only).
@@ -4151,8 +4210,23 @@ namespace SpiderCocoon
                     e.SetSerializedValue(p[2]);
                     changed++;
                 }
+                // The host's full list without a setting that changes what every game does (an older host, from before it): this
+                // game uses its default, which is how the host's build behaves, not this player's own value.
+                if (!payload.StartsWith("PART"))
+                    foreach (string k in DefaultIfHostLacks)
+                    {
+                        ConfigEntryBase e;
+                        if (!map.TryGetValue(k, out e) || payload.Contains("\n" + k.Replace('/', '\t') + "\t")) continue;
+                        string cur = e.GetSerializedValue(), def = TomlTypeConverter.ConvertToString(e.DefaultValue, e.SettingType);
+                        if (cur == def) continue;
+                        if (!Originals.ContainsKey(e)) Originals[e] = cur;
+                        e.SetSerializedValue(def);
+                        changed++;
+                        Plugin.Log.LogInfo("Config sync: the host's build has no " + k + " setting; using its default (" + def + ") here.");
+                    }
             }
             finally { Plugin.Cfg.SaveOnConfigSet = saveWas; }
+            if (!payload.StartsWith("PART")) OverrideLatch.Reset();     // a full list: this round's BehaviouralOverride is the host's
 
             Plugin.Log.LogInfo(payload.StartsWith("PART") ? "Config sync: the host changed a setting (" + changed + " updated here)." : "Config sync: using the host's settings (" + changed + " differ from yours" + (unknown > 0 ? ", " + unknown + " unknown to this build and skipped" : "") + ").");
             string mine = Signature();
@@ -4166,6 +4240,33 @@ namespace SpiderCocoon
                 }
                 catch (Exception) { }
             }
+        }
+
+        // While a joiner is using the host's settings, anything that saves the config file (an in-game settings menu, say) would
+        // write the host's values into the joiner's own file. So for the length of a save the joiner's own values are put back,
+        // and the host's return straight after (ConfigSaveOwnValuesPatch). True = values were swapped and must be swapped back.
+        private static Dictionary<ConfigEntryBase, string> swapped;
+        private static bool swapSaveWas;
+
+        internal static bool BeforeSave()
+        {
+            if (Originals.Count == 0 || swapped != null) return false;
+            swapped = new Dictionary<ConfigEntryBase, string>();
+            swapSaveWas = Plugin.Cfg.SaveOnConfigSet;
+            Plugin.Cfg.SaveOnConfigSet = false; // setting a value must not start another save
+            foreach (KeyValuePair<ConfigEntryBase, string> kv in Originals)
+            {
+                swapped[kv.Key] = kv.Key.GetSerializedValue();
+                kv.Key.SetSerializedValue(kv.Value);
+            }
+            return true;
+        }
+
+        internal static void AfterSave()
+        {
+            if (swapped == null) return;
+            try { foreach (KeyValuePair<ConfigEntryBase, string> kv in swapped) kv.Key.SetSerializedValue(kv.Value); }
+            finally { Plugin.Cfg.SaveOnConfigSet = swapSaveWas; swapped = null; }
         }
 
         // Puts this player's own values back (on leaving the lobby).
@@ -4254,6 +4355,12 @@ namespace SpiderCocoon
         private const string StealName = "SpiderCocoon.Steal";
         private const string DropRequestName = "SpiderCocoon.RequestDrop";
         private const string DropName = "SpiderCocoon.Drop";
+        private const string ThiefDropRequestName = "SpiderCocoon.RequestThiefDrop";
+        private const string ThiefDropName = "SpiderCocoon.ThiefDrop";
+        private const string ClaimRequestName = "SpiderCocoon.RequestClaim";
+        private const string ClaimName = "SpiderCocoon.Claim";
+        private const string RestRequestName = "SpiderCocoon.RequestDroppedRest";
+        private const string RestName = "SpiderCocoon.DroppedRest";
         internal static bool Ready { get { return registeredWith != null; } }
 
         private static Unity.Netcode.CustomMessagingManager registeredWith;
@@ -4266,12 +4373,15 @@ namespace SpiderCocoon
             Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
             if (nm == null || !nm.IsListening)
             {
+                if (registeredWith != null) { Cocoon.SessionOver(); AbandonedCocoons.LobbyLeft(); } // left the lobby: its cocoons and hatchlings are gone
                 registeredWith = null;
                 return;
             }
             Unity.Netcode.CustomMessagingManager mm = nm.CustomMessagingManager;
             if (mm == null || ReferenceEquals(mm, registeredWith)) return;
+            if (registeredWith != null) Cocoon.SessionOver(); // straight into another lobby
 
+            AbandonedCocoons.LobbyLeft(); // a new lobby: nothing from the last one carries over
             try
             {
                 mm.RegisterNamedMessageHandler(RequestName, OnRequest);
@@ -4299,12 +4409,19 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(StealName, OnSteal);
                 mm.RegisterNamedMessageHandler(DropRequestName, OnDropRequest);
                 mm.RegisterNamedMessageHandler(DropName, OnDrop);
+                mm.RegisterNamedMessageHandler(ThiefDropRequestName, OnThiefDropRequest);
+                mm.RegisterNamedMessageHandler(ThiefDropName, OnThiefDrop);
+                mm.RegisterNamedMessageHandler(ClaimRequestName, OnClaimRequest);
+                mm.RegisterNamedMessageHandler(ClaimName, OnClaim);
+                mm.RegisterNamedMessageHandler(RestRequestName, OnRestRequest);
+                mm.RegisterNamedMessageHandler(RestName, OnRest);
                 mm.RegisterNamedMessageHandler(ConfigSync.RequestName, ConfigSync.OnRequest);
                 mm.RegisterNamedMessageHandler(ConfigSync.DataName, ConfigSync.OnData);
                 mm.RegisterNamedMessageHandler(OutdoorSync.Name, OutdoorSync.OnMessage);
                 mm.RegisterNamedMessageHandler(DepthSync.Name, DepthSync.OnMessage);
                 mm.RegisterNamedMessageHandler(SpiderWeb.Name, SpiderWeb.OnMessage);
                 mm.RegisterNamedMessageHandler(HangSync.Name, HangSync.OnMessage);
+                mm.RegisterNamedMessageHandler(TreeHangPlan.Name, TreeHangPlan.OnMessage);
                 mm.RegisterNamedMessageHandler(TrapdoorGrip.Name, TrapdoorGrip.OnMessage);
                 mm.RegisterNamedMessageHandler(TrapdoorBurrow.PlaceName, TrapdoorBurrow.OnPlace);
                 mm.RegisterNamedMessageHandler(MaskTrap.SpringName, MaskTrap.OnSpring);
@@ -4506,6 +4623,249 @@ namespace SpiderCocoon
             }
         }
 
+        // A thief's owner has decided to put a cocoon down (a loot bug at its nest or angry, a Bracken at its lair).
+        // Only the owner runs the steering that decides this, so it is done here at once and the host tells every
+        // other game, or they keep the cocoon stuck to the thief while the owner's game shows it on the floor.
+        public static void RequestThiefDrop(int victimId, EnemyAI thief, bool brackenDropped)
+        {
+            if (thief == null) return;
+            ulong netId = thief.NetworkObjectId;
+            ApplyThiefDrop(victimId, netId, brackenDropped);
+            SendThiefDrop(victimId, netId, brackenDropped);
+        }
+
+        // Only the telling: for a drop this game has already done itself (the game made the Bracken let go on its owner's
+        // game alone, see BrackenThief.LetGoIfDropped).
+        internal static void SendThiefDrop(int victimId, ulong netId, bool brackenDropped)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) return;
+            if (nm.IsServer) { BroadcastThiefDrop(victimId, netId, brackenDropped); return; }
+            using (Unity.Netcode.FastBufferWriter writer = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+            {
+                writer.WriteByteSafe((byte)victimId);
+                writer.WriteValueSafe(netId);
+                writer.WriteByteSafe((byte)(brackenDropped ? 1 : 0));
+                nm.CustomMessagingManager.SendNamedMessage(ThiefDropRequestName, Unity.Netcode.NetworkManager.ServerClientId, writer);
+            }
+        }
+
+        private static void BroadcastThiefDrop(int victimId, ulong netId, bool brackenDropped)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            using (Unity.Netcode.FastBufferWriter writer = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+            {
+                writer.WriteByteSafe((byte)victimId);
+                writer.WriteValueSafe(netId);
+                writer.WriteByteSafe((byte)(brackenDropped ? 1 : 0));
+                nm.CustomMessagingManager.SendNamedMessageToAll(ThiefDropName, writer);
+            }
+            ApplyThiefDrop(victimId, netId, brackenDropped); // the host does not receive its own broadcast (a no-op if already done)
+        }
+
+        private static void OnThiefDropRequest(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer) return;
+                byte v, flag;
+                ulong netId;
+                reader.ReadByteSafe(out v);
+                reader.ReadValueSafe(out netId);
+                reader.ReadByteSafe(out flag);
+                BroadcastThiefDrop(v, netId, flag != 0);
+            }
+            catch (Exception e) { Plugin.Log.LogError("Thief drop request failed: " + e); }
+        }
+
+        private static void OnThiefDrop(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                byte v, flag;
+                ulong netId;
+                reader.ReadByteSafe(out v);
+                reader.ReadValueSafe(out netId);
+                reader.ReadByteSafe(out flag);
+                ApplyThiefDrop(v, netId, flag != 0);
+            }
+            catch (Exception e) { Plugin.Log.LogError("Thief drop message failed: " + e); }
+        }
+
+        // A thief's owner tells every game which cocoon its thief has first call on (rank 2 Bracken, 1 loot bug, 0 = let go),
+        // so thieves owned by different games keep to the pecking order and loot bugs back off for any Bracken.
+        internal static void SendClaim(int victimId, ulong netId, int rank)
+        {
+            try
+            {
+                if (victimId < 0) return;
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) return;
+                using (Unity.Netcode.FastBufferWriter writer = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+                {
+                    writer.WriteByteSafe((byte)victimId);
+                    writer.WriteValueSafe(netId);
+                    writer.WriteByteSafe((byte)rank);
+                    if (nm.IsServer) nm.CustomMessagingManager.SendNamedMessageToAll(ClaimName, writer);
+                    else nm.CustomMessagingManager.SendNamedMessage(ClaimRequestName, Unity.Netcode.NetworkManager.ServerClientId, writer);
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Thief claim could not be sent: " + e.Message); }
+        }
+
+        private static void OnClaimRequest(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer) return;
+                byte v, rank;
+                ulong netId;
+                reader.ReadByteSafe(out v);
+                reader.ReadValueSafe(out netId);
+                reader.ReadByteSafe(out rank);
+                using (Unity.Netcode.FastBufferWriter writer = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+                {
+                    writer.WriteByteSafe(v);
+                    writer.WriteValueSafe(netId);
+                    writer.WriteByteSafe(rank);
+                    nm.CustomMessagingManager.SendNamedMessageToAll(ClaimName, writer);
+                }
+                BrackenThief.ApplyClaim(v, netId, rank); // the host does not receive its own broadcast
+            }
+            catch (Exception e) { Plugin.Log.LogError("Thief claim request failed: " + e); }
+        }
+
+        private static void OnClaim(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                byte v, rank;
+                ulong netId;
+                reader.ReadByteSafe(out v);
+                reader.ReadValueSafe(out netId);
+                reader.ReadByteSafe(out rank);
+                BrackenThief.ApplyClaim(v, netId, rank);
+            }
+            catch (Exception e) { Plugin.Log.LogError("Thief claim message failed: " + e); }
+        }
+
+        // Runs on every game. Only lets go if that same thief still holds this victim, so a late or repeated
+        // message cannot take the cocoon off a different thief that has picked it up since.
+        internal static void ApplyThiefDrop(int victimId, ulong netId, bool brackenDropped)
+        {
+            try
+            {
+                CocoonState s;
+                if (!Cocoon.ActiveStates.TryGetValue(victimId, out s)) return;
+                EnemyAI cur = s.Thief != null ? (EnemyAI)s.Thief : (s.BugThief != null ? (EnemyAI)s.BugThief : null);
+                if (cur == null || cur.NetworkObjectId != netId) return;
+                bool bug = s.BugThief != null;
+                if (brackenDropped) s.BrackenDropped = true;
+                BrackenThief.ReleaseCarry(s, s.Player != null ? s.Player.deadBody : null);
+                Plugin.Log.LogInfo((bug ? "Loot bug" : "Bracken") + " put player " + victimId + "'s cocoon down (every game).");
+                if (cur.IsOwner) SendRestFor(victimId);
+            }
+            catch (Exception e) { Plugin.Log.LogError("Thief drop failed: " + e); }
+        }
+
+        // A dropped cocoon is a loose ragdoll that each game simulates on its own, and the thief is a little behind on
+        // the other games, so the body came to rest a few metres apart (4 m in a test). The thief's owner sends where its
+        // body lies as it falls and again once it has settled, and the other games move their copy there.
+        // Victims whose drop position this game is sending (it owns the thief): it ignores the echo of its own messages.
+        private static readonly HashSet<int> SendingRest = new HashSet<int>();
+
+        internal static void SendRestFor(int victimId)
+        {
+            if (!SendingRest.Add(victimId)) return; // already sending for this victim
+            CocoonRunner.Run(RestRoutine(victimId));
+        }
+
+        private static System.Collections.IEnumerator RestRoutine(int victimId)
+        {
+            float[] waits = { 0.1f, 1.4f, 2.5f, 3f };
+            for (int i = 0; i < waits.Length; i++)
+            {
+                yield return new WaitForSeconds(waits[i]);
+                try
+                {
+                    CocoonState s;
+                    if (!Cocoon.ActiveStates.TryGetValue(victimId, out s)) { SendingRest.Remove(victimId); yield break; }
+                    DeadBodyInfo body = s.Player != null ? s.Player.deadBody : null;
+                    if (!LooseOnFloor(s, body)) { SendingRest.Remove(victimId); yield break; }
+                    Vector3 pos = body.bodyParts[6].position;
+                    Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                    if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) { SendingRest.Remove(victimId); yield break; }
+                    using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+                    {
+                        w.WriteByteSafe((byte)victimId);
+                        w.WriteValueSafe(pos.x); w.WriteValueSafe(pos.y); w.WriteValueSafe(pos.z);
+                        if (nm.IsServer) nm.CustomMessagingManager.SendNamedMessageToAll(RestName, w);
+                        else nm.CustomMessagingManager.SendNamedMessage(RestRequestName, Unity.Netcode.NetworkManager.ServerClientId, w);
+                    }
+                }
+                catch (Exception e) { SendingRest.Remove(victimId); Plugin.Log.LogWarning("Dropped cocoon position sync: could not send: " + e.Message); yield break; }
+            }
+            yield return new WaitForSeconds(1f); // let the echo of the last message arrive before listening again
+            SendingRest.Remove(victimId);
+        }
+
+        // Lying loose: nobody carries it and it is not hanging from anything.
+        private static bool LooseOnFloor(CocoonState s, DeadBodyInfo body)
+        {
+            return s != null && s.Thief == null && s.BugThief == null && body != null && body.attachedTo == null
+                && body.bodyParts != null && body.bodyParts.Length > 6 && body.bodyParts[6] != null;
+        }
+
+        private static void OnRestRequest(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer) return;
+                byte v; float x, y, z;
+                reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z);
+                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+                {
+                    w.WriteByteSafe(v); w.WriteValueSafe(x); w.WriteValueSafe(y); w.WriteValueSafe(z);
+                    nm.CustomMessagingManager.SendNamedMessageToAll(RestName, w);
+                }
+                ApplyRest(v, new Vector3(x, y, z)); // the host does not receive its own broadcast
+            }
+            catch (Exception e) { Plugin.Log.LogError("Dropped cocoon position request failed: " + e); }
+        }
+
+        private static void OnRest(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                byte v; float x, y, z;
+                reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z);
+                ApplyRest(v, new Vector3(x, y, z));
+            }
+            catch (Exception e) { Plugin.Log.LogError("Dropped cocoon position message failed: " + e); }
+        }
+
+        // Moves this game's loose body so its carry limb is where the owner's is (the whole ragdoll moves together).
+        private static void ApplyRest(int victimId, Vector3 pos)
+        {
+            if (SendingRest.Contains(victimId)) return; // our own position coming back
+            CocoonState s;
+            if (!Cocoon.ActiveStates.TryGetValue(victimId, out s)) return;
+            DeadBodyInfo body = s.Player != null ? s.Player.deadBody : null;
+            if (!LooseOnFloor(s, body)) return;
+            Vector3 delta = pos - body.bodyParts[6].position;
+            if (delta.magnitude < 0.3f) return; // already close enough: leave the physics alone
+            foreach (Rigidbody rb in body.bodyParts)
+            {
+                if (rb == null) continue;
+                rb.position += delta; // each rigidbody on its own: the limbs are nested, so moving transforms would move children twice
+                if (!rb.isKinematic) { rb.velocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+            }
+            Plugin.Log.LogInfo("Dropped cocoon of player " + victimId + " moved " + delta.magnitude.ToString("0.00") + " m to where the thief's owner has it.");
+        }
+
         private static void Broadcast(int victimId, bool byCut = false)
         {
             if (byCut && MaskTrap.TrySpring(victimId)) return; // a Masked burst out instead: the victim stays wrapped
@@ -4551,6 +4911,173 @@ namespace SpiderCocoon
         }
     }
 
+    // What a thief (Bracken or loot bug) remembers about each hung victim: how often it passed on them, how often it was
+    // put off, when it may try again, and when it gave up. Only the creature's owner keeps this.
+    internal static class ThiefMind
+    {
+        internal sealed class Interest
+        {
+            public int Fails;          // real "no" rolls
+            public int Interrupts;     // went for it but was put off (player, no path, too slow, a chase...)
+            public float NextTry;      // no new try before this time
+            public float IgnoreUntil;  // gave up: ignore this victim until then
+            public bool Committed;     // already said yes once: the next try goes straight for it without a new roll
+        }
+
+        internal sealed class Mind
+        {
+            public readonly Dictionary<CocoonState, Interest> Seen = new Dictionary<CocoonState, Interest>();
+            public bool Homing;        // gave up: walking back to its nest
+            public Vector3 HomePos;
+            public float HomeStart;
+            public float HomeUntil;
+            public Vector3 LastPos;      // to notice a thief that has stopped short of its nest
+            public float LastMoved;
+            public float NextPrune;
+
+            public Interest Get(CocoonState s)
+            {
+                Interest it;
+                if (!Seen.TryGetValue(s, out it)) { it = new Interest(); Seen[s] = it; }
+                return it;
+            }
+
+            // Forget victims that are no longer active (rescued, dead, round over).
+            public void Prune(Dictionary<int, CocoonState> active)
+            {
+                if (Time.time < NextPrune || Seen.Count == 0) return;
+                NextPrune = Time.time + 5f;
+                List<CocoonState> gone = null;
+                foreach (CocoonState s in Seen.Keys)
+                    if (!active.ContainsValue(s)) { if (gone == null) gone = new List<CocoonState>(); gone.Add(s); }
+                if (gone != null) foreach (CocoonState s in gone) Seen.Remove(s);
+            }
+        }
+
+        internal static bool Ready(Interest it)
+        {
+            return Time.time >= it.IgnoreUntil && Time.time >= it.NextTry;
+        }
+
+        // A clear line from one point to another (something hit right at the far end, such as the cocoon itself, still counts).
+        internal static bool Clear(Vector3 from, Vector3 to, float slack = 0.6f)
+        {
+            StartOfRound sor = StartOfRound.Instance;
+            if (sor == null) return true;
+            RaycastHit hit;
+            if (!Physics.Linecast(from, to, out hit, sor.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) return true;
+            return (hit.point - to).sqrMagnitude <= slack * slack;
+        }
+
+        internal static Vector3 EyeOf(EnemyAI who)
+        {
+            return who.eye != null ? who.eye.position : who.transform.position + Vector3.up * 1.5f;
+        }
+
+        // Can someone at eye see any part of the wrapped body? (A cocoon hung high up may be hidden in part by the ceiling.)
+        internal static bool SeesBody(Vector3 eye, DeadBodyInfo body)
+        {
+            if (Clear(eye, body.bodyParts[6].transform.position)) return true;
+            for (int i = 0; i < body.bodyParts.Length; i++)
+            {
+                if (i == 6 || body.bodyParts[i] == null) continue;
+                if (Clear(eye, body.bodyParts[i].transform.position, 0.4f)) return true;
+            }
+            return false;
+        }
+
+        // Does this creature notice the victim? close = within ThiefCloseMeters on about the same floor.
+        internal static bool Notices(EnemyAI who, DeadBodyInfo body, float range, out float dist, out bool seen, out bool close)
+        {
+            Vector3 bodyPos = body.bodyParts[6].transform.position;
+            dist = Vector3.Distance(who.transform.position, bodyPos);
+            seen = false;
+            close = false;
+            if (dist > range) return false;
+            float floorY = BrackenThief.FloorUnder(body).y;
+            close = dist <= Plugin.ThiefCloseMeters.Value && Mathf.Abs(who.transform.position.y - floorY) < 2.5f;
+            seen = SeesBody(EyeOf(who), body);
+            return seen || close || !Plugin.ThiefNeedsSight.Value;
+        }
+
+        internal static float Chance(float baseChance, Interest it, bool seen, bool close)
+        {
+            float c = baseChance;
+            if (seen && close) c += Plugin.ThiefCloseBonusPercent.Value;
+            c += it.Fails * Plugin.ThiefRetryBonusPercent.Value;
+            return Mathf.Clamp(c, 0f, 100f);
+        }
+
+        // A real "no". Returns true when the thief has now given up on this victim.
+        internal static bool Failed(Interest it)
+        {
+            it.Fails++;
+            it.Committed = false;
+            it.NextTry = Time.time + Plugin.ThiefRetrySeconds.Value;
+            if (it.Fails < Mathf.Max(1, Plugin.ThiefMaxTries.Value)) return false;
+            GiveUp(it);
+            return true;
+        }
+
+        // Went for it but was put off. Returns true when the thief has now given up on this victim.
+        internal static bool Interrupted(Interest it)
+        {
+            it.Interrupts++;
+            it.Committed = true;
+            it.NextTry = Time.time + Plugin.ThiefRetrySeconds.Value;
+            if (it.Interrupts < Mathf.Max(1, Plugin.ThiefMaxTries.Value)) return false;
+            GiveUp(it);
+            return true;
+        }
+
+        private static void GiveUp(Interest it)
+        {
+            it.IgnoreUntil = Time.time + Plugin.ThiefIgnoreSeconds.Value;
+            it.NextTry = it.IgnoreUntil;
+            it.Fails = 0;
+            it.Interrupts = 0;
+            it.Committed = false;
+        }
+
+        // The closest walkable spot beside the cocoon that the creature can get to (for one hung over a ledge or rail,
+        // the floor straight under it may be out of reach). Sets the creature's destination as a side effect.
+        internal static bool ApproachPoint(EnemyAI who, DeadBodyInfo body, out Vector3 point)
+        {
+            Vector3 bodyPos = body.bodyParts[6].transform.position;
+            Vector3 floor = BrackenThief.FloorUnder(body);
+            List<Vector3> tries = new List<Vector3>();
+            UnityEngine.AI.NavMeshHit hit;
+            if (UnityEngine.AI.NavMesh.SamplePosition(floor, out hit, 2.5f, UnityEngine.AI.NavMesh.AllAreas)) tries.Add(hit.position);
+            if (UnityEngine.AI.NavMesh.SamplePosition(bodyPos, out hit, 4f, UnityEngine.AI.NavMesh.AllAreas)) tries.Add(hit.position);
+            if (UnityEngine.AI.NavMesh.SamplePosition(bodyPos + Vector3.down * 1.5f, out hit, 4f, UnityEngine.AI.NavMesh.AllAreas)) tries.Add(hit.position);
+            tries.Sort((a, b) => Flat(a - bodyPos).CompareTo(Flat(b - bodyPos)));
+            foreach (Vector3 p in tries)
+            {
+                if (who.SetDestinationToPosition(p, true)) { point = p; return true; }
+            }
+            point = floor;
+            return false;
+        }
+
+        internal static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
+
+        internal static string Times(int n) { return n == 1 ? "once" : n + " times"; }
+
+        // Close enough to grab: within reach sideways (or as close as the walkable floor lets it get) and on the right level.
+        internal static bool InReach(EnemyAI who, DeadBodyInfo body, Vector3 approach, bool haveApproach)
+        {
+            Vector3 me = who.transform.position;
+            Vector3 bodyPos = body.bodyParts[6].transform.position;
+            float up = bodyPos.y - me.y;
+            bool level = Mathf.Abs(me.y - BrackenThief.FloorUnder(body).y) < 2.5f || (up > -1f && up < 3.5f);
+            if (!level) return false;
+            float side = Flat(me - bodyPos);
+            float reach = Plugin.BrackenReachMeters.Value;
+            if (side <= reach) return true;
+            return haveApproach && Flat(me - approach) < 0.8f && side <= reach + 1.5f;
+        }
+    }
+
     // A Bracken that notices a hung victim may walk over, cut them down and carry them off to its lair.
     // Only the Bracken's owner decides; the host then tells every game, which all do the same swap.
     internal static class BrackenThief
@@ -4560,7 +5087,12 @@ namespace SpiderCocoon
             public int VictimId = -1;
             public float Until;
             public float NextCheck;
-            public HashSet<CocoonState> Rolled = new HashSet<CocoonState>(); // per catch, not per player slot
+            public ThiefMind.Mind Mind = new ThiefMind.Mind(); // per catch, not per player slot
+            public float NextClaimSend;  // when to repeat its claim to the other games
+            public Vector3 Approach;     // walkable spot beside the cocoon it is heading for
+            public bool HaveApproach;
+            public float NextApproach;
+            public float NextScaredLog;
             public bool LoggedRunning;
             public float NextDistanceLog;
             public int LastSkipReason = -1;
@@ -4609,15 +5141,23 @@ namespace SpiderCocoon
             return body != null && body.bodyParts != null && body.bodyParts.Length > 6;
         }
 
-        internal static bool PlayerNear(Vector3 pos, PlayerControllerB except)
+        // A living, free player close to the cocoon who can see it or the thief (one practically standing on it always counts).
+        internal static bool PlayerNear(DeadBodyInfo body, EnemyAI who)
         {
             StartOfRound sor = StartOfRound.Instance;
-            if (sor == null) return false;
+            if (sor == null || body == null || body.bodyParts == null || body.bodyParts.Length <= 6) return false;
+            Vector3 pos = body.bodyParts[6].transform.position;
             float r = Plugin.BrackenScaredMeters.Value;
             foreach (PlayerControllerB p in sor.allPlayerScripts)
             {
-                if (p == null || p == except || !p.isPlayerControlled || p.isPlayerDead || Cocoon.IsCocooned(p)) continue;
-                if (Vector3.Distance(p.transform.position, pos) < r) return true;
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead || Cocoon.IsCocooned(p)) continue;
+                // the nearer of the cocoon itself and the floor under it (a cocoon may hang high up)
+                float d = Mathf.Min(Vector3.Distance(p.transform.position, pos), Vector3.Distance(p.transform.position, FloorUnder(body)));
+                if (d >= r) continue;
+                if (d < 1.5f) return true;
+                Vector3 eye = p.gameplayCamera != null ? p.gameplayCamera.transform.position : p.transform.position + Vector3.up * 1.6f;
+                if (ThiefMind.SeesBody(eye, body)) return true;
+                if (who != null && ThiefMind.Clear(eye, who.transform.position + Vector3.up * 1.2f, 1f)) return true;
             }
             return false;
         }
@@ -4631,39 +5171,26 @@ namespace SpiderCocoon
             return pos;
         }
 
-        // Brackens that are currently going for a cocoon (hiding for it, or walking to it), and which victim.
-        internal static readonly Dictionary<FlowermanAI, int> Pursuers = new Dictionary<FlowermanAI, int>();
-
         // Is a Bracken going for a cocoon within range of this spot (either the Bracken itself, or the cocoon it wants)?
+        // A Bracken that is hiding for a cocoon or walking to it holds the claim on it, and claims are known on every game,
+        // so this also sees a Bracken that another player's game owns.
         internal static bool PursuerNear(Vector3 pos, float range, out Vector3 threat)
         {
             threat = Vector3.zero;
             bool found = false;
             float best = range;
-            List<FlowermanAI> gone = null;
-            foreach (KeyValuePair<FlowermanAI, int> kv in Pursuers)
+            foreach (KeyValuePair<int, CocoonState> kv in Cocoon.ActiveStates)
             {
-                FlowermanAI f = kv.Key;
-                if (f == null || f.isEnemyDead)
-                {
-                    if (gone == null) gone = new List<FlowermanAI>();
-                    gone.Add(f);
-                    continue;
-                }
+                CocoonState cs = kv.Value;
+                DeadBodyInfo cb;
+                if (!ClaimLive(cs) || !Interesting(cs, out cb)) continue;
+                FlowermanAI f = cs.Claim as FlowermanAI;
+                if (f == null) continue;
                 float d = Vector3.Distance(f.transform.position, pos);
                 if (d < best) { best = d; threat = f.transform.position; found = true; }
-                CocoonState cs;
-                DeadBodyInfo cb;
-                if (Cocoon.ActiveStates.TryGetValue(kv.Value, out cs) && Interesting(cs, out cb))
-                {
-                    Vector3 cp = cb.bodyParts[6].transform.position;
-                    float dc = Vector3.Distance(cp, pos);
-                    if (dc < best) { best = dc; threat = cp; found = true; }
-                }
-            }
-            if (gone != null)
-            {
-                foreach (FlowermanAI f in gone) Pursuers.Remove(f);
+                Vector3 cp = cb.bodyParts[6].transform.position;
+                float dc = Vector3.Distance(cp, pos);
+                if (dc < best) { best = dc; threat = cp; found = true; }
             }
             return found;
         }
@@ -4674,11 +5201,15 @@ namespace SpiderCocoon
             TickInner(b);
             try
             {
+                // The owner repeats its claim every 2 s: the other games drop one they have not heard for a while (the
+                // owner may have left, or the Bracken may have changed owner mid-attempt).
                 Lure l;
-                if (b != null && b.IsOwner && !b.isEnemyDead && Lures.TryGetValue(b, out l) && (l.AmbushId >= 0 || l.VictimId >= 0))
-                    Pursuers[b] = l.AmbushId >= 0 ? l.AmbushId : l.VictimId;
-                else if (b != null)
-                    Pursuers.Remove(b);
+                if (b != null && b.IsOwner && !b.isEnemyDead && Lures.TryGetValue(b, out l) && (l.AmbushId >= 0 || l.VictimId >= 0)
+                    && Time.time >= l.NextClaimSend)
+                {
+                    l.NextClaimSend = Time.time + 2f;
+                    RepeatClaim(l.AmbushId >= 0 ? l.AmbushId : l.VictimId, b, 2);
+                }
             }
             catch (Exception) { }
         }
@@ -4688,30 +5219,47 @@ namespace SpiderCocoon
             if (b == null) return;
             if (!b.IsOwner)
             {
-                // Ownership moved to another player's game: stop holding this Bracken still.
+                // Ownership moved to another player's game: stop holding this Bracken still, and forget its target and its
+                // claim here (the new owner decides afresh; a claim left behind kept this game's other thieves off that cocoon).
                 Lure lo;
-                if (Lures.TryGetValue(b, out lo) && lo.AmbushId >= 0) EndAmbush(b, lo, null, false);
+                if (Lures.TryGetValue(b, out lo))
+                {
+                    if (lo.AmbushId >= 0 || lo.VictimId >= 0) Abandon(b, lo, Cocoon.ActiveStates);
+                    lo.Mind.Homing = false;
+                }
                 return;
             }
-            if (!Plugin.BrackenSteals.Value) return;
+            if (!Plugin.BrackenSteals.Value)
+            {
+                // Switched off while it was going for a cocoon: stop that too, or the steering keeps it standing in its hiding place.
+                Lure off;
+                if (Lures.TryGetValue(b, out off))
+                {
+                    if (off.AmbushId >= 0 || off.VictimId >= 0) Abandon(b, off, Cocoon.ActiveStates);
+                    off.Mind.Homing = false;
+                }
+                return;
+            }
             Dictionary<int, CocoonState> active = Cocoon.ActiveStates;
+            Lure l;
             if (active.Count == 0)
             {
-                Lure none;
-                if (Lures.TryGetValue(b, out none))
+                if (Lures.TryGetValue(b, out l))
                 {
-                    if (none.AmbushId >= 0) EndAmbush(b, none, null, false);
-                    none.VictimId = -1;
+                    if (l.AmbushId >= 0) EndAmbush(b, l, null, false);
+                    l.VictimId = -1;
+                    l.Mind.Seen.Clear();
                 }
                 return;
             }
 
-            Lure l = Lures.GetOrCreateValue(b);
+            l = Lures.GetOrCreateValue(b);
             if (!l.LoggedRunning)
             {
                 l.LoggedRunning = true;
                 Plugin.Dbg("Bracken steal logic is watching this Bracken (state " + b.currentBehaviourStateIndex + ").");
             }
+            l.Mind.Prune(active);
             bool chasingSomeone = b.currentBehaviourStateIndex == 2 && b.targetPlayer != null && b.PlayerIsTargetable(b.targetPlayer);
             if (b.isEnemyDead || b.inKillAnimation || b.carryingPlayerBody || chasingSomeone)
             {
@@ -4721,25 +5269,46 @@ namespace SpiderCocoon
                     l.NextDistanceLog = Time.time + 5f;
                     Plugin.Dbg("Bracken is busy (state " + b.currentBehaviourStateIndex + ", carrying=" + b.carryingPlayerBody + ", killing=" + b.inKillAnimation + "), not looking for a cocoon.");
                 }
-                Abandon(b, l, active);
+                // Called away (a chase, a kill): try again later, it does not count as passing on the victim.
+                if (!b.carryingPlayerBody) PutOff(b, l, active, "it is busy");
+                else Abandon(b, l, active);
+                l.Mind.Homing = false;
                 return;
             }
             l.LastSkipReason = -1;
+
+            // Gave up: walking back to its lair (Steer drives it), then back to normal.
+            if (l.Mind.Homing)
+            {
+                if ((b.transform.position - l.Mind.LastPos).sqrMagnitude > 0.25f) { l.Mind.LastPos = b.transform.position; l.Mind.LastMoved = Time.time; }
+                bool stalled = Time.time - l.Mind.LastMoved > 3f;   // got as close as it can
+                if (ThiefMind.Flat(b.transform.position - l.Mind.HomePos) < 3f || stalled || Time.time > l.Mind.HomeUntil)
+                {
+                    l.Mind.Homing = false;
+                    Plugin.Log.LogInfo("Bracken is back at its lair and wanders as normal.");
+                }
+                return;
+            }
 
             // Hiding out of sight until the spider has hung the cocoon and gone invisible.
             if (l.AmbushId >= 0)
             {
                 CocoonState sa;
                 DeadBodyInfo ba;
-                if (!active.TryGetValue(l.AmbushId, out sa) || !Interesting(sa, out ba) || Time.time > l.AmbushUntil || sa.Claim != b)
+                if (!active.TryGetValue(l.AmbushId, out sa) || !Interesting(sa, out ba) || sa.Claim != b)
                 {
-                    Plugin.Log.LogInfo("Bracken gives up its ambush.");
+                    Plugin.Log.LogInfo("Bracken gives up its ambush: the cocoon is gone or taken.");
                     Abandon(b, l, active);
+                    return;
+                }
+                if (Time.time > l.AmbushUntil)
+                {
+                    PutOff(b, l, active, "it waited too long in hiding");
                     return;
                 }
                 DeadBodyInfo hungA;
                 if (StealableByBracken(sa, out hungA) && Time.time - sa.HungAt >= Plugin.BrackenStealDelaySeconds.Value
-                    && !PlayerNear(ba.bodyParts[6].transform.position, null))
+                    && !PlayerNear(ba, b))
                 {
                     bool gone = SpiderIsGone(sa, l);
                     bool impatient = Time.time - sa.HungAt >= Plugin.BrackenAmbushPatienceSeconds.Value;
@@ -4748,6 +5317,8 @@ namespace SpiderCocoon
                         int ambushId = l.AmbushId;
                         EndAmbush(b, l, sa, false);
                         l.VictimId = ambushId;
+                        l.HaveApproach = false;
+                        l.NextApproach = 0f;
                         l.Until = Time.time + Mathf.Max(5f, Plugin.BrackenGiveUpSeconds.Value);
                         Plugin.Log.LogInfo(gone
                             ? "Bracken leaves its hiding place: the cocoon is hung and the spider is out of sight."
@@ -4761,22 +5332,29 @@ namespace SpiderCocoon
             {
                 CocoonState s;
                 DeadBodyInfo body;
-                if (!active.TryGetValue(l.VictimId, out s) || !Interesting(s, out body) || Time.time > l.Until
-                    || PlayerNear(body.bodyParts[6].transform.position, null))
+                if (!active.TryGetValue(l.VictimId, out s) || !Interesting(s, out body))
                 {
-                    Plugin.Log.LogInfo("Bracken gives up on the victim.");
-                    DropClaim(s, b);
-                    l.VictimId = -1;
+                    Plugin.Log.LogInfo("Bracken gives up on the victim: the cocoon is gone or taken.");
+                    Abandon(b, l, active);
                     return;
                 }
-                Vector3 bp = body.bodyParts[6].transform.position;
-                Vector3 d = b.transform.position - bp;
-                d.y = 0f;
+                if (Time.time > l.Until)
+                {
+                    PutOff(b, l, active, "it could not reach the cocoon in time");
+                    return;
+                }
+                if (PlayerNear(body, b))
+                {
+                    PutOff(b, l, active, "a player can see it");
+                    return;
+                }
                 DeadBodyInfo hungBody;
-                if (StealableByBracken(s, out hungBody) && Time.time - s.HungAt >= Plugin.BrackenStealDelaySeconds.Value && d.magnitude <= Plugin.BrackenReachMeters.Value && Mathf.Abs(b.transform.position.y - FloorUnder(body).y) < 2.5f)
+                if (StealableByBracken(s, out hungBody) && Time.time - s.HungAt >= Plugin.BrackenStealDelaySeconds.Value
+                    && ThiefMind.InReach(b, body, l.Approach, l.HaveApproach))
                 {
                     int id = l.VictimId;
                     l.VictimId = -1;
+                    l.Mind.Seen.Remove(s);
                     Plugin.Log.LogInfo("Bracken takes player " + id + "'s cocoon.");
                     CocoonNet.RequestSteal(id, b.NetworkObjectId);
                 }
@@ -4787,39 +5365,77 @@ namespace SpiderCocoon
             l.NextCheck = Time.time + 0.5f;
 
             int bestId = -1;
-            float best = Plugin.BrackenNoticeMeters.Value;
+            float best = float.MaxValue;
+            bool bestSeen = false, bestClose = false, bestHung = false;
             float nearestAny = float.MaxValue;
             bool anyAvailable = false;
             foreach (KeyValuePair<int, CocoonState> kv in active)
             {
                 DeadBodyInfo body;
-                if (!Interesting(kv.Value, out body) || l.Rolled.Contains(kv.Value) || !Claimable(kv.Value, b, 2)) continue;
+                if (!Interesting(kv.Value, out body) || !Claimable(kv.Value, b, 2)) continue;
+                if (!ThiefMind.Ready(l.Mind.Get(kv.Value))) continue;
+                DeadBodyInfo hungBody;
+                bool hung = StealableByBracken(kv.Value, out hungBody);
+                // Not takeable: either still being hung up by the spider (only worth watching with the ambush on), or already
+                // hung but not for a Bracken any more (it carried them to its lair once): skip.
+                if (!hung && (kv.Value.Hung || !Plugin.BrackenAmbush.Value)) continue;
                 anyAvailable = true;
-                float dist = Vector3.Distance(b.transform.position, body.bodyParts[6].transform.position);
+                float dist;
+                bool seen, close;
+                bool noticed = ThiefMind.Notices(b, body, Plugin.BrackenNoticeMeters.Value, out dist, out seen, out close);
                 if (dist < nearestAny) nearestAny = dist;
-                if (dist < best) { best = dist; bestId = kv.Key; }
+                if (!noticed || dist >= best) continue;
+                best = dist; bestId = kv.Key; bestSeen = seen; bestClose = close; bestHung = hung;
             }
             if (bestId < 0)
             {
                 if (anyAvailable && Time.time >= l.NextDistanceLog)
                 {
                     l.NextDistanceLog = Time.time + 20f;
-                    Plugin.Dbg("Bracken: a hung victim is " + nearestAny.ToString("F1") + " m away, outside its notice range of " + Plugin.BrackenNoticeMeters.Value.ToString("F0") + " m.");
+                    Plugin.Dbg("Bracken has not noticed a wrapped victim: the nearest is " + nearestAny.ToString("F1") + " m away (notice range "
+                        + Plugin.BrackenNoticeMeters.Value.ToString("F0") + " m" + (Plugin.ThiefNeedsSight.Value ? ", needs a clear view or within " + Plugin.ThiefCloseMeters.Value.ToString("F0") + " m" : "") + ").");
                 }
                 return;
             }
 
-            l.Rolled.Add(active[bestId]);
-            float roll = UnityEngine.Random.Range(0f, 100f);
-            if (roll >= Plugin.BrackenStealChancePercent.Value)
-            {
-                Plugin.Dbg("Bracken noticed a wrapped victim (" + best.ToString("F1") + " m) but passed: rolled " + roll.ToString("F0") + ", needed under " + Plugin.BrackenStealChancePercent.Value.ToString("F0") + ".");
-                return;
-            }
             CocoonState target = active[bestId];
             DeadBodyInfo chosen;
             if (!Interesting(target, out chosen)) return;
-            if (!Claimable(target, b, 2)) return;
+            ThiefMind.Interest it = l.Mind.Get(target);
+
+            // A player who can see the cocoon (or the Bracken) puts it off for now: no roll, look again shortly.
+            if (PlayerNear(chosen, b))
+            {
+                if (Time.time >= l.NextScaredLog)
+                {
+                    l.NextScaredLog = Time.time + 10f;
+                    Plugin.Dbg("Bracken noticed a wrapped victim but a player within " + Plugin.BrackenScaredMeters.Value.ToString("F0") + " m can see it; waiting.");
+                }
+                return;
+            }
+
+            if (!it.Committed)
+            {
+                float chance = ThiefMind.Chance(Plugin.BrackenStealChancePercent.Value, it, bestSeen, bestClose);
+                float roll = UnityEngine.Random.Range(0f, 100f);
+                if (roll >= chance)
+                {
+                    if (!bestHung)
+                    {
+                        // still being hung up: a "no" now does not count, look again later
+                        it.NextTry = Time.time + Plugin.ThiefRetrySeconds.Value;
+                        Plugin.Dbg("Bracken noticed a victim still being hung (" + best.ToString("F1") + " m) and passed for now: rolled " + roll.ToString("F0") + ", needed under " + chance.ToString("F0") + ".");
+                        return;
+                    }
+                    bool gaveUp = ThiefMind.Failed(it);
+                    Plugin.Dbg("Bracken noticed a wrapped victim (" + best.ToString("F1") + " m" + (bestSeen ? ", in view" : "") + ") but passed: rolled " + roll.ToString("F0") + ", needed under " + chance.ToString("F0")
+                        + (gaveUp ? "." : "; tries again in " + Plugin.ThiefRetrySeconds.Value.ToString("F0") + " s."));
+                    if (gaveUp) GoHome(b, l, "it passed " + ThiefMind.Times(Mathf.Max(1, Plugin.ThiefMaxTries.Value)));
+                    return;
+                }
+                Plugin.Dbg("Bracken rolled " + roll.ToString("F0") + " (needed under " + chance.ToString("F0") + ") and goes for the victim.");
+            }
+            it.Committed = false;
 
             // Hide first, strike later.
             if (Plugin.BrackenAmbush.Value && TryStartAmbush(b, l, chosen))
@@ -4832,15 +5448,46 @@ namespace SpiderCocoon
                 return;
             }
 
-            if (PlayerNear(chosen.bodyParts[6].transform.position, null))
-            {
-                Plugin.Dbg("Bracken noticed a hung victim but another player is within " + Plugin.BrackenScaredMeters.Value.ToString("F0") + " m of them.");
-                return;
-            }
             SetClaim(target, b, 2);
             l.VictimId = bestId;
+            l.HaveApproach = false;
+            l.NextApproach = 0f;
             l.Until = Time.time + Mathf.Max(5f, Plugin.BrackenGiveUpSeconds.Value);
             Plugin.Log.LogInfo("Bracken has noticed a wrapped victim (" + best.ToString("F1") + " m away) and is following them.");
+        }
+
+        // The Bracken was put off (not a "no"): drop what it was doing, try again later, and give up after too many.
+        private static void PutOff(FlowermanAI b, Lure l, Dictionary<int, CocoonState> active, string why)
+        {
+            int id = l.AmbushId >= 0 ? l.AmbushId : l.VictimId;
+            CocoonState s;
+            bool known = id >= 0 && active.TryGetValue(id, out s) && s != null;
+            ThiefMind.Interest it = known ? l.Mind.Get(active[id]) : null;
+            Abandon(b, l, active);
+            if (it == null) return;
+            if (ThiefMind.Interrupted(it)) GoHome(b, l, "it was put off " + ThiefMind.Times(Mathf.Max(1, Plugin.ThiefMaxTries.Value)));
+            else Plugin.Log.LogInfo("Bracken backs off from the cocoon (" + why + "); it will try again in " + Plugin.ThiefRetrySeconds.Value.ToString("F0") + " s.");
+        }
+
+        // Gave up on a victim: walk back to its lair, then carry on as normal.
+        private static void GoHome(FlowermanAI b, Lure l, string why)
+        {
+            Vector3 home;
+            if (b.favoriteSpot != null) home = b.favoriteSpot.position;
+            else
+            {
+                Transform far = b.ChooseFarthestNodeFromPosition(b.mainEntrancePosition);
+                if (far == null) { Plugin.Log.LogInfo("Bracken gives up on the victim (" + why + ")."); return; }
+                b.favoriteSpot = far;
+                home = far.position;
+            }
+            l.Mind.Homing = true;
+            l.Mind.HomePos = home;
+            l.Mind.HomeStart = Time.time;
+            l.Mind.HomeUntil = Time.time + 40f;
+            l.Mind.LastPos = b.transform.position;
+            l.Mind.LastMoved = Time.time;
+            Plugin.Log.LogInfo("Bracken gives up on the victim (" + why + ") and heads back to its lair; it ignores them for " + Plugin.ThiefIgnoreSeconds.Value.ToString("F0") + " s.");
         }
 
         // Runs after the Bracken's own AI step: point it at the victim.
@@ -4880,6 +5527,32 @@ namespace SpiderCocoon
             catch (Exception) { }
         }
 
+        // Every frame on every game: the game itself made this Bracken drop the body (it reached its lair, was stunned or
+        // died; the game tells every game so). Forget it as the thief here too, and do not let a Bracken pick the same
+        // cocoon straight up again. This used to run only on the Bracken's owner, so the other games kept it as the thief.
+        internal static void LetGoIfDropped(FlowermanAI b)
+        {
+            if (b == null || b.carryingPlayerBody) return;
+            List<int> ids = null;
+            foreach (KeyValuePair<int, CocoonState> kv in Cocoon.ActiveStates)
+                if (kv.Value.Thief == b) (ids ?? (ids = new List<int>())).Add(kv.Key);
+            if (ids == null) return;
+            foreach (int id in ids)
+            {
+                CocoonState s = Cocoon.ActiveStates[id];
+                Plugin.Log.LogInfo("Bracken has put player " + id + "'s cocoon down.");
+                s.BrackenDropped = true;
+                ReleaseCarry(s, s.Player != null ? s.Player.deadBody : null);
+                if (b.IsOwner)
+                {
+                    // Two of the game's own drops (stunned while carrying; looked at close to its lair) happen on the owner's
+                    // game alone with no message, so the other games kept the cocoon on the Bracken: tell them.
+                    CocoonNet.SendThiefDrop(id, b.NetworkObjectId, true);
+                    CocoonNet.SendRestFor(id);
+                }
+            }
+        }
+
         static void DriveCarry(FlowermanAI b)
         {
             bool mine = false;
@@ -4887,15 +5560,7 @@ namespace SpiderCocoon
             {
                 if (kv.Value.Thief != b) continue;
                 if (b.carryingPlayerBody) mine = true;
-                else
-                {
-                    // the game made the Bracken drop it (it reached its lair, or it was stunned): stop forcing
-                    // its movement, and do not let it pick the same cocoon straight up again
-                    Plugin.Log.LogInfo("Bracken has put the cocoon down.");
-                    kv.Value.BrackenDropped = true;
-                    ClearDragPoint(kv.Value, kv.Value.Player != null ? kv.Value.Player.deadBody : null);
-                    kv.Value.Thief = null;
-                }
+                // else: the game made the Bracken drop it; LetGoIfDropped (every game, every frame) tidies up.
             }
             if (!mine) { CarryGoals.Remove(b); return; }
 
@@ -4923,8 +5588,7 @@ namespace SpiderCocoon
                 foreach (KeyValuePair<int, CocoonState> kv in new List<KeyValuePair<int, CocoonState>>(Cocoon.ActiveStates))
                 {
                     if (kv.Value.Thief != b) continue;
-                    kv.Value.BrackenDropped = true;
-                    ReleaseCarry(kv.Value, kv.Value.Player != null ? kv.Value.Player.deadBody : null);
+                    CocoonNet.RequestThiefDrop(kv.Key, b, true);
                 }
                 return;
             }
@@ -4954,6 +5618,25 @@ namespace SpiderCocoon
             DriveCarry(b);
             Lure l;
             if (!Lures.TryGetValue(b, out l)) return;
+
+            // Gave up: head back to the lair (never while chasing, killing or carrying).
+            if (l.Mind.Homing)
+            {
+                if (b.isEnemyDead || b.inKillAnimation || b.carryingPlayerBody || b.currentBehaviourStateIndex == 2) return;
+                b.movingTowardsTargetPlayer = false;
+                if (b.agent != null && b.agent.enabled && b.agent.isOnNavMesh)
+                {
+                    if (!b.SetDestinationToPosition(l.Mind.HomePos, true))
+                    {
+                        l.Mind.Homing = false;   // no way back: just carry on as normal
+                        Plugin.Dbg("Bracken cannot get back to its lair; it wanders as normal.");
+                        return;
+                    }
+                    b.agent.isStopped = false;
+                    b.agent.SetDestination(l.Mind.HomePos);
+                }
+                return;
+            }
 
             // Ambush: walk to the hiding place, then stand still and wait.
             if (l.AmbushId >= 0)
@@ -4988,16 +5671,26 @@ namespace SpiderCocoon
             CocoonState s;
             DeadBodyInfo body;
             if (!Cocoon.ActiveStates.TryGetValue(l.VictimId, out s) || !Interesting(s, out body)) return;
-            Vector3 target = FloorUnder(body);
             b.movingTowardsTargetPlayer = false;
-            if (!b.SetDestinationToPosition(target, true))
+            if (Time.time >= l.NextApproach || !l.HaveApproach)
             {
-                Plugin.Log.LogWarning("Bracken cannot reach the hung victim.");
-                DropClaim(s, b);
-                l.VictimId = -1;
-                return;
+                l.NextApproach = Time.time + 2f;
+                Vector3 spot;
+                l.HaveApproach = ThiefMind.ApproachPoint(b, body, out spot);
+                l.Approach = spot;
+                if (!l.HaveApproach)
+                {
+                    DeadBodyInfo hungNow;
+                    if (StealableByBracken(s, out hungNow))
+                    {
+                        Plugin.Log.LogInfo("Bracken cannot find a way to the hung victim.");
+                        PutOff(b, l, Cocoon.ActiveStates, "no way through");
+                    }
+                    return;   // still being dragged: keep trying until it is hung, the give-up timer decides
+                }
             }
-            if (b.agent != null && b.agent.enabled && b.agent.isOnNavMesh) b.agent.SetDestination(target);
+            else if (!b.SetDestinationToPosition(l.Approach, false)) return;
+            if (b.agent != null && b.agent.enabled && b.agent.isOnNavMesh) b.agent.SetDestination(l.Approach);
         }
 
         // Runs on EVERY game: the Bracken takes the victim's body.
@@ -5060,15 +5753,25 @@ namespace SpiderCocoon
                 body.matchPositionExactly = true;
                 b.bodyBeingCarried = body;
                 b.carryingPlayerBody = true;
+                // The game drops a carried body when the Bracken's retreat timer runs out (24 s, or 3 s near its lair). A Bracken
+                // that was already retreating would put the cocoon straight down again: start the timer afresh (it runs on every game).
+                b.evadeStealthTimer = 0f;
                 if (!dragging && b.creatureAnimator != null) b.creatureAnimator.SetBool("carryingBody", true);
                 s.Thief = b;
+                s.Claim = null;   // taken: the claim has done its job (on every game)
+                s.ClaimRank = 0;
                 s.WasStolen = true;
                 s.ExtraSeconds += Plugin.BrackenStealExtraSeconds.Value;
                 if (hangPoint != null) Cocoon.DestroyRope(hangPoint);
 
                 if (b.IsOwner)
                 {
-                    if (b.favoriteSpot == null) b.favoriteSpot = b.ChooseClosestNodeToPosition(b.transform.position, true);
+                    // No lair yet: a far corner, not the nearest node (the cocoon was carried a few metres and put down).
+                    if (b.favoriteSpot == null)
+                    {
+                        Transform farLair = b.ChooseFarthestNodeFromPosition(b.transform.position);
+                        if (farLair != null) b.favoriteSpot = farLair;
+                    }
                     b.SwitchToBehaviourState(1);   // evade: the state the game drags a body to its favourite spot in
                 }
                 Plugin.Log.LogInfo("A Bracken carries player " + victimId + "'s cocoon away.");
@@ -5080,11 +5783,28 @@ namespace SpiderCocoon
         }
 
         // ---- Pecking order: one thief at a time has first call on a cocoon. A Bracken (rank 2) outranks a loot bug (rank 1). ----
+        // A claim made by a thief this game owns is this game's own word. One heard from another game counts only while its
+        // owner keeps repeating it (every 2 s).
+        private const float ClaimStaleSeconds = 6f;
+
+        internal static bool ClaimLive(CocoonState s)
+        {
+            if (s == null || s.Claim == null || s.Claim.isEnemyDead) return false;
+            return s.Claim.IsOwner || Time.time - s.ClaimAt <= ClaimStaleSeconds;
+        }
+
         internal static bool Claimable(CocoonState s, EnemyAI who, int rank)
         {
             if (s == null) return false;
-            if (s.Claim == null || s.Claim == who || s.Claim.isEnemyDead) return true;
+            if (!ClaimLive(s) || s.Claim == who) return true;
             return rank > s.ClaimRank;
+        }
+
+        internal static int VictimIdOf(CocoonState s)
+        {
+            foreach (KeyValuePair<int, CocoonState> kv in Cocoon.ActiveStates)
+                if (kv.Value == s) return kv.Key;
+            return -1;
         }
 
         internal static void SetClaim(CocoonState s, EnemyAI who, int rank)
@@ -5092,12 +5812,56 @@ namespace SpiderCocoon
             if (s == null) return;
             s.Claim = who;
             s.ClaimRank = rank;
+            s.ClaimAt = Time.time;
+            if (who != null && who.IsOwner) CocoonNet.SendClaim(VictimIdOf(s), who.NetworkObjectId, rank);
         }
 
         internal static void DropClaim(CocoonState s, EnemyAI who)
         {
             if (s == null) return;
-            if (s.Claim == who) { s.Claim = null; s.ClaimRank = 0; }
+            if (s.Claim == who)
+            {
+                s.Claim = null;
+                s.ClaimRank = 0;
+                if (who != null && who.IsOwner) CocoonNet.SendClaim(VictimIdOf(s), who.NetworkObjectId, 0);
+            }
+        }
+
+        // The owner of a thief that still holds its claim says so again.
+        internal static void RepeatClaim(int victimId, EnemyAI who, int rank)
+        {
+            CocoonState s;
+            if (who == null || !Cocoon.ActiveStates.TryGetValue(victimId, out s) || s.Claim != who) return;
+            s.ClaimAt = Time.time;
+            CocoonNet.SendClaim(victimId, who.NetworkObjectId, rank);
+        }
+
+        // Runs on every game: a thief owned by another game has claimed a cocoon (rank 2 or 1) or let go of it (rank 0).
+        internal static void ApplyClaim(int victimId, ulong netId, int rank)
+        {
+            try
+            {
+                CocoonState s;
+                if (!Cocoon.ActiveStates.TryGetValue(victimId, out s) || s == null) return;
+                Unity.Netcode.NetworkObject no = Net.Obj(netId);
+                if (no == null) return;
+                EnemyAI who = no.GetComponent<EnemyAI>();
+                if (who == null || who.IsOwner) return;   // a thief this game owns: its own claim stands, not the echo
+                if (rank == 0)
+                {
+                    if (s.Claim == who) { s.Claim = null; s.ClaimRank = 0; }
+                    return;
+                }
+                if (s.Thief != null || s.BugThief != null) return; // already carried off: a late message
+                // Someone else holds a live claim: the higher rank keeps it; between equals, the lower network number on
+                // every game, so two thieves that claimed at the same moment do not both give way.
+                if (ClaimLive(s) && s.Claim != who
+                    && (s.ClaimRank > rank || (s.ClaimRank == rank && s.Claim.NetworkObjectId < netId))) return;
+                s.Claim = who;
+                s.ClaimRank = rank;
+                s.ClaimAt = Time.time;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Thief claim failed: " + e.Message); }
         }
 
         // Leaves the Bracken free to move again after an ambush.
@@ -5369,6 +6133,13 @@ namespace SpiderCocoon
             {
                 if (b.bodyBeingCarried == body || (body == null && b.bodyBeingCarried != null && b.bodyBeingCarried.attachedTo == null))
                 {
+                    // 'Hand' carry style: the cocoon is held in the Bracken's own hand, not on a carry point, so take it out
+                    // of the hand here (with the other styles ClearDragPoint above has already done it).
+                    if (body != null && b.rightHandGrip != null && body.attachedTo == b.rightHandGrip)
+                    {
+                        body.matchPositionExactly = false;
+                        body.attachedTo = null;
+                    }
                     b.carryingPlayerBody = false;
                     b.bodyBeingCarried = null;
                     if (b.creatureAnimator != null) b.creatureAnimator.SetBool("carryingBody", false);
@@ -5389,6 +6160,8 @@ namespace SpiderCocoon
     {
         private static void Postfix(FlowermanAI __instance)
         {
+            try { BrackenThief.LetGoIfDropped(__instance); }
+            catch (Exception e) { Plugin.Log.LogWarning("Bracken drop check failed: " + e.Message); }
             try { BrackenThief.Tick(__instance); }
             catch (Exception e) { Plugin.Log.LogWarning("Bracken steal check failed: " + e.Message); }
             try { BrackenThief.PoseFix(__instance); }
@@ -5450,8 +6223,12 @@ namespace SpiderCocoon
             public int VictimId = -1;
             public float Until;
             public float NextCheck;
-            public HashSet<CocoonState> Rolled = new HashSet<CocoonState>();
+            public ThiefMind.Mind Mind = new ThiefMind.Mind();
+            public Vector3 Approach;
+            public bool HaveApproach;
+            public float NextApproach;
             public bool Logged;
+            public float NextClaimSend;  // when to repeat its claim to the other games
             public bool Yielding;
             public float NextYield;
             public Vector3 YieldGoal;
@@ -5461,6 +6238,32 @@ namespace SpiderCocoon
             = new System.Runtime.CompilerServices.ConditionalWeakTable<HoarderBugAI, Lure>();
 
         private static float nextLog;
+
+        private static int VictimIdOf(CocoonState s) { return BrackenThief.VictimIdOf(s); }
+
+        // Not deciding any more (another game owns the bug now, or loot bug stealing was switched off): forget the target and
+        // let go of the claim, or the steering keeps walking the bug to the cocoon and the claim keeps other thieves off it.
+        private static void Forget(HoarderBugAI h)
+        {
+            Lure l;
+            if (!Lures.TryGetValue(h, out l)) return;
+            if (l.VictimId >= 0)
+            {
+                CocoonState s;
+                if (Cocoon.ActiveStates.TryGetValue(l.VictimId, out s)) BrackenThief.DropClaim(s, h);
+                l.VictimId = -1;
+            }
+            l.Mind.Homing = false;
+        }
+
+        // The owner repeats its claim every 2 s (see BrackenThief.Tick).
+        internal static void RepeatClaim(HoarderBugAI h)
+        {
+            Lure l;
+            if (h == null || !h.IsOwner || h.isEnemyDead || !Lures.TryGetValue(h, out l) || l.VictimId < 0 || Time.time < l.NextClaimSend) return;
+            l.NextClaimSend = Time.time + 2f;
+            BrackenThief.RepeatClaim(l.VictimId, h, 1);
+        }
 
         private static bool Carrying(HoarderBugAI h, out CocoonState state)
         {
@@ -5472,22 +6275,36 @@ namespace SpiderCocoon
 
         internal static void Tick(HoarderBugAI h)
         {
-            if (!Plugin.LootBugSteals.Value || h == null || !h.IsOwner) return;
+            if (h == null) return;
+            if (!Plugin.LootBugSteals.Value || !h.IsOwner) { Forget(h); return; }
             Dictionary<int, CocoonState> active = Cocoon.ActiveStates;
-            if (active.Count == 0) { Lure none; if (Lures.TryGetValue(h, out none)) none.VictimId = -1; return; }
+            Lure l;
+            if (active.Count == 0)
+            {
+                if (Lures.TryGetValue(h, out l)) { l.VictimId = -1; l.Mind.Seen.Clear(); }
+                return;
+            }
 
-            Lure l = Lures.GetOrCreateValue(h);
+            l = Lures.GetOrCreateValue(h);
             if (!l.Logged)
             {
                 l.Logged = true;
                 Plugin.Dbg("Loot bug steal logic is watching this loot bug (state " + h.currentBehaviourStateIndex + ").");
             }
+            l.Mind.Prune(active);
             CocoonState carried;
-            if (h.isEnemyDead || h.currentBehaviourStateIndex == 2 || h.heldItem != null || Carrying(h, out carried))
+            if (h.isEnemyDead || Carrying(h, out carried))
             {
                 CocoonState dropped;
                 if (l.VictimId >= 0 && active.TryGetValue(l.VictimId, out dropped)) BrackenThief.DropClaim(dropped, h);
                 l.VictimId = -1;
+                return;
+            }
+            if (h.currentBehaviourStateIndex == 2)
+            {
+                // angry: called away, try again later (it does not count as passing on the victim)
+                if (l.VictimId >= 0) PutOff(h, l, active, "it got angry");
+                l.Mind.Homing = false;
                 return;
             }
 
@@ -5495,58 +6312,128 @@ namespace SpiderCocoon
             {
                 CocoonState s;
                 DeadBodyInfo body;
-                if (!active.TryGetValue(l.VictimId, out s) || !BrackenThief.Interesting(s, out body) || s.WasStolen || Time.time > l.Until
-                    || BrackenThief.PlayerNear(body.bodyParts[6].transform.position, null) || s.Claim != h)
+                if (!active.TryGetValue(l.VictimId, out s) || !BrackenThief.Interesting(s, out body) || s.WasStolen || s.Claim != h)
                 {
-                    Plugin.Log.LogInfo("Loot bug gives up on the victim.");
+                    Plugin.Log.LogInfo("Loot bug gives up on the victim: the cocoon is gone or taken.");
                     BrackenThief.DropClaim(s, h);
                     l.VictimId = -1;
                     return;
                 }
-                Vector3 d = h.transform.position - body.bodyParts[6].transform.position;
-                d.y = 0f;
+                if (h.heldItem != null) { PutOff(h, l, active, "it picked something up"); return; }
+                if (Time.time > l.Until) { PutOff(h, l, active, "it could not reach the cocoon in time"); return; }
+                if (BrackenThief.PlayerNear(body, h)) { PutOff(h, l, active, "a player can see it"); return; }
                 DeadBodyInfo hung;
                 if (BrackenThief.Available(s, out hung) && Time.time - s.HungAt >= Plugin.BrackenStealDelaySeconds.Value
-                    && d.magnitude <= Plugin.BrackenReachMeters.Value
-                    && Mathf.Abs(h.transform.position.y - BrackenThief.FloorUnder(body).y) < 2.5f)
+                    && ThiefMind.InReach(h, body, l.Approach, l.HaveApproach))
                 {
                     int id = l.VictimId;
                     l.VictimId = -1;
+                    l.Mind.Seen.Remove(s);
                     Plugin.Log.LogInfo("Loot bug takes player " + id + "'s cocoon.");
                     CocoonNet.RequestSteal(id, h.NetworkObjectId);
                 }
                 return;
             }
 
+            // Gave up: back at the nest (the game's own "return to nest" state) until it starts wandering again.
+            if (l.Mind.Homing)
+            {
+                if ((h.currentBehaviourStateIndex == 0 && Time.time - l.Mind.HomeStart > 2f) || Time.time > l.Mind.HomeUntil)
+                {
+                    l.Mind.Homing = false;
+                    Plugin.Dbg("Loot bug is done at its nest and wanders as normal.");
+                }
+                return;
+            }
+
             if (Time.time < l.NextCheck) return;
             l.NextCheck = Time.time + 0.5f;
+            if (h.heldItem != null && !Plugin.LootBugDropsScrap.Value) return;
 
             int bestId = -1;
-            float best = Plugin.BrackenNoticeMeters.Value;
+            float best = float.MaxValue;
+            bool bestSeen = false, bestClose = false;
             foreach (KeyValuePair<int, CocoonState> kv in active)
             {
                 DeadBodyInfo body;
-                if (!BrackenThief.Interesting(kv.Value, out body) || kv.Value.WasStolen || l.Rolled.Contains(kv.Value) || !BrackenThief.Claimable(kv.Value, h, 1)) continue;
-                float dist = Vector3.Distance(h.transform.position, body.bodyParts[6].transform.position);
-                if (dist < best) { best = dist; bestId = kv.Key; }
+                if (kv.Value.WasStolen || !BrackenThief.Available(kv.Value, out body) || !BrackenThief.Claimable(kv.Value, h, 1)) continue;
+                if (!ThiefMind.Ready(l.Mind.Get(kv.Value))) continue;
+                float dist;
+                bool seen, close;
+                if (!ThiefMind.Notices(h, body, Plugin.LootBugNoticeMeters.Value, out dist, out seen, out close) || dist >= best) continue;
+                best = dist; bestId = kv.Key; bestSeen = seen; bestClose = close;
             }
             if (bestId < 0) return;
 
-            l.Rolled.Add(active[bestId]);
-            float roll = UnityEngine.Random.Range(0f, 100f);
-            if (roll >= Plugin.BrackenStealChancePercent.Value)
-            {
-                Plugin.Dbg("Loot bug noticed a wrapped victim (" + best.ToString("F1") + " m) but passed: rolled " + roll.ToString("F0") + ".");
-                return;
-            }
+            CocoonState target = active[bestId];
             DeadBodyInfo chosen;
-            if (!BrackenThief.Interesting(active[bestId], out chosen)) return;
-            if (BrackenThief.PlayerNear(chosen.bodyParts[6].transform.position, null)) return;
-            if (!BrackenThief.Claimable(active[bestId], h, 1)) return;
-            BrackenThief.SetClaim(active[bestId], h, 1);
+            if (!BrackenThief.Available(target, out chosen)) return;
+            if (BrackenThief.PlayerNear(chosen, h)) return;   // no roll while watched: look again shortly
+            ThiefMind.Interest it = l.Mind.Get(target);
+            if (!it.Committed)
+            {
+                float chance = ThiefMind.Chance(Plugin.LootBugStealChancePercent.Value, it, bestSeen, bestClose);
+                float roll = UnityEngine.Random.Range(0f, 100f);
+                if (roll >= chance)
+                {
+                    bool gaveUp = ThiefMind.Failed(it);
+                    Plugin.Dbg("Loot bug noticed a wrapped victim (" + best.ToString("F1") + " m" + (bestSeen ? ", in view" : "") + ") but passed: rolled " + roll.ToString("F0") + ", needed under " + chance.ToString("F0")
+                        + (gaveUp ? "." : "; tries again in " + Plugin.ThiefRetrySeconds.Value.ToString("F0") + " s."));
+                    if (gaveUp) GoHome(h, l, "it passed " + ThiefMind.Times(Mathf.Max(1, Plugin.ThiefMaxTries.Value)));
+                    return;
+                }
+                Plugin.Dbg("Loot bug rolled " + roll.ToString("F0") + " (needed under " + chance.ToString("F0") + ") and goes for the victim.");
+            }
+            it.Committed = false;
+
+            // Drop whatever scrap it is carrying: a cocoon is the better prize.
+            if (h.heldItem != null)
+            {
+                try
+                {
+                    GrabbableObject item = h.heldItem.itemGrabbableObject;
+                    Unity.Netcode.NetworkObject no = item != null ? item.GetComponent<Unity.Netcode.NetworkObject>() : null;
+                    if (no == null) return;
+                    h.DropItemAndCallDropRPC(no, false);
+                    Plugin.Log.LogInfo("Loot bug drops its " + (item.itemProperties != null ? item.itemProperties.itemName : "scrap") + " to go for a cocoon.");
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning("Loot bug could not drop its scrap: " + e.Message);
+                    return;
+                }
+            }
+            h.targetItem = null;
+            if (h.currentBehaviourStateIndex != 0) h.SwitchToBehaviourState(0);
+
+            BrackenThief.SetClaim(target, h, 1);
             l.VictimId = bestId;
+            l.HaveApproach = false;
+            l.NextApproach = 0f;
             l.Until = Time.time + Mathf.Max(5f, Plugin.BrackenGiveUpSeconds.Value);
             Plugin.Log.LogInfo("Loot bug has noticed a wrapped victim (" + best.ToString("F1") + " m away) and is following them.");
+        }
+
+        // Put off (not a "no"): drop the victim for now, try again later, and give up after too many.
+        private static void PutOff(HoarderBugAI h, Lure l, Dictionary<int, CocoonState> active, string why)
+        {
+            CocoonState s;
+            if (l.VictimId < 0 || !active.TryGetValue(l.VictimId, out s) || s == null) { l.VictimId = -1; return; }
+            BrackenThief.DropClaim(s, h);
+            l.VictimId = -1;
+            ThiefMind.Interest it = l.Mind.Get(s);
+            if (ThiefMind.Interrupted(it)) GoHome(h, l, "it was put off " + ThiefMind.Times(Mathf.Max(1, Plugin.ThiefMaxTries.Value)));
+            else Plugin.Log.LogInfo("Loot bug backs off from the cocoon (" + why + "); it will try again in " + Plugin.ThiefRetrySeconds.Value.ToString("F0") + " s.");
+        }
+
+        // Gave up on a victim: the game's own "back to the nest" state (it waits there a while, then wanders again).
+        private static void GoHome(HoarderBugAI h, Lure l, string why)
+        {
+            l.Mind.Homing = true;
+            l.Mind.HomeStart = Time.time;
+            l.Mind.HomeUntil = Time.time + 60f;
+            if (h.currentBehaviourStateIndex != 1) h.SwitchToBehaviourState(1);
+            Plugin.Log.LogInfo("Loot bug gives up on the victim (" + why + ") and heads back to its nest; it ignores them for " + Plugin.ThiefIgnoreSeconds.Value.ToString("F0") + " s.");
         }
 
         // After the bug's own AI step: head for the victim, or carry the victim to the nest.
@@ -5561,7 +6448,7 @@ namespace SpiderCocoon
                 if (h.currentBehaviourStateIndex == 2 || body == null || body.attachedTo != carried.BugCarryPoint)
                 {
                     Plugin.Log.LogInfo("Loot bug lets go of the cocoon.");
-                    Release(carried, body);
+                    CocoonNet.RequestThiefDrop(VictimIdOf(carried), h, false);
                     return;
                 }
                 if (h.nestPosition == Vector3.zero)
@@ -5574,7 +6461,7 @@ namespace SpiderCocoon
                 if (flat.magnitude < 2f || Time.time - carried.BugCarryStart > 45f)
                 {
                     Plugin.Log.LogInfo("Loot bug drops the cocoon at its nest.");
-                    Release(carried, body);
+                    CocoonNet.RequestThiefDrop(VictimIdOf(carried), h, false);
                     return;
                 }
                 h.movingTowardsTargetPlayer = false;
@@ -5617,9 +6504,7 @@ namespace SpiderCocoon
                             Plugin.Dbg("Loot bug backs off: a Bracken is going for a cocoon nearby.");
                         }
                     }
-                    CocoonState claimed;
-                    if (ly.VictimId >= 0 && Cocoon.ActiveStates.TryGetValue(ly.VictimId, out claimed)) BrackenThief.DropClaim(claimed, h);
-                    ly.VictimId = -1;
+                    if (ly.VictimId >= 0) PutOff(h, ly, Cocoon.ActiveStates, "a Bracken is going for a cocoon nearby");
                     h.movingTowardsTargetPlayer = false;
                     if (h.agent != null && h.agent.enabled && h.agent.isOnNavMesh)
                     {
@@ -5637,11 +6522,19 @@ namespace SpiderCocoon
             CocoonState s;
             DeadBodyInfo vb;
             if (!Cocoon.ActiveStates.TryGetValue(l.VictimId, out s) || !BrackenThief.Interesting(s, out vb)) return;
-            Vector3 target = BrackenThief.FloorUnder(vb);
-            // The spider may still be dragging the body (nothing walkable there yet): keep trying until it
-            // is hung, and let the give-up timer decide, not a single failed path check.
-            if (!h.SetDestinationToPosition(target, true)) return;
-            if (h.agent != null && h.agent.enabled && h.agent.isOnNavMesh) h.agent.SetDestination(target);
+            h.targetItem = null;   // don't stop for scrap on the way (it would pick it up and lose interest)
+            h.movingTowardsTargetPlayer = false;
+            if (Time.time >= l.NextApproach || !l.HaveApproach)
+            {
+                l.NextApproach = Time.time + 2f;
+                Vector3 spot;
+                l.HaveApproach = ThiefMind.ApproachPoint(h, vb, out spot);
+                l.Approach = spot;
+                // No way there: keep trying, and let the give-up timer decide, not a single failed path check.
+                if (!l.HaveApproach) return;
+            }
+            else if (!h.SetDestinationToPosition(l.Approach, false)) return;
+            if (h.agent != null && h.agent.enabled && h.agent.isOnNavMesh) h.agent.SetDestination(l.Approach);
         }
 
         // Runs on every game.
@@ -5668,6 +6561,8 @@ namespace SpiderCocoon
             body.attachedLimb = body.bodyParts[0];
             body.matchPositionExactly = true;
             s.BugThief = h;
+            s.Claim = null;   // taken: the claim has done its job (on every game)
+            s.ClaimRank = 0;
             s.WasStolen = true;
             s.BugCarryStart = Time.time;
             s.ExtraSeconds += Plugin.BrackenStealExtraSeconds.Value;
@@ -5682,6 +6577,21 @@ namespace SpiderCocoon
                 h.SwitchToBehaviourState(1);   // back to the nest, as with an item
             }
             Plugin.Log.LogInfo("A loot bug carries player " + victimId + "'s cocoon away.");
+        }
+
+        // Every frame on every game: a loot bug that turns angry (state 2, flying after a player) or dies lets go of the
+        // cocoon at once. The behaviour state and death are networked, so every game drops it at the same moment without
+        // waiting for the owner (the owner can change to the chased player's game when it gets angry).
+        internal static void LetGoIfAngry(HoarderBugAI h)
+        {
+            if (h == null) return;
+            if (!h.isEnemyDead && h.currentBehaviourStateIndex != 2) return;
+            CocoonState s;
+            if (!Carrying(h, out s)) return;
+            int id = VictimIdOf(s);
+            Plugin.Log.LogInfo("Loot bug " + (h.isEnemyDead ? "died" : "turned angry") + " while carrying player " + id + "'s cocoon: it drops it.");
+            BrackenThief.ReleaseCarry(s, s.Player != null ? s.Player.deadBody : null);
+            if (h.IsOwner) CocoonNet.SendRestFor(id);
         }
 
         internal static void Release(CocoonState s, DeadBodyInfo body)
@@ -5729,8 +6639,12 @@ namespace SpiderCocoon
     {
         private static void Postfix(HoarderBugAI __instance)
         {
+            try { LootBugThief.LetGoIfAngry(__instance); }
+            catch (Exception e) { Plugin.Log.LogWarning("Loot bug angry drop failed: " + e.Message); }
             try { LootBugThief.Tick(__instance); }
             catch (Exception e) { Plugin.Log.LogWarning("Loot bug steal check failed: " + e.Message); }
+            try { LootBugThief.RepeatClaim(__instance); }
+            catch (Exception) { }
         }
     }
 
@@ -5746,7 +6660,7 @@ namespace SpiderCocoon
 
     // The bug only raises its arms for a real item; do it for a carried cocoon too, and rear it up on
     // its back legs so it looks like it is holding the cocoon over its head.
-    [HarmonyPatch(typeof(HoarderBugAI), "LateUpdate")]
+    [HarmonyPatch(typeof(HoarderBugAI), nameof(HoarderBugAI.LateUpdate))]
     internal static class LootBugArmsPatch
     {
         private static readonly HashSet<HoarderBugAI> Tilted = new HashSet<HoarderBugAI>();
@@ -5816,6 +6730,15 @@ namespace SpiderCocoon
                     Plugin.Verbose("A shotgun blast hit a wrapped player's hidden body: ignored.");
                     return false;
                 }
+                // an explosion is measured from the cocoon instead (WrappedBlastPatch)
+                if (causeOfDeath == CauseOfDeath.Blast && !WrappedBlastPatch.FromCocoon && Cocoon.IsCocooned(__instance)) return false;
+                // a Company Cruiser crash (the only thing in the game that deals Inertia): a player wrapped while standing in the
+                // cruiser's bed leaves their hidden body there, riding along, and the game hurts everyone in the bed when it crashes
+                if (causeOfDeath == CauseOfDeath.Inertia && Cocoon.IsCocooned(__instance))
+                {
+                    Plugin.Verbose("A cruiser crash hit a wrapped player's hidden body: ignored.");
+                    return false;
+                }
             }
             catch (Exception) { }
             return true;
@@ -5835,6 +6758,8 @@ namespace SpiderCocoon
                     Plugin.Verbose("A Nutcracker kick hit a wrapped player's hidden body: ignored.");
                     return false;
                 }
+                if (causeOfDeath == CauseOfDeath.Blast && !WrappedBlastPatch.FromCocoon && Cocoon.IsCocooned(__instance)) return false;
+                if (causeOfDeath == CauseOfDeath.Inertia && Cocoon.IsCocooned(__instance)) return false;   // a cruiser crash (as WrappedNoShotPatch)
             }
             catch (Exception) { }
             return true;
@@ -5883,6 +6808,7 @@ namespace SpiderCocoon
                     if (web.hinderingLocalPlayer) web.PlayerLeaveWeb(victim);
                     else if (web.currentTrappedPlayer == victim) web.currentTrappedPlayer = null;
                 }
+                OtherModWebs.LeaveAll(victim); // other mods' webs too (Boom's Velvet spiders)
             }
             catch (Exception e)
             {
@@ -5923,6 +6849,7 @@ namespace SpiderCocoon
                     web.PlayerLeaveWeb(p);
                     Plugin.Log.LogInfo("Freed the player from a web that was still slowing them after they had left it.");
                 }
+                if (OtherModWebs.StillHeld(p)) stillHeld = true; // other mods' webs too (Boom's Velvet spiders)
                 if (!stillHeld && !SlowedByGame(p) && (p.isMovementHindered != 0 || Mathf.Abs(p.hinderedMultiplier - 1f) > 0.01f))
                 {
                     Plugin.Log.LogInfo("Walking speed was stuck slow (hindered=" + p.isMovementHindered + ", x" + p.hinderedMultiplier.ToString("0.00") + "); put back to normal.");
@@ -5952,7 +6879,7 @@ namespace SpiderCocoon
     }
 
     // The spider is also told about a tripped web over the network; ignore that for wrapped players too.
-    [HarmonyPatch(typeof(SandSpiderAI), "PlayerTripWebClientRpc")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.PlayerTripWebClientRpc))]
     internal static class WebTripRpcPatch
     {
         private static bool Prefix(SandSpiderAI __instance, int playerNum)
@@ -6393,7 +7320,9 @@ namespace SpiderCocoon
         }
     }
 
-    // A stun (zap gun, stun grenade) on a trapdoor spider that is holding someone counts as a hit: it lets go.
+    // A stun (zap gun, stun grenade) on a trapdoor spider that is holding someone counts as a hit: it lets go. The same for a
+    // stalking spider's grab (before, a stun did not end that grab: a stun does not change the spider's behaviour state, which is
+    // what the grab watches for a hit).
     [HarmonyPatch(typeof(EnemyAI), nameof(EnemyAI.SetEnemyStunned))]
     internal static class TrapdoorStunPatch
     {
@@ -6404,6 +7333,7 @@ namespace SpiderCocoon
                 SandSpiderAI s = __instance as SandSpiderAI;
                 if (s == null || !setToStunned || !Plugin.TrapdoorStunLetsGo.Value || PlainSpider.Is(s)) return;
                 Trapdoor.OnHit(s, true);
+                Ceiling.OnStun(s);
             }
             catch (Exception) { }
         }
@@ -7247,10 +8177,38 @@ namespace SpiderCocoon
             Plugin.Log.LogInfo("Trapdoor spider: pulled the Masked under and shut the lid.");
         }
 
+        // A spider killed while sunk in its burrow (or while up in a ceiling or tree, which uses the same depth message) must not stay
+        // hidden or faded: the frame code stops for a dead spider, so whatever it was set to stayed for the rest of the round.
+        // Owner: show it and drop its depth to 0 (one last 0 goes out, then nothing). Other games: forget the remote depth, so the
+        // body shows and the fade goes back to normal.
+        private static void OnDead(SandSpiderAI s)
+        {
+            try
+            {
+                if (s.IsOwner)
+                {
+                    TD td = Get(s, false);
+                    if (td == null || (td.Depth <= 0f && td.Hidden.Count == 0 && !td.WantHide)) return;
+                    bool wasDown = td.Depth > 0.001f;
+                    SetHidden(s, td, false);
+                    td.Depth = 0f; td.Target = null;
+                    if (wasDown) Plugin.Log.LogInfo("Trapdoor spider: killed while in its burrow; its body shows again.");
+                    return;
+                }
+                Unity.Netcode.NetworkObject no = s.NetworkObject;
+                RemoteInfo r;
+                if (no == null || !Remote.TryGetValue(no.NetworkObjectId, out r)) return;
+                SetHidden(s, r.Td, false);
+                Remote.Remove(no.NetworkObjectId);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Trapdoor spider death clean-up failed: " + e.Message); }
+        }
+
         // Every frame, after the game has placed the model: sink it, raise it, watch for victims.
         internal static void Frame(SandSpiderAI s)
         {
-            if (s == null || s.isEnemyDead) return;
+            if (s == null) return;
+            if (s.isEnemyDead) { OnDead(s); return; }
             if (!s.IsOwner) { FrameRemote(s); return; }
             if (Applies(s)) Leash(s); // trapdoor spiders only; tree, roaming and ceiling spiders are left as in 1.9.0
             TD td = Get(s, false);
@@ -7294,6 +8252,7 @@ namespace SpiderCocoon
                     {
                         PlayerControllerB p = players[i];
                         if (p == null || !s.PlayerIsTargetable(p) || Cocoon.IsCocooned(p) || Cocoon.IsVenomed(p)) continue;
+                        if (p.inVehicleAnimation) continue;   // sitting in a Company Cruiser: out of its reach
                         Vector3 dv = p.transform.position - s.transform.position;
                         if (Mathf.Abs(dv.y) > 3f) continue;
                         dv.y = 0f;
@@ -7321,7 +8280,7 @@ namespace SpiderCocoon
                     td.Depth = Mathf.MoveTowards(td.Depth, GrabDepth, 7f * dt);
                     PlayerControllerB v = td.Target;
                     bool wasHit = s.currentBehaviourStateIndex != 0 || td.HitAt >= td.Since;
-                    bool gone = v == null || v.isPlayerDead || !v.isPlayerControlled
+                    bool gone = v == null || v.isPlayerDead || !v.isPlayerControlled || v.inVehicleAnimation   // got into a cruiser seat: lets go
                         || new Vector2(v.transform.position.x - s.transform.position.x, v.transform.position.z - s.transform.position.z).magnitude > Plugin.TrapdoorReachMeters.Value + 4f;
                     if (wasHit || gone || Time.time - td.Since > 30f)
                     {
@@ -7667,6 +8626,7 @@ namespace SpiderCocoon
         private static void Postfix()
         {
             try { CocoonRunner.Ensure(); } catch (Exception) { }   // insurance: the per-frame runner exists again if anything ever destroyed it
+            try { TreePerch.LockWeather(); } catch (Exception e) { Plugin.Log.LogWarning("Trapdoor weather lock failed: " + e.Message); } // every game
             try
             {
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
@@ -7722,7 +8682,7 @@ namespace SpiderCocoon
     }
 
     // Insurance for the mod's per-frame runner (a hidden object that survives scene changes): make sure it exists whenever the game starts a round manager.
-    [HarmonyPatch(typeof(StartOfRound), "Start")]
+    [HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.Start))]
     internal static class RunnerEnsureStartPatch
     {
         private static void Postfix() { try { CocoonRunner.Ensure(); } catch (Exception) { } }
@@ -8398,6 +9358,11 @@ namespace SpiderCocoon
             int n = 0;
             foreach (B b in All) if (b != null && b.Root != null) { UnityEngine.Object.Destroy(b.Root); n++; }
             All.Clear(); BySpider.Clear(); FirstSeen.Clear();
+            // The darker copies of each moon's ground material were kept for good (one or two per moon visited). Every burrow is
+            // gone now, so nothing uses them: free them; the next burrow makes its own again.
+            foreach (Material m in DeepCache.Values) if (m != null) UnityEngine.Object.Destroy(m);
+            foreach (Material m in EarthCache.Values) if (m != null) UnityEngine.Object.Destroy(m);
+            DeepCache.Clear(); EarthCache.Clear();
             if (n > 0) Plugin.Dbg("Round over: removed " + n + " trapdoor burrow(s).");
         }
         private static readonly Dictionary<int, float> FirstSeen = new Dictionary<int, float>();
@@ -9201,6 +10166,19 @@ namespace SpiderCocoon
             List<ulong> gone = new List<ulong>();
             foreach (KeyValuePair<ulong, G> kv in Grips) if (!kv.Value.Active || !Trapdoor.Spawned(kv.Key)) gone.Add(kv.Key);
             foreach (ulong k in gone) Grips.Remove(k);
+            gone.Clear();
+            foreach (ulong k in MaskHolds.Keys) if (!Trapdoor.Spawned(k)) gone.Add(k);
+            foreach (ulong k in gone) MaskHolds.Remove(k);
+            // The per-spider leg caches (keyed by the spider object) only ever grew: drop the ones for spiders that no longer exist.
+            HashSet<int> alive = SpiderIds.Alive();
+            DropDead(LegRoles, alive); DropDead(Hints, alive); DropDead(Shoulders, alive); DropDead(Smooth, alive);
+        }
+
+        private static void DropDead<T>(Dictionary<int, T> d, HashSet<int> alive)
+        {
+            List<int> dead = null;
+            foreach (int k in d.Keys) if (!alive.Contains(k)) (dead ?? (dead = new List<int>())).Add(k);
+            if (dead != null) foreach (int k in dead) d.Remove(k);
         }
 
         internal static bool Gripping(SandSpiderAI s)
@@ -9281,7 +10259,10 @@ namespace SpiderCocoon
 
         private static void Release(PlayerControllerB me, G g)
         {
-            if (g.FrozeMove) { me.disableMoveInput = false; g.FrozeMove = false; }
+            // A wrapped player stays frozen: the venom can wrap them in the middle of a stalker's grab, and the wrap only freezes
+            // them once (Cocoon.Begin), so giving the movement back here would let them walk about inside their cocoon.
+            if (g.FrozeMove && !Cocoon.IsCocooned(me)) me.disableMoveInput = false;
+            g.FrozeMove = false;
         }
 
         // ---- the victim's own game: every frame (after the normal struggle code) ----
@@ -9426,7 +10407,7 @@ namespace SpiderCocoon
         }
     }
 
-    [HarmonyPatch(typeof(SandSpiderAI), "LateUpdate")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.LateUpdate))]
     internal static class TrapdoorGripLegsPatch
     {
         // Last of this mod's four LateUpdate postfixes on the spider (as late as Harmony allows), so the gripping legs are the pose drawn.
@@ -9482,8 +10463,21 @@ namespace SpiderCocoon
 
         private static string weatherLogged = "";
         private static int weatherFrame = -1; private static bool weatherStop;
+        // The answer is fixed when the level loads (LockWeather), on every game. A weather mod that changes the weather
+        // part-way through the day used to flip it, and with it every outdoor spider's role (trapdoor, stalker) mid-hunt.
+        private static int lockedLevel = int.MinValue; private static bool lockedStop;
+        internal static void LockWeather()
+        {
+            StartOfRound sor = StartOfRound.Instance;
+            if (sor == null) return;
+            lockedStop = WeatherStopsNow();
+            lockedLevel = sor.randomMapSeed * 31 + sor.currentLevelID;
+            weatherFrame = -1;
+        }
         internal static bool WeatherStopsTrapdoors()
         {
+            StartOfRound sor = StartOfRound.Instance;
+            if (sor != null && lockedLevel != int.MinValue && sor.randomMapSeed * 31 + sor.currentLevelID == lockedLevel) return lockedStop;
             if (Time.frameCount == weatherFrame) return weatherStop; // once per frame, not per spider per call
             weatherFrame = Time.frameCount; weatherStop = WeatherStopsNow();
             return weatherStop;
@@ -9602,37 +10596,21 @@ namespace SpiderCocoon
             try
             {
                 if (s == null || held == null || held.bodyParts == null || held.bodyParts.Length <= 6 || s.hangBodyPhysicsPrefab == null) return false;
-                Vector3 bodyPos = held.bodyParts[6].transform.position;
-                GameObject best = null; float bd = 30f;
-                foreach (GameObject tr in Trees())
+                // Every game runs this when the spider hangs its catch. Before, each game picked the tree itself, from its own copy
+                // of the body's position: with two trees about as close, or a trunk ray that missed on one game, a joiner's rope went
+                // to another tree or their copy of the cocoon dropped to the ground. Now the spider's owner decides and tells the
+                // others (TreeHangPlan). A game that has no word from the owner yet (or an older version as host) still decides
+                // for itself, as before.
+                TreeHangPlan.P p;
+                if (s.IsOwner || !TreeHangPlan.Take(s, out p))
                 {
-                    if (tr == null) continue;
-                    Vector3 d = tr.transform.position - bodyPos; d.y = 0f;
-                    if (d.magnitude < bd) { bd = d.magnitude; best = tr; }
+                    p = Plan(s, held.bodyParts[6].transform.position);
+                    if (s.IsOwner) TreeHangPlan.Send(s, p);
                 }
-                if (best == null) return false;
-                Vector3 from = new Vector3(bodyPos.x, bodyPos.y + 1f, bodyPos.z);
-                Vector3 dir = new Vector3(best.transform.position.x, from.y, best.transform.position.z) - from;
-                if (dir.sqrMagnitude < 0.01f) return false;
-                dir.Normalize();
-                RaycastHit hit;
-                if (!Physics.Raycast(new Ray(from, dir), out hit, bd + 8f, TreePerch.TreeMask, QueryTriggerInteraction.Ignore)) return false;
-                Vector3 xz = hit.point - dir * Plugin.TreeHangOut.Value;
-                // the ground under the hang point. The spider carries the body up the trunk, so a ray from above the body
-                // started among the branches and hit one: the victim was hung ~9 m up, out of everyone's reach. Measure from
-                // the spider's AI instead (it always stands on the ground), with the walkable-ground map as a fallback.
-                RaycastHit floor;
-                float aiY = s.transform.position.y;
-                bool gotFloor = Physics.Raycast(new Vector3(xz.x, aiY + 2f, xz.z), Vector3.down, out floor, 8f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
-                if (!gotFloor)
-                {
-                    UnityEngine.AI.NavMeshHit nh;
-                    if (!UnityEngine.AI.NavMesh.SamplePosition(new Vector3(xz.x, aiY, xz.z), out nh, 4f, UnityEngine.AI.NavMesh.AllAreas)) return false;
-                    floor = new RaycastHit { point = nh.position };
-                }
-                float h = Mathf.Max(Plugin.HangHeightAboveGround.Value, 0.5f);
-                Vector3 anchor = new Vector3(xz.x, floor.point.y + Mathf.Max(Plugin.TreeHeight.Value, h + 2.5f), xz.z);
-                Vector3 target = new Vector3(xz.x, floor.point.y + h, xz.z);
+                if (!p.Has) return false;
+                Vector3 anchor = p.Anchor, target = p.Target;
+                float h = p.H, floorY = p.FloorY, bd = p.Dist;
+                string treeName = string.IsNullOrEmpty(p.TreeName) ? "a tree" : "'" + p.TreeName + "'";
 
                 Cocoon.OnBodyHung(held, s);
                 SetLineRendererPoints line = UnityEngine.Object.Instantiate(s.hangBodyPhysicsPrefab, anchor, Quaternion.identity,
@@ -9641,23 +10619,23 @@ namespace SpiderCocoon
                 // below it, out of reach. Read the rope's own length as it comes out of the prefab and keep the top within it.
                 float ropeLen = (line.anchor != null && line.target != null) ? Vector3.Distance(line.anchor.position, line.target.position) : 0f;
                 if (ropeLen < 2f) ropeLen = 8f;
-                float topUp = Mathf.Min(anchor.y - floor.point.y, h + ropeLen - 0.4f);
-                if (topUp < anchor.y - floor.point.y - 0.01f)
+                float topUp = Mathf.Min(anchor.y - floorY, h + ropeLen - 0.4f);
+                if (topUp < anchor.y - floorY - 0.01f)
                 {
-                    anchor = new Vector3(anchor.x, floor.point.y + topUp, anchor.z);
+                    anchor = new Vector3(anchor.x, floorY + topUp, anchor.z);
                     line.transform.position = anchor;
                 }
                 line.target.position = target;
                 held.attachedTo = line.target;
                 decided = false;
                 // the solid trunk is wider than the trunk you can see up there, so the strands go further in (as far as TreeGap)
-                AddStrands(line, anchor, hit.point + dir * (0.3f + Mathf.Max(0f, -Plugin.TreeGap.Value)));
+                AddStrands(line, anchor, p.Trunk);
                 held.bodyAudio.volume = 0.8f;
                 held.bodyAudio.PlayOneShot(s.hangPlayerSFX);
                 held = null;
-                CocoonRunner.Run(SettleTreeHang(line, floor.point.y, h)); // td28
-                Plugin.Log.LogInfo("Tree spider: hangs its catch from '" + best.name + "' (" + bd.ToString("0") + " m away), rope top "
-                    + (anchor.y - floor.point.y).ToString("0.0") + " m up (rope " + ropeLen.ToString("0.0") + " m), victim " + h.ToString("0.0") + " m above the ground at y " + floor.point.y.ToString("0.0") + ".");
+                CocoonRunner.Run(SettleTreeHang(line, floorY, h)); // td28
+                Plugin.Log.LogInfo("Tree spider: hangs its catch from " + treeName + " (" + bd.ToString("0") + " m away), rope top "
+                    + (anchor.y - floorY).ToString("0.0") + " m up (rope " + ropeLen.ToString("0.0") + " m), victim " + h.ToString("0.0") + " m above the ground at y " + floorY.ToString("0.0") + (p.FromOwner ? "; tree chosen by the spider's owner." : "."));
                 return true;
             }
             catch (Exception e)
@@ -9665,6 +10643,47 @@ namespace SpiderCocoon
                 Plugin.Log.LogError("Tree hang failed: " + e);
                 return false;
             }
+        }
+
+        // Where to hang the catch: the nearest tree within 30 m of the body, the rope's top beside its trunk, the victim below it
+        // at HangHeightAboveGround. Has = false when there is no tree to use (the cocoon is then dropped on the ground).
+        private static TreeHangPlan.P Plan(SandSpiderAI s, Vector3 bodyPos)
+        {
+            TreeHangPlan.P p = new TreeHangPlan.P();
+            GameObject best = null; float bd = 30f;
+            foreach (GameObject tr in Trees())
+            {
+                if (tr == null) continue;
+                Vector3 d = tr.transform.position - bodyPos; d.y = 0f;
+                if (d.magnitude < bd) { bd = d.magnitude; best = tr; }
+            }
+            if (best == null) return p;
+            Vector3 from = new Vector3(bodyPos.x, bodyPos.y + 1f, bodyPos.z);
+            Vector3 dir = new Vector3(best.transform.position.x, from.y, best.transform.position.z) - from;
+            if (dir.sqrMagnitude < 0.01f) return p;
+            dir.Normalize();
+            RaycastHit hit;
+            if (!Physics.Raycast(new Ray(from, dir), out hit, bd + 8f, TreePerch.TreeMask, QueryTriggerInteraction.Ignore)) return p;
+            Vector3 xz = hit.point - dir * Plugin.TreeHangOut.Value;
+            // the ground under the hang point. The spider carries the body up the trunk, so a ray from above the body
+            // started among the branches and hit one: the victim was hung ~9 m up, out of everyone's reach. Measure from
+            // the spider's AI instead (it always stands on the ground), with the walkable-ground map as a fallback.
+            RaycastHit floor;
+            float aiY = s.transform.position.y;
+            bool gotFloor = Physics.Raycast(new Vector3(xz.x, aiY + 2f, xz.z), Vector3.down, out floor, 8f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            if (!gotFloor)
+            {
+                UnityEngine.AI.NavMeshHit nh;
+                if (!UnityEngine.AI.NavMesh.SamplePosition(new Vector3(xz.x, aiY, xz.z), out nh, 4f, UnityEngine.AI.NavMesh.AllAreas)) return p;
+                floor = new RaycastHit { point = nh.position };
+            }
+            float h = Mathf.Max(Plugin.HangHeightAboveGround.Value, 0.5f);
+            p.Has = true;
+            p.FloorY = floor.point.y; p.H = h; p.Dist = bd; p.TreeName = best.name;
+            p.Anchor = new Vector3(xz.x, floor.point.y + Mathf.Max(Plugin.TreeHeight.Value, h + 2.5f), xz.z);
+            p.Target = new Vector3(xz.x, floor.point.y + h, xz.z);
+            p.Trunk = hit.point + dir * (0.3f + Mathf.Max(0f, -Plugin.TreeGap.Value));
+            return p;
         }
     }
 
@@ -9771,6 +10790,16 @@ namespace SpiderCocoon
 
         internal static List<CS> AllStates() { return new List<CS>(All.Values); }
 
+        // Round over: forget ceiling, tree and stalking spiders that no longer exist (the list only ever grew, and each record
+        // kept its spider and players alive in memory).
+        internal static void PruneGone()
+        {
+            List<int> dead = new List<int>();
+            foreach (KeyValuePair<int, CS> kv in All) if (kv.Value == null || kv.Value.Spider == null) dead.Add(kv.Key);
+            foreach (int k in dead) All.Remove(k);
+            if (dead.Count > 0) Plugin.Dbg("Round over: forgot " + dead.Count + " ceiling/tree/stalking spider record(s) that are gone.");
+        }
+
         internal static CS Get(SandSpiderAI s, bool create)
         {
             CS cs;
@@ -9782,7 +10811,11 @@ namespace SpiderCocoon
 
         internal static bool Applies(SandSpiderAI s)
         {
-            return Plugin.CeilingEnabled.Value && s != null && !s.isEnemyDead && !Spiderling.Is(s) && !PlainSpider.Is(s) && (!Cocoon.SpiderOutdoors(s) || TreePerch.Chosen(s) || TreePerch.Roams(s));
+            if (s == null || s.isEnemyDead || Spiderling.Is(s) || PlainSpider.Is(s)) return false;
+            // CeilingSpiders only switches the indoor ceiling ambush. Tree spiders have TreeSpiders, and stalkers (indoors and out)
+            // have TreeStalk / StalkDirectPercent / IndoorStalkChance (before, CeilingSpiders off turned all of them into plain spiders).
+            if (Cocoon.SpiderOutdoors(s)) return TreePerch.Chosen(s) || TreePerch.Roams(s);
+            return Plugin.CeilingEnabled.Value || TreePerch.Roams(s);
         }
 
         private static void Roll(CS cs)
@@ -10181,9 +11214,32 @@ namespace SpiderCocoon
 
         private static float lastNoSpot = -100f;
 
+        // Killed while up in the ceiling or a tree (an explosion, a close shotgun blast, a spider that was already hurt): the frame
+        // code below stops for a dead spider, so its height and fade stayed as they were. The corpse was left at the waiting fade
+        // (10 %) on every game and its depth was sent ten times a second for the rest of the round. Owner's game; the others
+        // follow from the last depth message (see Trapdoor.OnDead).
+        private static void OnDead(SandSpiderAI s)
+        {
+            try
+            {
+                CS cs = Get(s, false);
+                if (cs == null || (cs.Height <= 0f && !cs.FadeActive && !cs.Cloaked && cs.Hidden.Count == 0)) return;
+                bool wasUp = cs.Height > 0.001f;
+                if (cs.M == Mode.Web) SpiderWeb.Stop(s);
+                cs.Height = 0f; cs.DropFrom = 0f; cs.Roll = 0f;
+                cs.Opacity = 1f; cs.CloakOp = 1f; cs.Cloaked = false; cs.FadeActive = false;
+                cs.Target = null; cs.StalkTarget = null; cs.GrabTarget = null; cs.M = Mode.Done;
+                SetHidden(s, cs, false);
+                if (wasUp) Plugin.Log.LogInfo("Ceiling spider: killed while it was up" + (cs.Tree ? " a tree" : "") + "; its body shows normally again.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Ceiling spider death clean-up failed: " + e.Message); }
+        }
+
         internal static void Frame(SandSpiderAI s)
         {
-            if (s == null || s.isEnemyDead || !s.IsOwner) return;
+            if (s == null) return;
+            if (s.isEnemyDead) { if (s.IsOwner) OnDead(s); return; }
+            if (!s.IsOwner) return;
             CS cs = Get(s, false);
             if (cs == null || !Applies(s)) return;
             float dt = Time.deltaTime;
@@ -10572,6 +11628,24 @@ namespace SpiderCocoon
             LetGo(s, cs, victim);
         }
 
+        // Owner's game, from the stun patch (TrapdoorStunLetsGo): a stun ends the stalker's grab like a hit does.
+        internal static void OnStun(SandSpiderAI s)
+        {
+            try
+            {
+                if (s == null || !s.IsOwner || s.isEnemyDead) return;
+                CS cs = Get(s, false);
+                if (cs == null || cs.M != Mode.Grab) return;
+                PlayerControllerB v = cs.GrabTarget;
+                if (v != null && Cocoon.IsCocooned(v)) return; // already wrapped: the grab ends by its own message
+                int gid = v != null ? (int)v.playerClientId : -1;
+                Plugin.Log.LogInfo("Stalker grab: the spider was stunned and lets go of player " + gid + ".");
+                if (gid >= 0) TrapdoorGrip.Send(s.NetworkObjectId, gid, 0f, TrapdoorGrip.Abort);
+                LetGo(s, cs, gid);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Stalker grab stun failed: " + e.Message); }
+        }
+
         // The line broke but the spider does not give up: it hunts the player down (the game's own chase, which ends in a bite).
         private static void ChaseAfterWeb(SandSpiderAI s, CS cs, PlayerControllerB tg)
         {
@@ -10908,7 +11982,7 @@ namespace SpiderCocoon
     }
 
     // Takes the roll off the model before the game's own per-frame turning runs (see Ceiling.ApplyRoll).
-    [HarmonyPatch(typeof(SandSpiderAI), "LateUpdate")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.LateUpdate))]
     internal static class CeilingUndoRollPatch
     {
         [HarmonyPriority(Priority.First)]
@@ -10923,7 +11997,10 @@ namespace SpiderCocoon
     {
         internal const string Name = "SpiderCocoon.Depth";
         private static float next;
-        private static readonly HashSet<ulong> Active = new HashSet<ulong>();
+        // Kept apart: one spider can have a trapdoor record and a ceiling/stalker record at once, and one shared set made the
+        // empty ceiling record send a zero right after the trapdoor depth every tick, so other games saw a buried spider on top.
+        private static readonly HashSet<ulong> ActiveTd = new HashSet<ulong>();
+        private static readonly HashSet<ulong> ActiveCeil = new HashSet<ulong>();
         private static float nextLog;
 
         internal static void Tick()
@@ -10940,8 +12017,8 @@ namespace SpiderCocoon
                 SandSpiderAI s = td.Spider;
                 if (s == null || !s.IsOwner || s.NetworkObject == null || !s.NetworkObject.IsSpawned) continue;
                 ulong id = s.NetworkObject.NetworkObjectId;
-                if (td.Depth > 0.001f) { Active.Add(id); }
-                else if (!Active.Remove(id)) continue; // one last zero when it has surfaced
+                if (td.Depth > 0.001f) { ActiveTd.Add(id); }
+                else if (!ActiveTd.Remove(id)) continue; // one last zero when it has surfaced
                 ids.Add(id); depths.Add(td.Depth); hid.Add(td.Hidden.Count > 0 || td.WantHide); rolls.Add(0f); ops.Add(1f);
                 if (Time.time >= nextLog) { nextLog = Time.time + 1f; Plugin.Dbg("Depth message sent: spider " + id + " depth " + td.Depth.ToString("F2") + ", hidden " + (td.Hidden.Count > 0)); }
             }
@@ -10950,8 +12027,8 @@ namespace SpiderCocoon
                 SandSpiderAI s = cs.Spider;
                 if (s == null || !s.IsOwner || s.NetworkObject == null || !s.NetworkObject.IsSpawned) continue;
                 ulong id = s.NetworkObject.NetworkObjectId;
-                if (cs.Height > 0.001f) { Active.Add(id); }
-                else if (!Active.Remove(id)) continue;
+                if (cs.Height > 0.001f) { ActiveCeil.Add(id); }
+                else if (!ActiveCeil.Remove(id)) continue;
                 ids.Add(id); depths.Add(-cs.Height); hid.Add(cs.Hidden.Count > 0); rolls.Add(cs.Roll); ops.Add(cs.Opacity);
             }
             if (ids.Count == 0) return;
@@ -11101,7 +12178,7 @@ namespace SpiderCocoon
         }
     }
 
-    [HarmonyPatch(typeof(SandSpiderAI), "LateUpdate")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.LateUpdate))]
     internal static class TrapdoorFramePatch
     {
         private static void Postfix(SandSpiderAI __instance)
@@ -11227,7 +12304,7 @@ namespace SpiderCocoon
 
     // Ceiling webs: besides the game's floor-to-wall trip lines, a patrolling spider sometimes hangs a strand from the ceiling down
     // to the floor, across where you walk. The game's own web code never aims upward.
-    [HarmonyPatch(typeof(SandSpiderAI), "AttemptPlaceWebTrap")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.AttemptPlaceWebTrap))]
     internal static class CeilingWebPatch
     {
         private static void Postfix(SandSpiderAI __instance)
@@ -11275,7 +12352,7 @@ namespace SpiderCocoon
     }
 
     // ...and must not lay webs that give its spot away.
-    [HarmonyPatch(typeof(SandSpiderAI), "AttemptPlaceWebTrap")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.AttemptPlaceWebTrap))]
     internal static class TrapdoorNoWebPatch
     {
         private static bool Prefix(SandSpiderAI __instance, ref bool __result)
@@ -11288,7 +12365,7 @@ namespace SpiderCocoon
 
     // The game's web frees any player who is not flagged as inside the facility, so webs never hold anyone on the
     // surface. For a spider that lives outdoors (testing only so far) keep the web holding them as normal.
-    [HarmonyPatch(typeof(SandSpiderWebTrap), "CallPlayerLeaveWebOnDeath")]
+    [HarmonyPatch(typeof(SandSpiderWebTrap), nameof(SandSpiderWebTrap.CallPlayerLeaveWebOnDeath))]
     internal static class OutdoorWebHoldPatch
     {
         private static bool Prefix(SandSpiderWebTrap __instance)
@@ -11308,7 +12385,7 @@ namespace SpiderCocoon
     // STAGE 4: the spider already tells every player's game when it hangs a body up.
     // We listen in, and that is when the death countdown starts.
     // (HangBodyFromCeiling is private, so we name it as text.)
-    [HarmonyPatch(typeof(SandSpiderAI), "HangBodyFromCeiling")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.HangBodyFromCeiling))]
     internal static class SpiderHangPatch
     {
         private static bool Prefix(SandSpiderAI __instance, ref DeadBodyInfo ___currentlyHeldBody, ref bool ___decidedChanceToHangBodyEarly)
@@ -11332,27 +12409,19 @@ namespace SpiderCocoon
                 }
 
                 Cocoon.OnBodyHung(___currentlyHeldBody, __instance);
+                HangHeight.Hung(__instance);
 
-                // Same as the game's own hanging, but the victim hangs at a set height above the floor.
+                // Same as the game's own hanging, but the victim hangs at a set height above the floor the spider walks on
+                // (HangHeight.Plan), and the rope's top is kept within a rope's length of them (HangHeight.FitRope).
                 float height = Plugin.HangHeightAboveGround.Value;
                 DeadBodyInfo held = ___currentlyHeldBody;
                 if (height <= 0f || held == null || held.bodyParts == null || held.bodyParts.Length <= 6 || __instance.hangBodyPhysicsPrefab == null) return true;
+                if (!HangHeight.Plan(__instance, held, height, out Vector3 top, out Vector3 spot, out float floorY, out float ceilY)) return true;
 
-                if (!Physics.Raycast(__instance.abdomen.position, Vector3.up, out RaycastHit hit, 25f, StartOfRound.Instance.collidersAndRoomMaskAndDefault)) return true;
-                Vector3 bodyPos = held.bodyParts[6].transform.position;
-                if (!Physics.Raycast(bodyPos + Vector3.up * 0.3f, Vector3.down, out RaycastHit floor, 30f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return true;
-
-                // Tight spaces (stacked catwalks, low ceilings): there is no room to lift the body, so let the game hang it its own way.
-                if (hit.point.y - floor.point.y < 3.2f) return true;
-
-                // Hang at a set height above the floor, but keep a little web showing under the ceiling.
-                float y = Mathf.Min(floor.point.y + height, hit.point.y - 0.5f);
-                y = Mathf.Max(y, floor.point.y + 0.5f);
-                y = Mathf.Max(y, bodyPos.y); // never lower than where the spider was carrying them (stops victims ending up under a grate)
-
-                SetLineRendererPoints line = UnityEngine.Object.Instantiate(__instance.hangBodyPhysicsPrefab, hit.point, Quaternion.identity,
+                SetLineRendererPoints line = UnityEngine.Object.Instantiate(__instance.hangBodyPhysicsPrefab, top, Quaternion.identity,
                     RoundManager.Instance.mapPropsContainer.transform).GetComponent<SetLineRendererPoints>();
-                line.target.position = new Vector3(bodyPos.x, y, bodyPos.z);
+                HangHeight.FitRope(line, spot, floorY, ceilY);
+                line.target.position = spot;
                 held.attachedTo = line.target;
                 ___decidedChanceToHangBodyEarly = false;
                 held.bodyAudio.volume = 0.8f;
@@ -11497,7 +12566,7 @@ namespace SpiderCocoon
     }
 
     // When a player steps in a web, tell the spider (on the host) where it happened.
-    [HarmonyPatch(typeof(SandSpiderAI), "PlayerTripWebClientRpc")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.PlayerTripWebClientRpc))]
     internal static class SpiderWebAlertPatch
     {
         private static void Postfix(SandSpiderAI __instance, int trapID)
@@ -11593,6 +12662,9 @@ namespace SpiderCocoon
             catch (Exception) { }
             return true;
         }
+
+        // the cruiser's bumper: a wrapped player's hidden body is not there to hit (enemies and everyone else as normal)
+        internal static bool CruiserPrefix(Collider other) { return SpikePrefix(other); }
     }
 
     // The game's landmine counts two things as "the local player": their real body (which this mod teleports around
@@ -11769,7 +12841,7 @@ namespace SpiderCocoon
     }
 
     // Every frame, after the game has placed the body: turn it as it is being wrapped (WrapSpin), on every game.
-    [HarmonyPatch(typeof(DeadBodyInfo), "LateUpdate")]
+    [HarmonyPatch(typeof(DeadBodyInfo), nameof(DeadBodyInfo.LateUpdate))]
     internal static class WrapSpinPatch
     {
         private static void Postfix(DeadBodyInfo __instance)
@@ -11826,7 +12898,7 @@ namespace SpiderCocoon
     }
 
     // Before the game's LateUpdate moves the body towards that target: swap in the smoothed one.
-    [HarmonyPatch(typeof(SandSpiderAI), "LateUpdate")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.LateUpdate))]
     internal static class JoinerSmoothFramePatch
     {
         private static void Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return; try { JoinerSmooth.Before(__instance); } catch (Exception) { } }
@@ -11836,7 +12908,7 @@ namespace SpiderCocoon
     // player it believes is held (which is never set on other players' games, and our own release code clears without
     // stopping it). So it could loop for ever. Here: while the loop plays, check a few times a second that a living,
     // un-cocooned player is really inside the web, and stop it if not.
-    [HarmonyPatch(typeof(SandSpiderWebTrap), "Update")]
+    [HarmonyPatch(typeof(SandSpiderWebTrap), nameof(SandSpiderWebTrap.Update))]
     internal static class WebLoopWatchdogPatch
     {
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SandSpiderWebTrap, float[]> State
@@ -11988,6 +13060,86 @@ namespace SpiderCocoon
                 yield return null;
             }
             f.Running = false;
+        }
+    }
+
+    // The spider's owner tells the other games which tree it hangs its catch from (or that there is none, so the cocoon is
+    // dropped on the ground), so every game hangs it in the same place. Sent from TreePerch.TryHang on the owner's game.
+    internal static class TreeHangPlan
+    {
+        internal const string Name = "HungToDry.TreeHang";
+
+        internal struct P
+        {
+            public bool Has, FromOwner;
+            public Vector3 Anchor, Target, Trunk;
+            public float FloorY, H, Dist;
+            public string TreeName;
+        }
+
+        private static readonly Dictionary<ulong, P> Plans = new Dictionary<ulong, P>();
+        private static readonly Dictionary<ulong, float> Stamps = new Dictionary<ulong, float>();
+
+        internal static void Clear() { Plans.Clear(); Stamps.Clear(); }
+
+        // A plan from the owner, if one came in the last 10 seconds. Used once.
+        internal static bool Take(SandSpiderAI s, out P p)
+        {
+            p = new P();
+            if (s == null || s.NetworkObject == null) return false;
+            ulong id = s.NetworkObject.NetworkObjectId;
+            float at;
+            if (!Plans.TryGetValue(id, out p) || !Stamps.TryGetValue(id, out at)) return false;
+            Plans.Remove(id); Stamps.Remove(id);
+            return Time.time - at < 10f;
+        }
+
+        internal static void Send(SandSpiderAI s, P p)
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                // The owner is the host (the game never hands a bunker spider to anyone else); only the host can message everyone.
+                if (nm == null || !nm.IsListening || !nm.IsServer || nm.CustomMessagingManager == null || s == null || s.NetworkObject == null) return;
+                if (nm.ConnectedClientsIds.Count < 2) return;
+                string tree = p.TreeName ?? "";
+                if (tree.Length > 60) tree = tree.Substring(0, 60);
+                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(512, Unity.Collections.Allocator.Temp))
+                {
+                    w.WriteValueSafe(s.NetworkObject.NetworkObjectId);
+                    w.WriteValueSafe(p.Has);
+                    w.WriteValueSafe(p.Anchor.x); w.WriteValueSafe(p.Anchor.y); w.WriteValueSafe(p.Anchor.z);
+                    w.WriteValueSafe(p.Target.x); w.WriteValueSafe(p.Target.y); w.WriteValueSafe(p.Target.z);
+                    w.WriteValueSafe(p.Trunk.x); w.WriteValueSafe(p.Trunk.y); w.WriteValueSafe(p.Trunk.z);
+                    w.WriteValueSafe(p.FloorY); w.WriteValueSafe(p.H); w.WriteValueSafe(p.Dist);
+                    w.WriteValueSafe(tree);
+                    nm.CustomMessagingManager.SendNamedMessageToAll(Name, w);
+                }
+                Plugin.Dbg("Tree hang plan sent: " + (p.Has ? "tree '" + tree + "'" : "no tree, cocoon dropped"));
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Tree hang sync: could not send: " + e.Message); }
+        }
+
+        internal static void OnMessage(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                ulong id; P p = new P(); float ax, ay, az, tx, ty, tz, kx, ky, kz; string tree;
+                reader.ReadValueSafe(out id);
+                reader.ReadValueSafe(out p.Has);
+                reader.ReadValueSafe(out ax); reader.ReadValueSafe(out ay); reader.ReadValueSafe(out az);
+                reader.ReadValueSafe(out tx); reader.ReadValueSafe(out ty); reader.ReadValueSafe(out tz);
+                reader.ReadValueSafe(out kx); reader.ReadValueSafe(out ky); reader.ReadValueSafe(out kz);
+                reader.ReadValueSafe(out p.FloorY); reader.ReadValueSafe(out p.H); reader.ReadValueSafe(out p.Dist);
+                reader.ReadValueSafe(out tree);
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm != null && nm.IsServer) return; // the host sent it
+                p.Anchor = new Vector3(ax, ay, az); p.Target = new Vector3(tx, ty, tz); p.Trunk = new Vector3(kx, ky, kz);
+                p.TreeName = tree; p.FromOwner = true;
+                Plans[id] = p; Stamps[id] = Time.time;
+                Plugin.Dbg("Tree hang plan received: " + (p.Has ? "tree '" + tree + "'" : "no tree, cocoon dropped"));
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Tree hang sync: bad message: " + e.Message); }
         }
     }
 
@@ -12401,7 +13553,15 @@ namespace SpiderCocoon
             try
             {
                 if (Active.Count == 0) return;
-                foreach (KeyValuePair<ulong, Entry> kv in Active) UpdateLine(kv.Value);
+                List<ulong> gone = null;
+                foreach (KeyValuePair<ulong, Entry> kv in Active)
+                {
+                    // the spider was removed (the ship left mid-pull, say): its per-frame code no longer runs, so end its line here
+                    // (before, the line stayed drawn where it was until the next web shot anywhere)
+                    if (kv.Value == null || kv.Value.Spider == null) { (gone ?? (gone = new List<ulong>())).Add(kv.Key); continue; }
+                    UpdateLine(kv.Value);
+                }
+                if (gone != null) foreach (ulong id in gone) End(id);
             }
             catch (Exception) { }
         }
@@ -12498,6 +13658,9 @@ namespace SpiderCocoon
             // forget trapdoor spiders that no longer exist (their lists only ever grew).
             try { Trapdoor.PruneGone(); TrapdoorBurrow.PruneGone(); TrapdoorGrip.PruneGone(); TrapdoorMinimum.RoundOver(); }
             catch (Exception e) { Plugin.Log.LogWarning("Round-end trapdoor clean-up failed: " + e.Message); }
+            // the same for ceiling, tree and stalking spiders, the trapdoor size list and the tree-hang plans
+            try { Ceiling.PruneGone(); TrapdoorSizePatch.PruneGone(SpiderIds.Alive()); TreeHangPlan.Clear(); }
+            catch (Exception e) { Plugin.Log.LogWarning("Round-end spider clean-up failed: " + e.Message); }
             try
             {
                 if (Cocoon.Dormants.Count == 0) return;
@@ -12527,6 +13690,32 @@ namespace SpiderCocoon
         private static int tgt = -1;
         private static bool shown;
         private static int lastLevelKey = int.MinValue;
+        // Host: hung victims who died as the ship took off this round (the game kills whoever is not aboard long before the
+        // round-end count below, and their cocoon is forgotten 2 s after that).
+        private static readonly HashSet<int> LeftBehind = new HashSet<int>();
+
+        internal static void NoteLeftBehind(int victimId)
+        {
+            StartOfRound sor = StartOfRound.Instance;
+            if (!Net.IsHost || sor == null || !sor.shipIsLeaving) return;
+            if (LeftBehind.Add(victimId)) Plugin.Dbg("Abandoned cocoons: player " + victimId + " was left hanging as the ship took off.");
+        }
+
+        // The lobby was left (or a new one begins): the cocoons on the moon and the hatchling marks belong to the old one. Without
+        // this a quit mid-round left entries whose objects were gone: a cut prompt for a cocoon nobody could see, and a new
+        // cocoon with the same number was never built.
+        internal static void LobbyLeft()
+        {
+            try
+            {
+                ClearProps();
+                lastLevelKey = int.MinValue;
+                LeftBehind.Clear();
+                Spiderling.Clear();
+                if (shown) shown = false;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Abandoned cocoons: lobby clean-up failed: " + e.Message); }
+        }
 
         // ---------------- the record (host only)
         private static string FilePath() { return System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "Militus.HungToDry.Abandoned.txt"); }
@@ -12581,6 +13770,7 @@ namespace SpiderCocoon
                     string moon = MoonName();
                     int n = Cocoon.Dormants.Count;
                     foreach (CocoonState s in Cocoon.ActiveStates.Values) if (s.Hung) n++;
+                    foreach (int left in LeftBehind) if (!Cocoon.Dormants.ContainsKey(left) && !Cocoon.ActiveStates.ContainsKey(left)) n++;
                     if (moon != null && n > 0)
                     {
                         Dictionary<string, int> d = Load();
@@ -12596,6 +13786,8 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Log.LogWarning("Abandoned cocoons: round-end record failed: " + e.Message); }
             ClearProps();
             lastLevelKey = int.MinValue;
+            LeftBehind.Clear();
+            Spiderling.Clear(); // every spider of the round is gone: the game hands their network numbers out again
         }
 
         // A lost run (everyone dead / fired) starts the record over.
@@ -12604,13 +13796,21 @@ namespace SpiderCocoon
             try
             {
                 if (!Net.IsHost) return;
-                Dictionary<string, int> d = Load();
-                string pre = SaveName() + ";";
-                foreach (string k in new List<string>(d.Keys)) if (k.StartsWith(pre)) d.Remove(k);
-                Save(d);
-                Plugin.Log.LogInfo("Abandoned cocoons: the run was reset, the record is cleared.");
+                if (ForgetSave(SaveName())) Plugin.Log.LogInfo("Abandoned cocoons: the run was reset, the record is cleared.");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Abandoned cocoons: reset failed: " + e.Message); }
+        }
+
+        // Removes every line of one save file from the record. True if there were any.
+        internal static bool ForgetSave(string saveName)
+        {
+            if (string.IsNullOrEmpty(saveName)) return false;
+            Dictionary<string, int> d = Load();
+            string pre = saveName + ";";
+            bool any = false;
+            foreach (string k in new List<string>(d.Keys)) if (k.StartsWith(pre)) { d.Remove(k); any = true; }
+            if (any) Save(d);
+            return any;
         }
 
         // ---------------- placing (host, once the level is built)
@@ -12625,11 +13825,11 @@ namespace SpiderCocoon
                 int levelKey = sor.randomMapSeed * 31 + sor.currentLevelID; // the level message reaches the host twice: place once
                 if (levelKey == lastLevelKey) return;
                 lastLevelKey = levelKey;
+                ClearProps(); // a new level: nothing of an earlier one stays, whether or not this moon has any waiting
                 Dictionary<string, int> d = Load();
                 int have;
                 if (!d.TryGetValue(SaveName() + ";" + moon, out have) || have <= 0) return;
                 have = Mathf.Min(have, MaxPerMoon);
-                ClearProps();
                 for (int i = 0; i < have; i++)
                 {
                     Vector3 spot; float ceil;
@@ -12853,7 +14053,7 @@ namespace SpiderCocoon
             PlayerControllerB victim = null; float best = 1e9f; int alive = 0;
             foreach (PlayerControllerB pl in StartOfRound.Instance.allPlayerScripts)
             {
-                if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead || Cocoon.IsCocooned(pl)) continue; // a wrapped player is no crew to size the swarm for, nor someone to send it after
                 alive++;
                 float dd = Vector3.Distance(pl.transform.position, pos);
                 if (dd < best) { best = dd; victim = pl; }
@@ -13209,6 +14409,9 @@ namespace SpiderCocoon
     {
         private static readonly HashSet<ulong> Ids = new HashSet<ulong>();
         internal static void Mark(ulong id) { Ids.Add(id); }
+        // The marks are network numbers, and the game hands a number out again once its object is gone (and starts over in a
+        // new lobby): forgotten at round end and when the lobby is left, or a later full-size spider would count as a hatchling.
+        internal static void Clear() { Ids.Clear(); }
         internal static bool Is(SandSpiderAI s)
         {
             try { return s != null && Ids.Count > 0 && s.NetworkObject != null && Ids.Contains(s.NetworkObjectId); }
@@ -13227,10 +14430,21 @@ namespace SpiderCocoon
     }
 
     // Little spiders (Spiderling) bite but never pick up a body.
-    [HarmonyPatch(typeof(SandSpiderAI), "GrabBody")]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.GrabBody))]
     internal static class SpiderlingNoGrabPatch
     {
         private static bool Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return true; return !Spiderling.Is(__instance); }
+    }
+
+    // The instance ids of every bunker spider that still exists (for the round-end tidy of lists keyed by spider).
+    internal static class SpiderIds
+    {
+        internal static HashSet<int> Alive()
+        {
+            HashSet<int> ids = new HashSet<int>();
+            foreach (SandSpiderAI s in UnityEngine.Object.FindObjectsOfType<SandSpiderAI>()) if (s != null) ids.Add(s.GetInstanceID());
+            return ids;
+        }
     }
 
     // Trapdoor spiders only: scales the spider's root object to TrapdoorSpiderSize percent, once, on every game.
@@ -13238,6 +14452,7 @@ namespace SpiderCocoon
     internal static class TrapdoorSizePatch
     {
         private static readonly HashSet<int> Done = new HashSet<int>();
+        internal static void PruneGone(HashSet<int> alive) { Done.RemoveWhere(i => !alive.Contains(i)); }
         private static void Postfix(SandSpiderAI __instance)
         {
             if (PlainSpider.Is(__instance)) return;
@@ -13256,10 +14471,26 @@ namespace SpiderCocoon
     }
 
     // The crew was fired and the ship starts over: forget the abandoned cocoons along with everything else.
-    [HarmonyPatch(typeof(StartOfRound), "ResetShip")]
+    [HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.ResetShip))]
     internal static class AbandonedResetPatch
     {
         private static void Postfix() { AbandonedCocoons.ResetRecord(); }
+    }
+
+    // A save file deleted in the menu: its abandoned cocoons go with it, or a new run in the same slot would inherit them.
+    [HarmonyPatch(typeof(DeleteFileButton), nameof(DeleteFileButton.DeleteFile))]
+    internal static class AbandonedSaveDeletedPatch
+    {
+        private static void Postfix(DeleteFileButton __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.fileToDelete < 0 || __instance.fileToDelete >= 3) return;
+                string name = "LCSaveFile" + (__instance.fileToDelete + 1); // the game's own names for its three save slots
+                if (AbandonedCocoons.ForgetSave(name)) Plugin.Log.LogInfo("Abandoned cocoons: " + name + " was deleted, its record is cleared.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Abandoned cocoons: could not clear a deleted save's record: " + e.Message); }
+        }
     }
 
     // A player corpse that stands in for a Masked a trapdoor spider has taken: removed Masked, floppy ragdoll in the spider's grip.
@@ -13375,11 +14606,13 @@ namespace SpiderCocoon
             catch (Exception) { }
             Vector3 dir = new Vector3(packed.x, 0f, packed.z).normalized;
             float y = packed.y;
+            bool spiderDied = false;
             while (m != null && s != null)
             {
+                if (s.isEnemyDead) { spiderDied = true; break; }
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 float el = nm != null ? (float)nm.ServerTime.Time - t0 : 0f;
-                if (el > Trapdoor.TugSeconds + 0.6f) yield break;
+                if (el > Trapdoor.TugSeconds + 0.6f) break;
                 float f = Mathf.Clamp01(el / Trapdoor.TugSeconds);
                 float eased = f * f * (3f - 2f * f);
                 Vector3 sp = s.transform.position;
@@ -13393,6 +14626,32 @@ namespace SpiderCocoon
                 m.transform.position = new Vector3(sp.x, y, sp.z) + radial * Mathf.Max(0.8f, rad);
                 m.transform.rotation = Quaternion.LookRotation(radial, Vector3.up); // facing away from the spider
                 yield return null;
+            }
+            // The spider won: the host removes the Masked, and that reaches this game a moment later. Wait for it (up to 3 s).
+            float until = Time.time + 3f;
+            while (!spiderDied && m != null && Time.time < until)
+            {
+                if (s == null || s.isEnemyDead) { spiderDied = true; break; }
+                yield return null;
+            }
+            // Still here (the spider was killed during the tug of war, or the removal never came): before, the Masked stayed
+            // frozen on the spot for good, its own AI switched off. Give it back its AI where it stands.
+            if (m != null && !m.isEnemyDead)
+            {
+                try
+                {
+                    m.enabled = true;
+                    if (m.agent != null)
+                    {
+                        if (m.agent.isOnNavMesh) m.agent.Warp(m.transform.position);
+                        m.agent.updatePosition = true;
+                        m.agent.updateRotation = true;
+                        if (m.agent.isOnNavMesh) m.agent.isStopped = false;
+                    }
+                    TrapdoorGrip.MaskHoldEnd(spiderId);
+                    Plugin.Log.LogInfo("Trapdoor spider: " + (spiderDied ? "died during the tug of war" : "never got the Masked") + "; the Masked is free again.");
+                }
+                catch (Exception e) { Plugin.Log.LogWarning("Mask corpse: could not free the Masked: " + e.Message); }
             }
         }
 
@@ -13830,12 +15089,11 @@ namespace SpiderCocoon
                 if (Plugin.VerboseLogs != null && Plugin.VerboseLogs.Value) return list;
                 for (int i = 0; i + 1 < list.Count; i++)
                 {
-                    if (list[i].opcode == System.Reflection.Emit.OpCodes.Ldstr && (list[i].operand as string) == "Player is not targetable"
-                        && list[i + 1].opcode == System.Reflection.Emit.OpCodes.Call)
+                    if (list[i].Is(OpCodes.Ldstr, "Player is not targetable") && list[i + 1].opcode == OpCodes.Call)   // Harmony's own check
                     {
-                        // keep any jump labels that pointed at the removed load
-                        list[i + 1].opcode = System.Reflection.Emit.OpCodes.Nop; list[i + 1].operand = null;
-                        list[i].opcode = System.Reflection.Emit.OpCodes.Nop; list[i].operand = null;
+                        // both become Nop in place, so any jump labels that pointed at the removed load are kept
+                        list[i + 1].opcode = OpCodes.Nop; list[i + 1].operand = null;
+                        list[i].opcode = OpCodes.Nop; list[i].operand = null;
                         break;
                     }
                 }

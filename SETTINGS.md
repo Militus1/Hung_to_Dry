@@ -25,13 +25,13 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `StaysAfterChase` (`[Bracken]`) | true | A Bracken that loses its chase target goes back to stalking instead of retreating |
 | `NoBlackoutOnBrackenKill` (`[Bracken]`) | true | No fade to black when a Bracken kills you (you still die and spectate normally) |
 | `BrackenSteals` (`[Thieves]`) | true | A Bracken may carry a hung victim off to its lair |
-| `LootBugSteals` (`[Thieves]`) | true | A loot bug may carry a hung victim off to its nest |
+| `LootBugSteals` (`[Thieves]`) | true | A loot bug may carry a hung victim off to its nest (its own chance and notice range are `LootBugStealChancePercent` and `LootBugNoticeMeters`; it uses the Bracken's delay, reach and give-up settings) |
 | `BrackenNoticeMeters` | 25 | How close a thief must be to a hung victim to notice them (shared by Bracken and loot bug) |
-| `BrackenStealChancePercent` | 50 | Chance that a thief that notices a victim goes for them (rolled once per victim) |
+| `BrackenStealChancePercent` | 50 | Chance that a Bracken that notices a victim goes for them. A Bracken that passes may try again later (see `ThiefRetrySeconds` and `ThiefMaxTries`) |
 | `BrackenStealDelaySeconds` | 5 | How long the victim must have been hanging before a thief may take them |
 | `BrackenReachMeters` | 2 | How close the thief has to get to take the victim |
 | `BrackenGiveUpSeconds` | 45 | A thief that has not reached the victim after this long gives up |
-| `BrackenScaredMeters` | 6 | A thief will not go for a victim while another player is this close |
+| `BrackenScaredMeters` | 6 | A Bracken or loot bug will not go for (or is put off from) a victim while another player within this many metres can see the victim or the thief |
 | `BrackenStealExtraSeconds` | 30 | Extra seconds added to the victim's death timer when they are stolen |
 | `LootBugCarryHeight` | 2.2 | How high (metres) above itself a loot bug holds the cocoon |
 | `LootBugRearUpDegrees` | 55 | How far a loot bug rears up while carrying (0 = stays on all fours, negative = tips the other way) |
@@ -263,7 +263,7 @@ Some 1.9.0 settings were renamed or replaced in 1.10.0 (the tables above already
 | `TrapdoorBurrowWebs` | true | Hang a few of the game's own spider webs on the walls inside the burrow and under the lid (seen when you are buried, or when the lid is open). Only with the burrow model (TrapdoorBurrowModel). |
 | `TrapdoorLidFollowsSpider` | true | The lid opens only as far as the spider is out of its burrow and rests on its back, and as the spider sinks a front leg reaches up and pulls the lid shut. Off = the lid snaps fully open or shut. |
 | `TrapdoorPeek` | true | Now and then, while someone is near a burrow but not on its trip-lines, the spider lifts its lid a crack for a second or two: a warning for sharp-eyed players. Needs TrapdoorLidFollowsSpider. |
-| `TrapdoorStunLetsGo` | true | Stunning a trapdoor spider that is holding someone at its lid (zap gun, stun grenade) makes it let go, the same as hitting it with a weapon does. |
+| `TrapdoorStunLetsGo` | true | Stunning a trapdoor spider that is holding someone at its lid, or a stalking spider that has grabbed someone (zap gun, stun grenade), makes it let go, the same as hitting it with a weapon does. |
 
 ### Rescue (`[Rescue]`)
 
@@ -303,7 +303,7 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `JumpingSpiders` | 2 | The most jumping spiders that can turn up outside in one day (0 = none). Needs LethalLib. Only the host's setting matters. |
 | `JumpingSpiderChance` | 40 | The chance (in percent), rolled each time you land, that jumping spiders can turn up on that moon at all. Only the host's setting matters. |
 | `JumpingSpiderRarity` | 30 | Its spawn weight among the moon's daytime creatures on a day when it can turn up; the game picks it like any other creature. Higher = more likely and sooner. Only the host's setting matters. |
-| `JumpingSpiderPrey` | true | A jumping spider hunts manticoils: it creeps up, pounces and eats its catch. It takes tulip snakes off players either way. Only the host's setting matters. |
+| `JumpingSpiderPrey` | true | A jumping spider hunts manticoils (and snare fleas that end up outdoors): it creeps up, pounces and eats its catch. It takes tulip snakes off players either way. Only the host's setting matters. |
 | `JumpingSpiderLatch` | true | After greeting you, it sometimes hops on to your head, rides there harmlessly for a few seconds and jumps off. Only the host's setting matters. |
 | `JumpingSpiderTrees` | true | On moons with trees, it sometimes leaps on to a trunk, hops between trunks and comes down again. Only the host's setting matters. |
 | `JumpingSpiderHunger` | true | It only hunts manticoils when it is hungry, and a good meal keeps it content for several minutes. Off = it hunts again a minute or two after every meal. Only the host's setting matters. |
@@ -335,7 +335,7 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `PetFetchPraiseRemembers` | true | A spider that was praised remembers it the next day. Only the host's setting matters. |
 | `PetFavourite` | true | A jumping spider that has become one of the crew may come to have a favourite. |
 | `PetFavouriteMopeSeconds` | 60 | How long it takes to get over a bad day (0 = it doesn't let it show). |
-| `PetFavouriteComfortCounts` | true | Comforting it counts toward who its favourite is. |
+| `PetFavouriteComfortCounts` | true | While it is sad, comforting it (E: Comfort) counts toward who its favourite is (once per crewmate each time it is sad; the favourite only changes on a later pet). It does not end the sadness. |
 
 ### Festive (`[Festive]`)
 
@@ -362,3 +362,27 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 |---|---|---|
 | `AbandonedCocoonInfectedChance` | 30 | Only with Wesley's Enemy Variants installed: the chance (in percent) that a cocoon left behind hatches something nastier than usual. 0 = never. Only the host's setting matters. |
 | `AbandonedCocoonInfectedBite` | 12 | How hard those bite (0 to 100). Only the host's setting matters. |
+
+## Added in 1.17.0
+
+### Thieves (`[Thieves]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `LootBugStealChancePercent` | 50 | Chance (0 to 100) that a loot bug that notices a hung victim goes for them. A loot bug that passes may try again later (see `ThiefRetrySeconds`). |
+| `LootBugNoticeMeters` | 25 | How close (in metres) a loot bug must be to a hung victim to notice them. |
+| `LootBugDropsScrap` | true | A loot bug carrying scrap may drop it to go for a hung victim instead. Turn off and loot bugs leave cocoons alone while they carry something. |
+| `ThiefNeedsSight` | true | A Bracken or loot bug only notices a hung victim it can see (or one very close by, see `ThiefCloseMeters`). Turn off to notice them by distance alone, even through walls and floors. |
+| `ThiefCloseMeters` | 6 | Advanced. Within this many metres (and on the same floor) a Bracken or loot bug notices a victim even without a clear view, and if it can see them from here it is more likely to go for them (see `ThiefCloseBonusPercent`). |
+| `ThiefCloseBonusPercent` | 30 | Advanced. Added to the steal chance when the Bracken or loot bug can see the victim from close by (`ThiefCloseMeters`). |
+| `ThiefRetrySeconds` | 20 | Advanced. A Bracken or loot bug that passed on a victim, or was put off (a player close by, no way through, took too long), tries again after this many seconds. |
+| `ThiefRetryBonusPercent` | 15 | Advanced. Added to the steal chance for every time this Bracken or loot bug has already passed on the same victim. |
+| `ThiefMaxTries` | 3 | After passing on the same victim this many times (or being put off this many times), a Bracken or loot bug gives up: it goes back to its nest and wanders as normal. |
+| `ThiefIgnoreSeconds` | 60 | After giving up, a Bracken or loot bug ignores that victim for this many seconds. After that it may notice them again and start over. |
+
+### Spider (`[Spider]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `HangMaxCeilingMeters` | 8 | A spider will not hang a victim in a room whose ceiling is higher than this many metres: it carries them to the nearest spot with a lower ceiling first (if there is none close by, it hangs them where it is, still low enough to cut down). Stops cocoons ending up out of reach in very tall rooms. 0 = no limit. Only the host's setting matters. |
+| `BehaviouralOverride` | false | Other mods' bunker spider variants built on the game's own bunker spider (for example Boom Variants' Wangerd and Wesley's Infected Bunker Spider) catch, wrap and hang players like this mod's spiders, keeping their own looks and extras; their own acid and spikes don't hurt someone they've caught. Spiders with their own code (Boom Variants' Garnice, Velvet, Palnij, Kabos) are never changed. Only the host's setting matters. |

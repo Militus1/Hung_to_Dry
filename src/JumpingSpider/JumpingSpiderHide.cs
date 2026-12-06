@@ -1,5 +1,7 @@
 // The jumping spider hides from the big dangerous creatures outside (forest keeper, puma, eyeless dog, giant sapsucker, Old Bird,
-// kidnapper fox, and the creatures of Wesley's Enemy Variants, see ModThreats). From an earth leviathan it leaps clear instead (QuakeUpdate). When one comes near it runs to a spot the creature cannot see, cloaks there (the Barber's speckle
+// kidnapper fox, and the creatures of Wesley's Enemy Variants, see ModThreats), and from the dangerous indoor ones when they are out
+// here too (the Masked walks out on its own; StarlancerAIFix lets the others live outdoors, see IsThreat). A hoarding bug out here it
+// just hops out of the way of (BugUpdate). From an earth leviathan it leaps clear instead (QuakeUpdate). When one comes near it runs to a spot the creature cannot see, cloaks there (the Barber's speckle
 // dissolve, like the stowaway) and stays hidden until the creature has gone, then fades back in. The host decides and announces it as a
 // mood (Hide = running, Hidden = cloaked, Unhide = fading back in); every game draws the fade from the mood's start time.
 using System.Collections.Generic;
@@ -16,19 +18,25 @@ namespace SpiderCocoon
         internal static float HideSpeed = 6f;        // running for cover
         internal static float HideRunMost = 8f;      // seconds it looks for cover before it cloaks where it is
         // (the earth leviathan is not hidden from: hiding behind a rock is no use against it. It is felt coming instead, see QuakeUpdate.)
-        // the game's class names: forest keeper, puma, eyeless dog, giant sapsucker, Old Bird, kidnapper fox
-        internal static readonly string[] Threats = { "ForestGiantAI", "PumaAI", "MouthDogAI", "GiantKiwiAI", "RadMechAI", "BushWolfEnemy" };
 
         private Vector3 hideAt; private bool hideSpot; private float nextThreatLook, threatSeenAt;
         private SkinnedMeshRenderer hideSkin; private float hideShown = 1f;
 
         private bool Hiding { get { return mood == Mood.Hide || mood == Mood.Hidden || mood == Mood.Unhide; } }
 
+        // By type, so another mod's creature built on one of the game's counts too.
+        // Outdoor: forest keeper, puma (Feiopar), eyeless dog, giant sapsucker, Old Bird, kidnapper fox.
+        // Indoor, when out here: Bracken, thumper, nutcracker, jester, coil-head, Barber, butler, mask hornets, Masked, Cadaver Bloom, and a
+        // grown maneater (not the baby). Not the harmless ones (hoarding bug: see BugUpdate; spore lizard, hygrodere, gunkfish, ghost girl,
+        // bunker spider), nor the snare flea, which it hunts (JumpingSpiderHunt.cs).
         private static bool IsThreat(EnemyAI e)
         {
             if (e == null || e.isEnemyDead) return false;
-            string n = e.GetType().Name;
-            for (int i = 0; i < Threats.Length; i++) if (n == Threats[i]) return true;
+            if (e is ForestGiantAI || e is PumaAI || e is MouthDogAI || e is GiantKiwiAI || e is RadMechAI || e is BushWolfEnemy) return true;
+            if (e is FlowermanAI || e is CrawlerAI || e is NutcrackerEnemyAI || e is JesterAI || e is SpringManAI || e is ClaySurgeonAI
+                || e is ButlerEnemyAI || e is ButlerBeesEnemyAI || e is MaskedPlayerEnemy || e is CadaverBloomAI) return true;
+            CaveDwellerAI maneater = e as CaveDwellerAI;
+            if (maneater != null) return maneater.adultContainer != null && maneater.adultContainer.activeSelf;
             return ModThreats.Is(e.enemyType);
         }
 
@@ -39,6 +47,9 @@ namespace SpiderCocoon
             foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
             {
                 if (!IsThreat(e)) continue;
+                // only one on its own side of the facility doors: with StarlancerAIFix an outdoor creature that spawns indoors
+                // stays there, and one in the rooms below is no threat however near it is through the floor
+                if (e.isOutside != isOutside) continue;
                 float d = Vector3.Distance(e.transform.position, transform.position);
                 if (d < bd) { bd = d; best = e; }
             }
@@ -188,7 +199,9 @@ namespace SpiderCocoon
             foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
             {
                 SandWormAI w = e as SandWormAI;
-                if (w == null || w.isEnemyDead) continue;
+                // an earth leviathan indoors (StarlancerAIFix lets one live in the facility) is far below: FromWorm measures flat, so
+                // without this one passing under the spider down there would make it leap
+                if (w == null || w.isEnemyDead || w.isOutside != isOutside) continue;
                 float d = FromWorm(w, transform.position);
                 // coming up (the rumble before it bursts out, or already out): anywhere near its path; still underground: close by
                 if ((w.inEmergingState || w.emerged) ? d < DangerRadius : d < FeelRange) { worm = w; break; }
@@ -215,9 +228,59 @@ namespace SpiderCocoon
             leapDur = Mathf.Clamp(bestLen / LeapSpeed, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
             hopping = true;
             if (agent != null) agent.enabled = false;
+            if (FaceDangers) FaceWhileLeaping(worm.transform.position);   // it keeps its eyes on it (JumpingSpiderSideways.cs)
             SetMood(Mood.Hop);
             quakeRest = Time.time + 1.5f;
             Plugin.Dbg("Jumping Spider: feels an earth leviathan " + (worm.inEmergingState ? "coming up" : worm.emerged ? "out" : "under the ground") + " and leaps " + bestLen.ToString("0.0") + " m clear.");
+            return true;
+        }
+
+        // ---- a hoarding bug: it hops a few metres out of its way (host) ----
+        internal static float BugRange = 5f;         // a hoarding bug this near (on its side of the doors) and it hops off
+        internal static float BugSafe = 8f;          // where it hops to: at least this far from the bug (flat)
+        private float nextBugLook, bugRest;
+
+        // Host, every frame, from AttackUpdate. True = it has hopped.
+        private bool BugUpdate()
+        {
+            if (Time.time < nextBugLook || Time.time < bugRest) return false;
+            nextBugLook = Time.time + 0.3f;
+            bool free = mood == Mood.Calm || mood == Mood.Greet || mood == Mood.Annoyed || mood == Mood.Help || mood == Mood.Stalk || InDance;
+            if (!free || stunNormalizedTimer > 0f || RoundManager.Instance == null) return false;
+            HoarderBugAI bug = null; float bd = BugRange;
+            foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
+            {
+                HoarderBugAI h = e as HoarderBugAI;
+                if (h == null || h.isEnemyDead || h.isOutside != isOutside) continue;
+                float d = Vector3.Distance(h.transform.position, transform.position);
+                if (d < bd) { bd = d; bug = h; }
+            }
+            if (bug == null) return false;
+            Vector3 from = transform.position, best = from; float bestLen = float.MaxValue;
+            float[] rings = { 5f, 7f, 9f, 11f };
+            for (int r = 0; r < rings.Length; r++)
+                for (int a = 0; a < 12; a++)
+                {
+                    float ang = (a + (r % 2) * 0.5f) * 30f * Mathf.Deg2Rad;
+                    NavMeshHit h;
+                    if (!NavMesh.SamplePosition(from + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rings[r], out h, 2.5f, NavMesh.AllAreas)) continue;
+                    Vector3 d = h.position - from;
+                    if (d.y > 4f || d.y < -6f || Flat(h.position, bug.transform.position) < BugSafe) continue;
+                    float len = d.magnitude;
+                    if (len >= bestLen || !ArcClear(from, h.position, HopArc(from, h.position))) continue;
+                    best = h.position; bestLen = len;
+                }
+            bugRest = Time.time + 2f;
+            if (bestLen == float.MaxValue) return false;          // nowhere clear to hop to: look again in a moment
+            helping = false; pouncing = false; prey = null; dancer = null; jamBox = null; watching = null; looking = null;
+            moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+            leapFrom = from; leapTo = best;
+            leapDur = Mathf.Clamp(bestLen / LeapSpeed, 0.45f, 1.2f); leapArc = HopArc(leapFrom, leapTo);
+            hopping = true;
+            if (agent != null) agent.enabled = false;
+            if (FaceDangers) FaceWhileLeaping(bug.transform.position);   // it keeps its eyes on it (JumpingSpiderSideways.cs)
+            SetMood(Mood.Hop);
+            Plugin.Dbg("Jumping Spider: a hoarding bug " + bd.ToString("0.0") + " m away, it hops " + bestLen.ToString("0.0") + " m out of its way.");
             return true;
         }
 

@@ -17,6 +17,7 @@ namespace SpiderCocoon
         internal static float RecallSpeed = 9f;      // how fast it runs back to the ship (a walk is 2.7)
         internal static float BoardRange = 2.5f;     // this near its spot below the catwalk railing (flat) it jumps up and goes in
         internal static float LastLeapAfter = 4.5f;  // seconds after the ship starts leaving (it lifts off at about 5): still out, it boards anyway
+        internal static float LastLeapWait = 0.4f;   // ...but a leap already in the air may land first, for up to this long
         internal static float LastLeapRange = 30f;   // ...with a leap in plain sight if this near the doors, otherwise it cloaks
         internal const int Longest = 16;
         internal const string RenameName = "HungToDry.JumpingSpiderName";
@@ -56,7 +57,7 @@ namespace SpiderCocoon
                 leavingSince = Time.time; roaming.Recalled = true;
                 Plugin.Dbg("Jumping Spider: the ship is leaving, " + Name + " runs for it (" + Vector3.Distance(roaming.transform.position, Stowaway.DoorOutside()).ToString("0") + " m from the doors).");
             }
-            if (Time.time - leavingSince >= LastLeapAfter) Stowaway.LastLeap(roaming);
+            if (Time.time - leavingSince >= LastLeapAfter && (!roaming.MidLeap || Time.time - leavingSince >= LastLeapAfter + LastLeapWait)) Stowaway.LastLeap(roaming);   // a leap in the air lands first
         }
 
         // the named stowaway has hopped out: this creature carries the name now
@@ -86,7 +87,8 @@ namespace SpiderCocoon
             if (Named) Net.Chat(news);
             Name = ""; roaming = null; roams = false; PetId = None;
             SpiderFavourite.Forget(); SpiderFavourite.Send();      // its favourite goes with it
-            Stowaway.SendSoon();
+            Unlabel();
+            Stowaway.SendNow();
         }
 
         // fired, or a save started afresh
@@ -131,6 +133,7 @@ namespace SpiderCocoon
                     return;
                 }
                 if (!SpiderPetStore.Present) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (DawnLib is not installed)."); return; }
+                if (!Plugin.JumpingSpiderStowaway.Value) { Plugin.Dbg("Jumping Spider: stowaways are switched off, the saved stowaway is left as it was."); return; }   // it was not loaded, so saving now would wipe it
                 bool aboard = Named && Stowaway.Taken;
                 if (!SpiderPetStore.Write(Name, aboard, Named ? SpiderFavourite.Blob() : "")) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (no DawnLib save storage yet)."); return; }
                 if (Named) Plugin.Dbg("Jumping Spider: saved " + Name + (aboard ? " (aboard)" : " (not aboard)") + " for " + g.currentSaveFileName + ".");
@@ -246,7 +249,9 @@ namespace SpiderCocoon
         // from the stowaway's message (clients)
         internal static void Heard(string name, ulong pet)
         {
-            Name = name ?? ""; PetId = pet;
+            Name = name ?? "";
+            if (labelled != None && (Name.Length == 0 || labelled != pet)) Unlabel();
+            PetId = pet;
             Label();
         }
 
@@ -261,6 +266,16 @@ namespace SpiderCocoon
             node.headerText = Name; node.subText = "The crew's jumping spider"; node.nodeType = 0;
             labelled = PetId;
         }
+
+        // the name is gone (it died, or was left behind): the creature that carried it scans as a plain jumping spider again
+        private static void Unlabel()
+        {
+            JumpingSpiderAI a = labelled != None ? JumpingSpiderAI.Find(labelled) : null;
+            labelled = None;
+            ScanNodeProperties node = a != null ? a.GetComponentInChildren<ScanNodeProperties>(true) : null;
+            if (node == null) return;
+            node.headerText = "Jumping Spider"; node.subText = ""; node.nodeType = 1;     // as JumpingSpiderEnemy.cs sets it up
+        }
     }
 
     [HarmonyPatch(typeof(GameNetworkManager), nameof(GameNetworkManager.SaveGame))]
@@ -270,7 +285,7 @@ namespace SpiderCocoon
     }
 
     // pressing Enter while naming: the line is the name, not a chat message
-    [HarmonyPatch(typeof(HUDManager), "SubmitChat_performed")]
+    [HarmonyPatch(typeof(HUDManager), nameof(HUDManager.SubmitChat_performed))]
     internal static class SpiderPetSubmitPatch
     {
         private static bool Prefix(HUDManager __instance, UnityEngine.InputSystem.InputAction.CallbackContext context)
@@ -284,6 +299,9 @@ namespace SpiderCocoon
     {
         internal bool Recalled;     // host: the ship is leaving, it runs back
 
+        internal bool MidLeap { get { return InFlight || mood == Mood.Landed; } }                        // host: a leap still finishing
+        internal bool Settled { get { return !MidLeap && mood != Mood.Latch && mood != Mood.Perch; } }   // host: on its own feet on the ground
+
         internal static JumpingSpiderAI Find(ulong id) { JumpingSpiderAI a; return All.TryGetValue(id, out a) && a != null ? a : null; }
 
         // Host, every frame, from AttackUpdate. True = the run back has dealt with this frame.
@@ -291,13 +309,14 @@ namespace SpiderCocoon
         {
             if (!Recalled) return false;
             if (InFlight || mood == Mood.Landed || mood == Mood.Latch) return false;     // a leap finishes; a ride may carry it in
-            if (mood == Mood.Perch) { ComeDown("the ship is leaving"); return true; }
+            if (mood == Mood.Perch) { ComeDown("the ship is leaving"); onHull = hullHas = shelterHas = shelterIn = false; return true; }   // (as HullPerch does: its spot is free for others)
             if (mood != Mood.Calm)
             {
                 helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null;
                 victim = null; watching = null; looking = null; fleeUntil = 0f;
                 SetMood(Mood.Calm);
             }
+            if (shelterHas || hullHas || onHull) { onHull = hullHas = shelterHas = shelterIn = false; }   // running home: its storm shelter is free for others
             Unburden();
             Vector3 home = Stowaway.HomeSpot();
             if (home != Vector3.zero && Flat(transform.position, home) < SpiderPet.BoardRange && Mathf.Abs(home.y - transform.position.y) < 2f) Stowaway.RunIn(this);

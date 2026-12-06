@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.17.0
+The jumping spider gets about a lot more, thieves think before they steal, and Hung to Dry gets along better with other mods. Everyone in the lobby needs 1.17.0.
+
+**Jumping spider**
+- **Meteor showers:** it runs for shelter under the ship, and leaps clear of a meteor coming down near it, even mid-meal.
+- **Light on its feet:** it can leap sideways and backwards, and dodges mines, meteors and the Earth Leviathan facing the danger.
+- **Minds its neighbours:** it hops out of a loot bug's way, and only worries about monsters on its own side of the doors.
+- **Explorer:** it wanders up to the main entrance and fire exits, keeps track of where it has been and heads somewhere new.
+- **Roof rider:** it may sit on the roof of the Company Cruiser, or on the ship's roof keeping watch.
+- **Bigger ships:** with Wider Ship Mod or 2 Story Ship it finds its way around the new rooms, naps in side rooms, looks out from upstairs and sits by the windows.
+- **Snacks:** it also eats snare fleas that end up outdoors (`JumpingSpiderPrey`).
+- **Comfort:** each crewmate can comfort it once while it is sad, and it counts toward its favourite (`PetFavouriteComfortCounts`).
+
+**Thieves**
+- **Second thoughts:** a Bracken or loot bug that passes on a victim may come back and try again, and gives up and goes home after a few tries (`ThiefRetrySeconds`, `ThiefMaxTries` and more in `[Thieves]`).
+- **Eyes, not radar:** thieves notice a victim they can see, not through walls (`ThiefNeedsSight`).
+- **Loot bugs get their own settings:** chance, notice range, and whether they drop scrap for a cocoon (`LootBugStealChancePercent`, `LootBugNoticeMeters`, `LootBugDropsScrap`).
+- A stolen cocoon now lands in the same spot for everyone.
+
+**Wrapped players**
+- **Within reach:** a spider in a very tall room carries its victim somewhere with a lower ceiling before hanging them (`HangMaxCeilingMeters`), and cocoons hang at a steadier height.
+- **Left alone:** the Butler, Ghost Girl, Jester, Masked, kidnapper fox, Old Bird and stingrays no longer count or pick a wrapped player. Turrets, explosions, Old Bird stomps and the Earth Leviathan only hurt a wrapped player at the cocoon. A wrapped player can't drown, be run over or be hurt in a Cruiser crash, and can't open doors or use things.
+- Getting wrapped closes the terminal and ends a ladder climb.
+
+**Other mods**
+- **Other mods' bunker spiders:** turn on `BehaviouralOverride` to have spiders built on the game's own one (such as Boom Variants' Wangerd or Wesley's Infected Bunker Spider) catch and wrap players like ours.
+- **Boom Variants:** Velvet's webs don't hold someone who is already wrapped.
+- **Fair AI:** its turrets leave wrapped players alone.
+- **LethalBots is not supported.**
+
+**Fixes**
+- Buried trapdoor spiders no longer look like they're above ground to other players.
+- Stunning a stalking spider makes it let go (`TrapdoorStunLetsGo`).
+- A spider killed while up a tree, on the ceiling or buried no longer leaves its body hidden or see-through, and a Masked caught in a trapdoor tug of war moves again if the spider dies.
+- A player who leaves while wrapped, or while venomed, is cleaned up properly, and old cocoons are forgotten when you leave a lobby.
+- Your own config file keeps your values when you play in someone else's lobby.
+- Stowaway, pet and festive hat fixes, including after re-hosting.
+- **Under the hood:** less reflection and a lot of tidying. Nothing should play any differently.
+
 ## 1.16.0
 Better manners alongside other mods, plus everything from 1.15.1 (which was only on GitHub). Everyone in the lobby needs 1.16.0.
 

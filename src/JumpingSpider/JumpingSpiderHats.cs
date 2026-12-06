@@ -226,14 +226,14 @@ namespace SpiderCocoon
         }
     }
 
-    [HarmonyPatch(typeof(StartOfRound), "Awake")]
+    [HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.Awake))]
     internal static class FestiveHatFillPatch
     {
         private static void Postfix(StartOfRound __instance) { try { HatItemMaker.FillFromGame(__instance); } catch (Exception e) { Plugin.Log.LogWarning("Festive hats: " + e.Message); } }
     }
 
     // every hat that appears gets its look (the materials need the game's own loaded first)
-    [HarmonyPatch(typeof(GrabbableObject), "Start")]
+    [HarmonyPatch(typeof(GrabbableObject), nameof(GrabbableObject.Start))]
     internal static class FestiveHatStartPatch
     {
         private static void Postfix(GrabbableObject __instance)
@@ -275,6 +275,7 @@ namespace SpiderCocoon
         internal static void Tick()
         {
             if (failed) return;
+            if (Stowaway.Ship == null) { if (worn != null || wornId != 0) { worn = null; wornId = 0; } return; }   // between games: nothing to wear it on (a stale hat would fail the host's tick)
             try
             {
                 if (Net.IsHost) HostTick();
@@ -488,16 +489,16 @@ namespace SpiderCocoon
         }
     }
 
-    [HarmonyPatch(typeof(Stowaway), "Draw")]
+    [HarmonyPatch(typeof(Stowaway), nameof(Stowaway.Draw))]
     internal static class HatWearDrawPatch { private static void Postfix() { HatWear.Tick(); } }
 
-    [HarmonyPatch(typeof(GrabbableObject), "LateUpdate")]
+    [HarmonyPatch(typeof(GrabbableObject), nameof(GrabbableObject.LateUpdate))]
     internal static class HatWearLatePatch { private static void Postfix(GrabbableObject __instance) { if (HatWear.IsWorn(__instance)) HatWear.Place(); } }
 
-    [HarmonyPatch(typeof(StartOfRound), "Start")]
+    [HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.Start))]
     internal static class HatWearResetPatch { private static void Postfix() { HatWear.Reset(); } }
 
-    [HarmonyPatch(typeof(GameNetworkManager), "SaveItemsInShip")]
+    [HarmonyPatch(typeof(GameNetworkManager), nameof(GameNetworkManager.SaveItemsInShip))]
     internal static class HatWearSavePatch
     {
         private static void Prefix(out Vector3? __state) { __state = null; try { __state = HatWear.SaveMoveOut(); } catch (Exception) { } }

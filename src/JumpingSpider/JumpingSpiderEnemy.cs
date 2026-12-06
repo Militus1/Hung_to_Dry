@@ -137,7 +137,7 @@ namespace SpiderCocoon
             gameObject.hideFlags = HideFlags.None;
             var born = gameObject.GetComponent<Unity.Netcode.NetworkObject>();        // the copy keeps the hidden-prefab flags otherwise
             base.Start();
-            if (NetworkObject != null) All[NetworkObjectId] = this;
+            if (NetworkObject != null) { Prune(); All[NetworkObjectId] = this; }
             try { if (model != null) life = new SpiderLife(model.transform, legs, born != null ? born.NetworkObjectId : 0UL); }
             catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: no idle movement (" + e.Message + ")"); }
             Plugin.Dbg("Jumping Spider: appeared at " + transform.position.ToString("F1") + " (model=" + HasModel + ", owner=" + IsOwner + ", onNavMesh=" + (agent != null && agent.enabled && agent.isOnNavMesh) + ", AI nodes=" + (allAINodes != null ? allAINodes.Length : 0) + ", renderers=" + GetComponentsInChildren<Renderer>(true).Length + ").");
@@ -150,7 +150,14 @@ namespace SpiderCocoon
         internal static float TurnRate = 200f;           // degrees per second
         private const float WalkSpeed = 2.7f, SendEvery = 0.05f, PlayBehind = 0.12f;
         internal const string MoveName = "HungToDry.JumpingSpiderMove";
-        internal static readonly Dictionary<ulong, JumpingSpiderAI> All = new Dictionary<ulong, JumpingSpiderAI>();   // every jumper seen, by network id (destroyed ones read as null)
+        internal static readonly Dictionary<ulong, JumpingSpiderAI> All = new Dictionary<ulong, JumpingSpiderAI>();   // every jumper seen, by network id (destroyed ones read as null until pruned)
+        private static readonly List<ulong> dropIds = new List<ulong>();
+        private static void Prune()      // destroyed ones out (each new jumper does this, so the list never outgrows the jumpers there are)
+        {
+            dropIds.Clear();
+            foreach (KeyValuePair<ulong, JumpingSpiderAI> e in All) if (e.Value == null) dropIds.Add(e.Key);
+            foreach (ulong k in dropIds) All.Remove(k);
+        }
         private struct Snap { public float T; public Vector3 P; public float Yaw; }
         private readonly List<Snap> snaps = new List<Snap>();
         private PlayerControllerB watching;
@@ -183,7 +190,8 @@ namespace SpiderCocoon
                 float off = Quaternion.Angle(Quaternion.Euler(0f, transform.eulerAngles.y, 0f), to);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, to, TurnRate * Time.deltaTime);
                 // walking: slow down while still facing well away from where it is going, so it does not slide sideways
-                if (watching == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm && !Recalled) agent.speed = WalkSpeed * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
+                // (running for shelter it keeps its running speed, slowed the same way)
+                if (watching == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm && !Recalled) agent.speed = (ShelterRun ? ShelterSpeed : WalkSpeed) * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
             }
             if (Time.time >= nextSend) { nextSend = Time.time + SendEvery; SendMove(); }
         }
@@ -296,12 +304,10 @@ namespace SpiderCocoon
                     {
                         nextMove = Time.time + UnityEngine.Random.Range(4f, 10f);
                         if (!StowWeather.WalkToShip(this))           // flood or eclipse: its wandering leans toward the ship
-                        for (int tries = 0; tries < 20; tries++)
                         {
-                            GameObject n = allAINodes[UnityEngine.Random.Range(0, allAINodes.Length)];
-                            if (n == null) continue;
-                            float d = Vector3.Distance(n.transform.position, transform.position);
-                            if (d > 6f && d < 30f && SetDestinationToPosition(n.transform.position, true)) break;
+                            // the AI nodes, and the spots on the way to the doors (JumpingSpiderEntrances.cs); one it has not been to
+                            // yet first (JumpingSpiderVisits.cs)
+                            WalkSomewhereNew(EntranceSpots.RoamPoints(allAINodes));
                         }
                     }
                 }

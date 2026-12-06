@@ -294,10 +294,10 @@ namespace SpiderCocoon
         }
     }
 
-    [HarmonyLib.HarmonyPatch(typeof(GrabbableObject), "LateUpdate")]
+    [HarmonyLib.HarmonyPatch(typeof(GrabbableObject), nameof(GrabbableObject.LateUpdate))]
     internal static class SpiderFetchLatePatch { private static void Postfix(GrabbableObject __instance) { if (__instance == SpiderFetch.Item) SpiderFetch.Place(); } }
 
-    [HarmonyLib.HarmonyPatch(typeof(StartOfRound), "Start")]
+    [HarmonyLib.HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.Start))]
     internal static class SpiderFetchResetPatch { private static void Postfix() { SpiderFetch.Reset(); } }
 
     public partial class JumpingSpiderAI

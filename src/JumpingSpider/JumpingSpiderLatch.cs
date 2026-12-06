@@ -70,7 +70,7 @@ namespace SpiderCocoon
 
         private bool BeginLatch(PlayerControllerB p)
         {
-            if (agent == null || !agent.enabled || !agent.isOnNavMesh || Ridden(p)) return false;
+            if (agent == null || !agent.enabled || !agent.isOnNavMesh || Ridden(p) || p.inVehicleAnimation) return false;   // not on someone sitting in a cruiser
             if (Vector3.Distance(p.transform.position, transform.position) > LeapReach + 1f || !Clear(p)) return false;
             victim = p; watching = p; looking = null; hopping = false; dislodged = false; riderOutside = p.transform.position;
             riderLast = p.transform.position; riderVel = Vector3.zero; airAt = -99f;
@@ -122,6 +122,7 @@ namespace SpiderCocoon
             if (air) { string danger = JetDanger(p); if (danger != null) Bail(danger); return; }
             if (Time.time - airAt < 0.7f && p != null && p.isPlayerControlled && !p.isPlayerDead) return;   // just landed: a moment to steady itself
             if (p == null || !p.isPlayerControlled || p.isPlayerDead) GetOff("the player is gone");
+            else if (p.inVehicleAnimation) RiderInCar(p);                     // sat down in a cruiser: up on its roof (JumpingSpiderCruiser.cs)
             else if (Cocoon.IsCocooned(p)) GetOff("the player is wrapped");
             else if (p.isInHangarShipRoom && !p.isInsideFactory && Stowaway.TryRideIn(this, p)) return;
             else if (p.isInsideFactory || p.isInHangarShipRoom) GetOff("the player went inside");
@@ -149,10 +150,9 @@ namespace SpiderCocoon
         private void JumpOff()
         {
             Vector3 from = transform.position, pp = victim.transform.position;
-            DoublewingAI bird = null; float bd = 16f;
-            foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
+            EnemyAI bird = null; float bd = 16f;
+            foreach (EnemyAI d in RoundManager.Instance.SpawnedEnemies)
             {
-                DoublewingAI d = e as DoublewingAI;
                 if (!Plugin.JumpingSpiderPrey.Value || !Hungry || !Catchable(d)) continue;
                 float far = Vector3.Distance(PreyAt(d), from);
                 if (far < bd && far > 3f && ArcClear(from, Ground(PreyAt(d), 6f), 1.8f)) { bd = far; bird = d; }
@@ -164,7 +164,7 @@ namespace SpiderCocoon
                 leapFrom = from; leapTo = Ground(PreyAt(bird), 6f);
                 leapDur = Mathf.Clamp(bd / 10f, 0.5f, 1.1f); leapArc = 1.8f + 0.12f * bd;
                 SetMood(Mood.Pounce);
-                Plugin.Dbg("Jumping Spider: springs off at a manticoil (" + bd.ToString("0.0") + " m).");
+                Plugin.Dbg("Jumping Spider: springs off at a " + PreyName(bird) + " (" + bd.ToString("0.0") + " m).");
                 return;
             }
             ignored = victim; ignoreSince = Time.time;

@@ -8,7 +8,7 @@ using UnityEngine;
 namespace SpiderCocoon
 {
     // notes when a tulip snake gets on to somebody, so a spider can leave a fresh one alone for a while
-    [HarmonyLib.HarmonyPatch(typeof(FlowerSnakeEnemy), "SetClingToPlayer")]
+    [HarmonyLib.HarmonyPatch(typeof(FlowerSnakeEnemy), nameof(FlowerSnakeEnemy.SetClingToPlayer))]
     internal static class JumpingSpiderClingPatch
     {
         private static void Postfix(FlowerSnakeEnemy __instance) { JumpingSpiderAI.NoteCling(__instance); }

@@ -1,4 +1,4 @@
-// The jumping spider and manticoils. Every so often a calm spider picks one that is on or near the ground, creeps up on it, crouches and
+// The jumping spider and manticoils (and snare fleas that have come outdoors, which StarlancerAIFix allows). Every so often a calm spider picks one that is on or near the ground, creeps up on it, crouches and
 // pounces where it is heading. A catch rides in its mouth (JumpingSpiderCarry.cs) while it stands and eats; a miss just means trying again
 // later. The host decides everything.
 using System;
@@ -14,10 +14,11 @@ namespace SpiderCocoon
         internal static float EatSeconds = 8f, CoilSeconds = 0.6f, PounceReach = 8f;
         private const float PreyHigh = 3.5f, StalkSpeed = 2.2f, GiveUpAfter = 30f;
 
-        private DoublewingAI prey; private float huntAt, preyHighFor, nextPreyLook; private bool pouncing, caught;
+        // the prey: a manticoil (DoublewingAI) or a snare flea (CentipedeAI); see Catchable
+        private EnemyAI prey; private float huntAt, preyHighFor, nextPreyLook; private bool pouncing, caught;
 
         // its appetite (host): 0 = full, 100 = starving. It hunts manticoils from HungryAt; a catch fills it up.
-        internal static float HungryAt = 50f, BirdFills = 55f, SnakeFills = 20f;
+        internal static float HungryAt = 50f, BirdFills = 55f, SnakeFills = 20f, FleaFills = 35f;
         private float hunger = -1f;
 
         private void GetHungrier()
@@ -31,12 +32,23 @@ namespace SpiderCocoon
         private Vector3 preyLast, preyVel;
 
         // where the bird is drawn (the animation lifts its body well above the object itself)
-        private static Vector3 PreyAt(DoublewingAI d) { return d.Body != null ? d.Body.position : d.transform.position; }
-
-        private bool Catchable(DoublewingAI d)
+        private static Vector3 PreyAt(EnemyAI e)
         {
-            if (d == null || d.isEnemyDead || !d.isOutside) return false;
-            return PreyAt(d).y - transform.position.y < PreyHigh && transform.position.y - PreyAt(d).y < 6f;
+            DoublewingAI d = e as DoublewingAI;
+            return d != null && d.Body != null ? d.Body.position : e.transform.position;
+        }
+
+        private static string PreyName(EnemyAI e) { return e is CentipedeAI ? "snare flea" : "manticoil"; }
+
+        // Something it can catch, on its own side of the doors and on or near the ground. A snare flea counts only while it is loose:
+        // not up on a ceiling and not on somebody's head (outdoors the game kills a flea the moment it grabs a player anyway).
+        private bool Catchable(EnemyAI e)
+        {
+            if (e == null || e.isEnemyDead || e.isOutside != isOutside) return false;
+            CentipedeAI flea = e as CentipedeAI;
+            if (flea != null) { if (flea.clingingToCeiling || flea.clingingToPlayer != null) return false; }
+            else if (!(e is DoublewingAI)) return false;
+            return PreyAt(e).y - transform.position.y < PreyHigh && transform.position.y - PreyAt(e).y < 6f;
         }
 
         private bool LookForPrey()
@@ -44,26 +56,26 @@ namespace SpiderCocoon
             if (!Plugin.JumpingSpiderPrey.Value || !Hungry || Time.time < huntAt || Time.time < nextPreyLook || Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f) return false;
             nextPreyLook = Time.time + 1f;
             if (huntAt <= 0f) { huntAt = Time.time + UnityEngine.Random.Range(10f, 30f); return false; }   // not the moment it appears
-            DoublewingAI best = null; float bd = HuntRange;
+            EnemyAI best = null; float bd = HuntRange;
             foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
             {
-                DoublewingAI d = e as DoublewingAI;
-                if (!Catchable(d)) continue;
-                float far = Vector3.Distance(PreyAt(d), transform.position);
-                if (far < bd) { bd = far; best = d; }
+                if (!Catchable(e)) continue;
+                float far = Vector3.Distance(PreyAt(e), transform.position);
+                if (far < bd) { bd = far; best = e; }
             }
             if (best == null) return false;
             prey = best; preyLast = PreyAt(best); preyVel = Vector3.zero; preyHighFor = 0f; caught = false; hopping = false;
             SetMood(Mood.Stalk);
-            Plugin.Dbg("Jumping Spider: spots a manticoil " + bd.ToString("0.0") + " m away, creeps up on it.");
+            Plugin.Dbg("Jumping Spider: spots a " + PreyName(best) + " " + bd.ToString("0.0") + " m away, creeps up on it.");
             return true;
         }
 
         private void GiveUp(string why)
         {
+            string what = prey != null ? PreyName(prey) : "prey";
             prey = null; huntAt = Time.time + 20f; nextMove = 0f;
             SetMood(Mood.Calm);
-            Plugin.Dbg("Jumping Spider: gives up on the manticoil (" + why + ").");
+            Plugin.Dbg("Jumping Spider: gives up on the " + what + " (" + why + ").");
         }
 
         private void FollowPrey()
@@ -118,7 +130,7 @@ namespace SpiderCocoon
             caught = false; pouncing = true; moveTowardsDestination = false;
             agent.enabled = false;
             SetMood(Mood.Pounce);
-            Plugin.Dbg("Jumping Spider: pounces at the manticoil (" + len.ToString("0.0") + " m).");
+            Plugin.Dbg("Jumping Spider: pounces at the " + PreyName(prey) + " (" + len.ToString("0.0") + " m).");
         }
 
         // in the air
@@ -126,12 +138,12 @@ namespace SpiderCocoon
         {
             if (caught || prey == null || prey.isEnemyDead || t < 0.55f || Vector3.Distance(at + Vector3.up * 0.6f, PreyAt(prey)) > 2.4f) return;
             caught = true;
-            Feed(BirdFills);
+            Feed(prey is CentipedeAI ? FleaFills : BirdFills);
             var one = new System.Collections.Generic.List<EnemyAI> { prey };
             Grab(one, EatSeconds + LandTime + (1f - t) * leapDur);
             try { prey.HitEnemyOnLocalClient(10, Vector3.zero, null, true); if (!prey.isEnemyDead) prey.KillEnemyOnOwnerClient(false); }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the catch went wrong: " + e.Message); }
-            Plugin.Dbg("Jumping Spider: catches the manticoil.");
+            Plugin.Dbg("Jumping Spider: catches the " + PreyName(prey) + ".");
         }
 
         // landed after a pounce: eat, or shrug it off

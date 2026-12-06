@@ -4,6 +4,7 @@
 // the host and blow 1.7 s later, blinking and beeping faster. Neither counts creatures, so a jumper never sets one off, but the
 // blast (Landmine.SpawnExplosion) hurts creatures within 4.5 m. A jumper within DangerRange of a primed mine leaps to a spot at
 // least SafeFrom away (the earth leviathan leap, QuakeUpdate); one riding on a player's head leaps off away from it (the jetpack bail).
+// A meteor about to land (JumpingSpiderMeteors.cs) is dodged the same way, but clear of its own, wider kill zone (its size in metres).
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -18,28 +19,54 @@ namespace SpiderCocoon
         internal static float MineSafe = 9f;        // to a spot at least this far from it (the blast reaches 4.5 m)
         private float nextMineLook, mineRest;
 
+        internal static float[] MineRings = { 6f, 8f, 10f, 13f };
+        internal static float[] MeteorRings = { 6f, 9f, 12f, 15f, 18f };   // a big meteor's kill zone is wider than a mine's blast
+
+        // A primed mine within r of p (flat), or p inside the kill zone of a meteor about to land (its own size: r is not used).
+        // safe = how far from 'at' a spot must be.
+        private static bool Danger(Vector3 p, float r, out Vector3 at, out string what, out float safe)
+        {
+            what = "hears a mine beep"; safe = MineSafe;
+            if (MineWatch.Near(p, r, out at)) return true;
+            what = "sees a meteor coming down";
+            return MeteorWatch.Near(p, out at, out safe);
+        }
+
         // Host, every frame, from AttackUpdate. True = it has leapt.
         private bool MineUpdate()
         {
             if (Time.time < nextMineLook || Time.time < mineRest) return false;
             nextMineLook = Time.time + 0.15f;
-            if (!MineWatch.Any() || InFlight || mood == Mood.Perch || mood == Mood.Eat || stunNormalizedTimer > 0f) return false;
-            Vector3 from = transform.position, mine;
+            bool mines = MineWatch.Any(), meteors = MeteorWatch.Any();           // (both looked at: each keeps its own list)
+            if (!(mines || meteors) || InFlight || stunNormalizedTimer > 0f) return false;
+            Vector3 from = transform.position, mine; string what; float safe;
+            // eating (8 s on the spot): only a meteor coming down on it makes it leave the meal (a mine it lets be, as before)
+            if (mood == Mood.Eat && !(meteors && MeteorWatch.Near(from, out mine, out safe))) return false;
+            bool wasEating = mood == Mood.Eat;
+            if (mood == Mood.Perch)
+            {   // on a wall, trunk or ledge in a meteor's way: down first, then (next look, on the ground) the leap clear
+                if (!meteors || !MeteorWatch.Near(from, out mine, out safe)) return false;
+                ComeDown("a meteor is coming down " + Flat(from, mine).ToString("0.0") + " m away");
+                onHull = hullHas = shelterHas = shelterIn = false;           // (as RecallUpdate does: its spot is free for others)
+                mineRest = Time.time + 0.2f;
+                return true;
+            }
             if (mood == Mood.Latch)
             {
-                if (victim == null || !MineWatch.Near(victim.transform.position, MineDanger, out mine)) return false;
+                if (victim == null || !Danger(victim.transform.position, MineDanger, out mine, out what, out safe)) return false;
                 Vector3 away = victim.transform.position - mine; away.y = 0f;
                 if (away.sqrMagnitude < 0.25f) { away = -victim.transform.forward; away.y = 0f; }
-                Vector3 land = BelowRider(victim.transform.position + away.normalized * MineSafe);
+                Vector3 land = BelowRider(victim.transform.position + away.normalized * Mathf.Max(MineSafe, safe - Flat(victim.transform.position, mine)));
                 fleeUntil = Time.time + 4f; fleeFrom = mine;
                 StartExit(from, land, 0.6f, 1.2f);
                 mineRest = Time.time + 2f;
-                Plugin.Dbg("Jumping Spider: hears a mine beep under " + victim.playerUsername + " and leaps off their head, " + Vector3.Distance(from, land).ToString("0.0") + " m clear.");
+                Plugin.Dbg("Jumping Spider: " + what + " by " + victim.playerUsername + " and leaps off their head, " + Vector3.Distance(from, land).ToString("0.0") + " m clear.");
                 return true;
             }
-            if (!MineWatch.Near(from, MineDanger, out mine)) return false;
-            Vector3 best = from; float bestLen = float.MaxValue;
-            float[] rings = { 6f, 8f, 10f, 13f };
+            if (!Danger(from, MineDanger, out mine, out what, out safe)) return false;
+            bool meteor = !MineWatch.Near(from, MineDanger, out _);        // (Danger looks at mines first)
+            float[] rings = meteor ? MeteorRings : MineRings;
+            Vector3 best = from, far = from; float bestLen = float.MaxValue, farD = Flat(from, mine);
             for (int r = 0; r < rings.Length; r++)
                 for (int a = 0; a < 12; a++)
                 {
@@ -47,21 +74,34 @@ namespace SpiderCocoon
                     NavMeshHit h;
                     if (!NavMesh.SamplePosition(from + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rings[r], out h, 2.5f, NavMesh.AllAreas)) continue;
                     Vector3 d = h.position - from;
-                    if (d.y > 4f || d.y < -6f || Flat(h.position, mine) < MineSafe || MineWatch.Near(h.position, MineSafe, out _)) continue;
+                    if (d.y > 4f || d.y < -6f) continue;
                     float len = d.magnitude;
+                    if (Flat(h.position, mine) < MineSafe || Danger(h.position, MineSafe, out _, out _, out _))
+                    {
+                        // a meteor too big to clear in one leap: the spot farthest from it, and again from there
+                        if (meteor && Flat(h.position, mine) > farD + 2f && ArcClear(from, h.position, HopArc(from, h.position))) { far = h.position; farD = Flat(h.position, mine); }
+                        continue;
+                    }
                     if (len >= bestLen || !ArcClear(from, h.position, HopArc(from, h.position))) continue;
                     best = h.position; bestLen = len;
                 }
-            if (bestLen == float.MaxValue) return false;          // nowhere clear in reach: look again in a moment
+            if (bestLen == float.MaxValue)
+            {
+                if (far == from) return false;                    // nowhere better in reach: look again in a moment
+                best = far; bestLen = Vector3.Distance(from, far); what += " (not clear yet)";
+            }
             helping = false; pouncing = false; prey = null; dancer = null; jamBox = null; watching = null; looking = null;
             moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+            if (wasEating) { huntAt = Time.time + UnityEngine.Random.Range(15f, 30f); what += " (leaving its meal)"; }   // (as when a meal ends: a rest before the next hunt)
+            if (meteor) shelterHas = shelterIn = hullHas = false;   // its shelter may be in the way too: it picks one again, clear of the meteor (JumpingSpiderWeather.cs)
             leapFrom = from; leapTo = best;
             leapDur = Mathf.Clamp(bestLen / LeapSpeed, 0.45f, 1.1f); leapArc = HopArc(leapFrom, leapTo);
             hopping = true;
             if (agent != null) agent.enabled = false;
+            if (FaceDangers) FaceWhileLeaping(mine);             // it keeps its eyes on it: a leap backwards or sideways (JumpingSpiderSideways.cs)
             SetMood(Mood.Hop);
-            mineRest = Time.time + 1.5f;
-            Plugin.Dbg("Jumping Spider: hears a mine beep " + Flat(from, mine).ToString("0.0") + " m away and leaps " + bestLen.ToString("0.0") + " m clear.");
+            mineRest = Time.time + (meteor ? 0.2f : 1.5f);           // a meteor: straight on with the next leap if it is still not clear
+            Plugin.Dbg("Jumping Spider: " + what + " " + Flat(from, mine).ToString("0.0") + " m away and leaps " + bestLen.ToString("0.0") + " m" + (meteor ? " (its kill zone reaches " + safe.ToString("0.0") + " m)." : " clear."));
             return true;
         }
     }
@@ -81,6 +121,23 @@ namespace SpiderCocoon
         private static readonly List<Component> primed = new List<Component>();
         private static readonly List<float> primedUntil = new List<float>();
         internal static float LandminePrimed = 10f;      // the game's mine: after the beep it waits for the player to step off
+        internal static float OnMineRange = 1.2f;        // ...and the game tells nobody they are still on it: a living player this near (flat) keeps it primed
+
+        // a living player standing on (or right by) a game mine that has beeped: it will go off when they step off, however long that takes
+        private static bool SomeoneOn(Vector3 mine)
+        {
+            StartOfRound s = StartOfRound.Instance;
+            if (s == null || s.allPlayerScripts == null) return false;
+            foreach (GameNetcodeStuff.PlayerControllerB p in s.allPlayerScripts)
+            {
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
+                Vector3 d = p.transform.position - mine;
+                if (Mathf.Abs(d.y) > 2f) continue;
+                d.y = 0f;
+                if (d.sqrMagnitude < OnMineRange * OnMineRange) return true;
+            }
+            return false;
+        }
 
         // Wesley's mines (looked up by name; none without that mod)
         private static Type bombType;
@@ -138,7 +195,10 @@ namespace SpiderCocoon
         {
             Poll();
             for (int k = primed.Count - 1; k >= 0; k--)
+            {
+                if (Time.time > primedUntil[k] && !Gone(primed[k]) && primed[k] is Landmine && SomeoneOn(primed[k].transform.position)) primedUntil[k] = Time.time + 1f;
                 if (Time.time > primedUntil[k] || Gone(primed[k])) { primed.RemoveAt(k); primedUntil.RemoveAt(k); }
+            }
             return primed.Count > 0;
         }
 

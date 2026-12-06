@@ -29,11 +29,11 @@ namespace SpiderCocoon
                 if (Time.time < shelterLookAt) return false;
                 shelterLookAt = Time.time + 5f;
                 hullHas = StowWeather.HullSpot(this, out shelterAt, out hullAt, out hullN);
-                if (!hullHas && !StowWeather.Shelter(this, out shelterAt)) { Plugin.Dbg("Jumping Spider: a storm, but no shelter it can walk to."); return false; }
+                if (!hullHas && !StowWeather.Shelter(this, out shelterAt)) { Plugin.Dbg("Jumping Spider: " + StowWeather.HazardName + ", but no shelter it can walk to."); return false; }
                 shelterHas = true; shelterIn = false;
                 watching = null; looking = null; hopping = false; movingTowardsTargetPlayer = false;
-                if (agent != null && agent.enabled && agent.isOnNavMesh) { agent.speed = HideSpeed; SetDestinationToPosition(shelterAt, false); }
-                Plugin.Dbg("Jumping Spider: a storm, it runs for shelter " + Vector3.Distance(shelterAt, transform.position).ToString("0") + " m away" + (hullHas ? " (to cling under the ship's hull, " + (hullAt.y - shelterAt.y).ToString("0.0") + " m up)." : StowWeather.UnderShip(shelterAt) ? " (under the ship)." : "."));
+                if (agent != null && agent.enabled && agent.isOnNavMesh) { agent.speed = ShelterSpeed; SetDestinationToPosition(shelterAt, false); }
+                Plugin.Dbg("Jumping Spider: " + StowWeather.HazardName + ", it runs for shelter " + Vector3.Distance(shelterAt, transform.position).ToString("0") + " m away" + (hullHas ? " (to cling under the ship's hull, " + (hullAt.y - shelterAt.y).ToString("0.0") + " m up)." : StowWeather.UnderShip(shelterAt) ? " (under the ship)." : "."));
                 return true;
             }
             if (!shelterIn)
@@ -47,23 +47,32 @@ namespace SpiderCocoon
                     {   // under its spot on the hull: it leaps up and clings there upside down (the wall perch's leap and pose)
                         int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
                         if (agent != null) agent.speed = WalkSpeed;
-                        if (!Physics.Linecast(transform.position + Vector3.up * 0.8f, hullAt + hullN * 0.4f, mask, QueryTriggerInteraction.Ignore) && StowWeather.HullFree(this, hullAt))
+                        if (!Physics.Linecast(transform.position + Vector3.up * 0.8f, hullAt + hullN * 0.4f, mask, QueryTriggerInteraction.Ignore) && StowWeather.HullFree(this, hullAt) && !MeteorWatch.Unsafe(hullAt))
                         {
                             onHull = true;
-                            LeapOnTo(hullAt + hullN * WallGap, hullN, transform.position, 0.3f, "the ship's underside (sheltering from the storm)");
+                            LeapOnTo(hullAt + hullN * WallGap, hullN, transform.position, 0.3f, "the ship's underside (sheltering from " + StowWeather.HazardName + ")");
                             return true;
                         }
                         hullHas = false;                                // blocked or taken: it stays on the ground under there
                     }
                     RaycastHit roof;
                     bool under = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.up, out roof, StowWeather.ShelterRoof, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
-                    Plugin.Dbg("Jumping Spider: sheltering from the storm at " + shelterAt.ToString("F1") + (under ? " under " + roof.collider.name + " (" + roof.distance.ToString("0.0") + " m up)." : "."));
+                    Plugin.Dbg("Jumping Spider: sheltering from " + StowWeather.HazardName + " at " + shelterAt.ToString("F1") + (under ? " under " + roof.collider.name + " (" + roof.distance.ToString("0.0") + " m up)." : "."));
                 }
-                else if (agent != null && agent.enabled && agent.isOnNavMesh && Time.time >= shelterLookAt) { shelterLookAt = Time.time + 2f; agent.speed = HideSpeed; SetDestinationToPosition(shelterAt, false); }
+                else if (MeteorWatch.Unsafe(shelterAt) || (hullHas && MeteorWatch.Unsafe(hullAt)))
+                {   // a meteor is about to come down on the spot it is running to: it gives that one up and picks another, clear of it
+                    shelterHas = hullHas = false; shelterLookAt = 0f;
+                    Plugin.Dbg("Jumping Spider: a meteor is about to come down by its shelter, it looks for another.");
+                    return true;
+                }
+                else if (agent != null && agent.enabled && agent.isOnNavMesh && Time.time >= shelterLookAt) { shelterLookAt = Time.time + 2f; agent.speed = ShelterSpeed; SetDestinationToPosition(shelterAt, false); }
             }
             return true;
         }
         internal bool InShelter { get { return shelterHas || onHull; } }
+        // running for shelter: flat out in a meteor shower (as fast as the named spider runs home), the hiding run in a storm
+        private static float ShelterSpeed { get { return StowWeather.MeteorShelter && StowWeather.Meteors ? SpiderPet.RecallSpeed : HideSpeed; } }
+        private bool ShelterRun { get { return shelterHas && !shelterIn && !onHull; } }
 
         // ---- lightning: a static charge on metal close to its hiding place (the game's ~10 s warning before a targeted strike) ----
         // It gives up that spot and goes for another away from the metal; none it can walk to: it runs straight away from it.
@@ -100,7 +109,7 @@ namespace SpiderCocoon
         {
             StartOfRound s = StartOfRound.Instance;
             string why = s == null || s.shipIsLeaving || !s.shipHasLanded || s.inShipPhase ? "the ship is taking off"
-                : stunNormalizedTimer > 0f ? "stunned" : !StowWeather.Sheltering(this) ? "the storm is over"
+                : stunNormalizedTimer > 0f ? "stunned" : !StowWeather.Sheltering(this) ? "the storm (or meteor shower) is over"
                 : StowWeather.Charged(transform.position) ? "a static charge on metal close by: lightning is coming" : null;
             if (why != null)
             {
@@ -261,18 +270,24 @@ namespace SpiderCocoon
         private static float lightningLookAt;
 
         internal static bool Storms = true;                              // tuning: false = it goes out in storms as on any day
+        internal static bool MeteorShelter = true;                       // tuning: false = a meteor shower changes nothing (they still leap clear of one landing)
+        // A meteor shower going on (every game: the game switches meteorsEnabled on for everyone when it starts, off at the day's end)
+        internal static bool Meteors { get { return MeteorWatch.Showering; } }
+        // something outside to keep out of: a storm, or a meteor shower (the same staying in, sheltering and running home)
+        internal static bool Hazard { get { return (Storms && Stormy) || (MeteorShelter && Meteors); } }
+        internal static string HazardName { get { return Storms && Stormy ? "a storm" : "a meteor shower"; } }
         private static int stormLogged = -1;
         internal static bool StaysAboard(StartOfRound s)
         {
-            if (!Storms || !Stormy) return false;
-            if (stormLogged != s.randomMapSeed) { stormLogged = s.randomMapSeed; Plugin.Dbg("Jumping Spider: a storm on " + s.currentLevel.PlanetName + ", the stowaway stays in the ship."); }
+            if (!Hazard) return false;
+            if (stormLogged != s.randomMapSeed) { stormLogged = s.randomMapSeed; Plugin.Dbg("Jumping Spider: " + HazardName + " on " + s.currentLevel.PlanetName + ", the stowaway stays in the ship."); }
             return true;
         }
 
         // a wild jumper outside on a stormy moon (not the stowaway that got off: that one runs back aboard)
         internal static bool Sheltering(JumpingSpiderAI spider)
         {
-            if (!Storms || !Stormy || spider == null || spider.isEnemyDead || spider.Recalled || spider == former) return false;
+            if (!Hazard || spider == null || spider.isEnemyDead || spider.Recalled || spider == former) return false;
             StartOfRound s = StartOfRound.Instance;
             return s != null && s.shipHasLanded && !s.inShipPhase && !spider.isInsidePlayerShip;
         }
@@ -387,6 +402,7 @@ namespace SpiderCocoon
                     if (Wet(g.point) || !NavMesh.SamplePosition(g.point, out h, 1.5f, nav)) continue;
                     if (Taken(spider, up.point, HullSpace, true)) continue;
                     if (NearMetal(up.point, MetalAvoid) || NearMetal(g.point, MetalAvoid)) continue;   // the lightning goes for metal
+                    if (MeteorWatch.Unsafe(up.point) || MeteorWatch.Unsafe(g.point)) continue;       // a meteor about to come down there (JumpingSpiderMeteors.cs)
                     found.Add(new KeyValuePair<Vector3, Vector3>(up.point, up.normal)); grounds.Add(h.position);
                 }
             var order = new List<int>(); for (int k = 0; k < found.Count; k++) order.Add(k);
@@ -411,7 +427,7 @@ namespace SpiderCocoon
             int nav = spider.agent != null ? spider.agent.areaMask : NavMesh.AllAreas;
             Vector3 from = spider.transform.position;
             NavMeshHit h;
-            if (Roofed(from, mask) && !Wet(from) && !Taken(spider, from, ShelterSpace, false) && !NearMetal(from, MetalAvoid)) { best = from; return true; }   // under something already
+            if (Roofed(from, mask) && !Wet(from) && !Taken(spider, from, ShelterSpace, false) && !NearMetal(from, MetalAvoid) && !MeteorWatch.Unsafe(from)) { best = from; return true; }   // under something already
             float[] rings = { 2f, 4f, 7f, 11f, 16f, 22f, 30f, 38f, 45f };
             foreach (float r in rings)
             {
@@ -440,6 +456,7 @@ namespace SpiderCocoon
                 if (Wet(q) || (s.shipBounds != null && s.shipBounds.bounds.Contains(q)) || !Roofed(q, mask)) continue;
                 if (Taken(spider, q, ShelterSpace, false)) continue;           // another jumper is there (or going there)
                 if (NearMetal(q, MetalAvoid)) continue;                        // the lightning goes for metal
+                if (MeteorWatch.Unsafe(q)) continue;                           // a meteor about to come down there (JumpingSpiderMeteors.cs)
                 if (++paths > 12) break;                                   // paths are the dear part
                 if (NavMesh.CalculatePath(from, q, nav, shelterPath) && shelterPath.status == NavMeshPathStatus.PathComplete) { best = q; return true; }
             }
@@ -454,7 +471,7 @@ namespace SpiderCocoon
         // the stowaway that got off, out on a stormy moon: it runs back to the ship (the same run as for the ship leaving)
         internal static bool CallsHome(JumpingSpiderAI spider)
         {
-            if (!Storms || spider == null || spider.isEnemyDead || spider != former || !Stormy) return false;
+            if (spider == null || spider.isEnemyDead || spider != former || !Hazard) return false;
             StartOfRound s = StartOfRound.Instance;
             return s != null && s == formerFor && s.shipHasLanded && !s.inShipPhase && Stowaway.CanTakeBack;
         }
@@ -464,12 +481,12 @@ namespace SpiderCocoon
         {
             if (s == null) return;
             if (former != null && (former.isEnemyDead || s != formerFor || s.inShipPhase)) { former = null; calling = false; }
-            if (!Storms || !Stormy) { if (calling && former != null && !SpiderPet.Is(former)) former.Recalled = false; calling = false; return; }
+            if (!Hazard) { if (calling && former != null && !SpiderPet.Is(former)) former.Recalled = false; calling = false; return; }
             Stowaway.StayIn();                                           // at the doorway: back in
             if (former == null) return;
             bool want = CallsHome(former);
             if (!SpiderPet.Is(former)) former.Recalled = want;           // (the named one is set by SpiderPet.Tick)
-            if (want && !calling) Plugin.Dbg("Jumping Spider: a storm on " + s.currentLevel.PlanetName + ", the stowaway that got off runs back to the ship (" + Vector3.Distance(former.transform.position, Stowaway.DoorOutside()).ToString("0") + " m from the doors).");
+            if (want && !calling) Plugin.Dbg("Jumping Spider: " + HazardName + " on " + s.currentLevel.PlanetName + ", the stowaway that got off runs back to the ship (" + Vector3.Distance(former.transform.position, Stowaway.DoorOutside()).ToString("0") + " m from the doors).");
             calling = want;
         }
 
@@ -551,6 +568,7 @@ namespace SpiderCocoon
 
         // it has a dry walk round to the doors (found in the last 15 s)
         private static readonly Dictionary<int, float> walking = new Dictionary<int, float>();
+        internal static void ForgetWalks() { walking.Clear(); }         // a new moon: last moon's jumpers are gone
         internal static bool WalkingRound(JumpingSpiderAI spider) { float t; return walking.TryGetValue(spider.GetInstanceID(), out t) && Time.time - t < 15f; }
 
         internal static bool Diag = false;   // test only: why a hop toward the ship was turned down

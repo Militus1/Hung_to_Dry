@@ -352,6 +352,7 @@ namespace SpiderCocoon
             if (atH > 0f ? Blocked(from + clingN * 0.8f, to + n * 0.8f, TreeAt(trunkAt), TreeAt(c))
                 : Physics.Linecast(from + (mood == Mood.Perch ? clingN : Vector3.up) * 0.8f, to + n * 0.8f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
             { if (atH > 0f) Plugin.Dbg("Jumping Spider: something is in the way of the trunk " + Flat(from, c).ToString("0") + " m off."); return false; }
+            if (MeteorWatch.Unsafe(to)) { Plugin.Dbg("Jumping Spider: a meteor is about to come down by the trunk " + Flat(from, c).ToString("0") + " m off."); return false; }
             cameFrom = mood == Mood.Perch ? trunkAt : Vector3.zero;
             leapFrom = from; leapTo = to; clingN = n; trunkAt = c; onWall = false;
             float radius = bark ? TrunkRadius(c, p, n, off, lastTR) : lastTR;
@@ -379,6 +380,7 @@ namespace SpiderCocoon
         {
             if (stunNormalizedTimer > 0f) { ComeDown("stunned"); return; }
             if (Time.time >= nextSnakeLook) { nextSnakeLook = Time.time + 1f; if (Snaked() != null) { ComeDown("someone has a tulip snake"); return; } }
+            if (carRide) { CarPerchUpdate(); return; }                         // riding on a cruiser roof (JumpingSpiderCruiser.cs)
             if (clingR > 5f && Time.time >= nextSpin) PickSpin(false);
             if (climbGoal > 0f)
             {
@@ -413,6 +415,7 @@ namespace SpiderCocoon
 
         private void ComeDown(string why)
         {
+            if (carRide) { LeaveCar(why, false); return; }                     // off a cruiser roof: down beside it, not under it
             climbGoal = 0f; descending = false; scaling = false;
             Vector3 from = transform.position;
             Vector3 to = Ground(from + clingN * 3f + Vector3.down * Mathf.Max(0f, from.y - trunkAt.y), 8f);

@@ -27,6 +27,14 @@ Not everything with eight legs is out to get you. The jumping spider roams outsi
 
 **Everyone in the lobby needs the mod, on the same version.** If someone joins with a different version, the host and that player both see a warning with the two version numbers. When you join someone else's lobby, the host's gameplay settings replace yours for as long as you are in it, so everyone plays by the same rules. Your own config file is never changed, and your values come back when you leave. Your keys, camera and display settings stay yours.
 
+## Other mods
+
+- **Other mods' bunker spiders** that are built on the game's own bunker spider (such as Boom Variants' Wangerd or Wesley's Infected Bunker Spider) are left as their mod made them. Turn on `BehaviouralOverride` to have them catch and wrap players like this mod's spiders. Their own acid and spikes won't hurt someone they've caught.
+- **Boom Variants' own spiders** (Garnice, Velvet, Palnij and the Kabos) don't catch and wrap players. They run their own spider code from Boom's library instead of the game's bunker spider, so Hung to Dry leaves them as their author made them. Velvet's webs don't hold someone who is already wrapped.
+- **Ships and vehicles:** the jumping spider finds its way around [Wider Ship Mod](https://thunderstore.io/c/lethal-company/p/mborsh/Wider_Ship_Mod/) and [2 Story Ship](https://thunderstore.io/c/lethal-company/p/MelanieMelicious/MelanieMelicious_2_sToRy_ShIp__works_w_Wider_Ship_Mod/), and can ride on the roof of the Company Cruiser.
+- **[Fair AI](https://thunderstore.io/c/lethal-company/p/TheFluff/FairAI/):** its turrets leave wrapped players alone, as the game's own turrets do.
+- **LethalBots is not supported.** Hung to Dry is not compatible with LethalBots (AI bot players), so please don't use the two together.
+
 ## Requirements
 
 BepInEx, [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/) and [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) (a mod manager installs them for you). DawnLib is needed for the festive hats.
@@ -45,6 +53,7 @@ Everything can be tuned in `BepInEx/config/Militus.HungToDry.cfg` (it appears af
 | `ShovelDigMultiplier` | 0.5 | Digging a buried friend out with a shovel takes this share of the time |
 | `ImmunitySeconds` | 10 | How long a rescued player is left alone by monsters |
 | `EmergencyReleaseKey` | false | Turn on to free yourself with F9 if something goes wrong |
+| `BehaviouralOverride` | false | Other mods' bunker spiders built on the game's own one catch and wrap like ours (see Other mods) |
 
 [Full list of settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)
 

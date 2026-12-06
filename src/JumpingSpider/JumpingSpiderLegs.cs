@@ -42,6 +42,7 @@ namespace SpiderCocoon
         internal Vector3[] LatchFeet = new Vector3[8]; internal bool LatchGrip;   // set by the spider while riding: where each foot grips the player (world; left legs 0-3)
         internal float SadW;                                      // set by SpiderLife: sad, the front legs drawn in under it
         internal float TellW, AirW;                               // rearing up before a leap, and in the air
+        internal Vector2 AirDir = new Vector2(0f, 1f);            // set by SpiderLife: the way a leap goes (x right, y ahead)
         internal float Wave, WaveClock; internal bool WaveLeft;   // set by SpiderLife: how far one front leg is raised to wave, and which
         private bool Waving(Leg l) { return l.Front && l.Left == WaveLeft && Wave > 0f; }
         internal float DanceW, DanceT, Room = 1f; internal byte DanceKind;   // set by SpiderLife
@@ -251,6 +252,16 @@ namespace SpiderCocoon
                 float x = l.N == 1 ? 0.60f : l.N == 2 ? 1.02f : l.N == 3 ? 1.06f : 0.52f;
                 float y = l.N == 1 ? 0.78f : l.N == 2 ? 0.58f : l.N == 3 ? 0.52f : 0.34f;
                 float z = l.N == 1 ? 1.50f : l.N == 2 ? 0.72f : l.N == 3 ? -0.48f : -1.22f;
+                // sideways (JumpingSpiderSideways.cs): the legs on the side it goes reach out that way to grab, the others push in under it,
+                // fanned front to back as when it stands
+                float across = Mathf.Abs(AirDir.x);
+                if (across > 0.05f)
+                {
+                    bool lead = Mathf.Sign(l.Toe.x) == Mathf.Sign(AirDir.x);
+                    float sx = lead ? 1.30f : 0.50f, sy = lead ? 0.66f : 0.36f;
+                    float sz = l.N == 1 ? 0.95f : l.N == 2 ? 0.38f : l.N == 3 ? -0.30f : -0.85f;
+                    x = Mathf.Lerp(x, sx, across); y = Mathf.Lerp(y, sy, across); z = Mathf.Lerp(z, sz, across);
+                }
                 foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * x, y, z), AirW);
             }
             if (SadW > 0f && l.Front) foot = Vector3.Lerp(foot, new Vector3(l.Toe.x * 0.45f, foot.y, l.Toe.z * 0.6f), SadW);

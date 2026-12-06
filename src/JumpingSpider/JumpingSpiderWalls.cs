@@ -37,7 +37,8 @@ namespace SpiderCocoon
         private Quaternion PerchBase()
         {
             Vector3 n = clingN;
-            Vector3 f = Mathf.Abs(n.y) < 0.85f ? Vector3.ProjectOnPlane(Vector3.up, n) : Vector3.ProjectOnPlane(leapTo - leapFrom, n);
+            Vector3 f = carRide && car != null ? Vector3.ProjectOnPlane(car.transform.forward, n)      // on a cruiser roof: turned from the way it faces
+                : Mathf.Abs(n.y) < 0.85f ? Vector3.ProjectOnPlane(Vector3.up, n) : Vector3.ProjectOnPlane(leapTo - leapFrom, n);
             if (f.sqrMagnitude < 1e-4f) f = Vector3.ProjectOnPlane(Vector3.forward, n);
             return Quaternion.LookRotation(f.normalized, n);
         }
@@ -111,6 +112,7 @@ namespace SpiderCocoon
                     RaycastHit h;
                     if (!Physics.Raycast(o, Vector3.up, out h, CeilMax, mask, QueryTriggerInteraction.Ignore) || h.normal.y > -0.85f) continue;
                     if (ship != null && h.transform.IsChildOf(ship)) continue;             // the ship flies off: not something to sit on outside
+                    if (IsCruiser(h.collider)) continue;                                  // nor a cruiser, which drives off (it has its own roof perch)
                     if (!GoodSpot(h.point, h.normal, mask)) continue;
                     p = h.point; n = h.normal; ground = o - Vector3.up * 0.8f; what = h.collider.name; found = true;
                 }
@@ -126,6 +128,7 @@ namespace SpiderCocoon
                     if (!Physics.Raycast(from + Vector3.up * hgt, dir, out h, WallReach, mask, QueryTriggerInteraction.Ignore)) continue;
                     if (Mathf.Abs(h.normal.y) > 0.3f || h.distance < 1.2f) continue;
                     if (ship != null && h.transform.IsChildOf(ship)) continue;
+                    if (IsCruiser(h.collider)) continue;
                     if (!GoodSpot(h.point, h.normal, mask)) continue;
                     // ground at the foot of the wall, so it comes down where it can walk
                     RaycastHit g; Vector3 foot = h.point + h.normal * 0.6f;
@@ -139,6 +142,7 @@ namespace SpiderCocoon
             Vector3 to = p + n * WallGap;
             Vector3 start0 = mood == Mood.Perch ? from + clingN * 0.6f : from + Vector3.up * 0.8f;
             if (Physics.Linecast(start0, to + n * 0.4f, mask, QueryTriggerInteraction.Ignore)) { LastWall = "blocked"; return false; }
+            if (MeteorWatch.Unsafe(to)) { LastWall = "a meteor is about to come down there"; return false; }   // (JumpingSpiderMeteors.cs)
             if (dry) { LastWall = (ceiling ? "ceiling " : "wall ") + what + " at " + to.ToString("F1") + " from " + from.ToString("F1"); return true; }
             float len = Vector3.Distance(from, to);
             LeapOnTo(to, n, ground, ceiling ? 0.3f : 0.5f + 0.08f * len, (ceiling ? "a ceiling " : "a wall ") + what);
@@ -218,7 +222,7 @@ namespace SpiderCocoon
                             Vector3 dir = Quaternion.Euler(0f, d * 45f + x * 7f, 0f) * Vector3.forward;   // 8 directions, turned a little more per column
                             RaycastHit h;
                             if (!Physics.Raycast(o + Vector3.up * hgt, dir, out h, 6f, mask, QueryTriggerInteraction.Ignore)) continue;
-                            if (Mathf.Abs(h.normal.y) > 0.3f || (ship != null && h.transform.IsChildOf(ship))) continue;
+                            if (Mathf.Abs(h.normal.y) > 0.3f || (ship != null && h.transform.IsChildOf(ship)) || IsCruiser(h.collider)) continue;
                             long cell = CellKey(h.point);
                             if (!seen.Add(cell)) continue;
                             if (GoodSpot(h.point, h.normal, mask)) perches.Add(new Perch { Pos = h.point + h.normal * WallGap, Normal = h.normal, Wall = true, What = h.collider.name });
@@ -239,7 +243,7 @@ namespace SpiderCocoon
                             // the top of it, if it is low enough to be a ledge
                             RaycastHit t; Vector3 above = h.point - h.normal * 0.6f + Vector3.up * 3f;
                             if (!Physics.CheckSphere(above, 0.2f, mask, QueryTriggerInteraction.Ignore)
-                                && Physics.Raycast(above, Vector3.down, out t, 3.2f, mask, QueryTriggerInteraction.Ignore) && t.normal.y > 0.85f && t.point.y > h.point.y - 0.1f
+                                && Physics.Raycast(above, Vector3.down, out t, 3.2f, mask, QueryTriggerInteraction.Ignore) && t.normal.y > 0.85f && t.point.y > h.point.y - 0.1f && !IsCruiser(t.collider)
                                 && !Physics.CheckSphere(t.point + Vector3.up * 0.6f, 0.4f, mask, QueryTriggerInteraction.Ignore)
                                 && !NavMesh.SamplePosition(t.point, out nh, 0.5f, NavMesh.AllAreas))
                             {
@@ -256,6 +260,7 @@ namespace SpiderCocoon
                     Vector3 top = c + new Vector3(x, 60f, z); RaycastHit t;
                     if (!Physics.SphereCast(top, 0.3f, Vector3.down, out t, 120f, mask, QueryTriggerInteraction.Ignore) || t.normal.y < 0.85f) continue;
                     if (ship != null && t.transform.IsChildOf(ship)) continue;
+                    if (IsCruiser(t.collider)) continue;
                     NavMeshHit nh2; if (NavMesh.SamplePosition(t.point, out nh2, 0.6f, NavMesh.AllAreas)) continue;   // walkable already
                     if (Physics.CheckSphere(t.point + Vector3.up * 0.7f, 0.45f, mask, QueryTriggerInteraction.Ignore)) continue;
                     if (!FlatPatch(t.point, Vector3.up, mask, 0.35f)) continue;

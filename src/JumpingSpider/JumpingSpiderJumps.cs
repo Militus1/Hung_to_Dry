@@ -31,6 +31,7 @@ namespace SpiderCocoon
         public float Height;             // Tree only: metres up the trunk (0 = the highest of the usual heights that fits)
         public float Hold;
         public float Radius;             // Wall only: a pole's radius (it wraps round it like a trunk); 0 = a flat wall
+        public bool Roof;                // Wall/Ledge: a leap of the roof trip (JumpingSpiderRoof.cs): it may land on the ship, and the leap is checked along its arc
 
         public static JumpStep Ground(Vector3 to, float hold = 0f) { return new JumpStep { Kind = JumpKind.Ground, To = to, Normal = Vector3.up, Hold = hold }; }
         public static JumpStep OnTree(GameObject tree, float height = 0f, float hold = 0f) { return new JumpStep { Kind = JumpKind.Tree, Tree = tree, To = tree != null ? tree.transform.position : Vector3.zero, Normal = Vector3.up, Height = height, Hold = hold }; }
@@ -165,8 +166,9 @@ namespace SpiderCocoon
                     Vector3 n = s.Kind == JumpKind.Ledge ? Vector3.up : s.Normal;
                     Vector3 to = s.To + n * 0.03f;
                     if (Vector3.Distance(from, to) > ChainLegMax) { bad = "too far"; break; }
-                    if (AvoidAt(s.Kind == JumpKind.Wall ? to + Vector3.down * 0.6f : to)) { bad = "spot is to be avoided"; break; }
-                    if (Physics.Linecast(start, to + n * 0.4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) { bad = "way blocked"; break; }
+                    if (!s.Roof && AvoidAt(s.Kind == JumpKind.Wall ? to + Vector3.down * 0.6f : to)) { bad = "spot is to be avoided"; break; }
+                    float upArc = 0.5f + 0.08f * Vector3.Distance(from, to) + Mathf.Max(0f, to.y - from.y) * 0.3f;   // (the arc Cling flies, below)
+                    if (s.Roof ? !ArcFree(start, to + n * 0.4f, upArc) : Physics.Linecast(start, to + n * 0.4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) { bad = "way blocked"; break; }
                     // the ground under it, for when it comes down on its own
                     RaycastHit g; Vector3 ground = s.Kind == JumpKind.Ledge ? to
                         : Physics.Raycast(to + n * 0.6f, Vector3.down, out g, 30f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore) ? g.point : to;
