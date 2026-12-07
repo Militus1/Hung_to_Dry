@@ -1,0 +1,26 @@
+# Settings for Thunderstore's own upload tool (tcli), used by .github/workflows/thunderstore.yml.
+# The workflow uploads the zip attached to each published GitHub release. It does not build anything.
+#
+# To change the listing's tags, edit the list under [publish.categories] (slugs from
+# https://thunderstore.io/api/experimental/community/lethal-company/category/).
+# The workflow adds "bug-fixes" by itself when that version's CHANGELOG section has a **Fixes** (or **Other fixes**) heading,
+# and then sets the listing's tags to exactly this list, so tags removed here come off the listing too.
+
+[config]
+schemaVersion = "0.0.1"
+
+[package]
+namespace = "Militus"
+name = "Hung_to_Dry"
+# Placeholder: the real version comes from the release tag and the manifest.json inside the zip.
+versionNumber = "0.0.0"
+
+[build]
+outdir = "./build"
+
+[publish]
+repository = "https://thunderstore.io"
+communities = ["lethal-company"]
+
+[publish.categories]
+lethal-company = ["ai-generated", "bepinex", "clientside", "serverside", "items", "mods", "monsters"]
