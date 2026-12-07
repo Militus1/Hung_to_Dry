@@ -1,0 +1,98 @@
+# Uploads each published GitHub release to Thunderstore.
+#
+# Nothing is built here: it uploads the Militus-Hung_to_Dry-<version>.zip attached to the release,
+# using Thunderstore's own CLI (tcli), then sets the listing's tags (see thunderstore.toml).
+# Needs the repository secret THUNDERSTORE_TOKEN (a Thunderstore service account token for team Militus).
+# To retry a release by hand: Actions > Upload to Thunderstore > Run workflow, and give the tag (e.g. v1.18.0).
+
+name: Upload to Thunderstore
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to upload (e.g. v1.18.0)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thunderstore
+  cancel-in-progress: false
+
+env:
+  TCLI_VERSION: '0.2.4'
+  LISTING_API: 'https://thunderstore.io/api/cyberstorm/listing/lethal-company/Militus/Hung_to_Dry'
+
+jobs:
+  upload:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - name: Work out version
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' is not vX.Y.Z"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.version.outputs.tag }}
+
+      - name: Download the release zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          ZIP: Militus-Hung_to_Dry-${{ steps.version.outputs.version }}.zip
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP" --dir release
+          echo "ZIP_PATH=release/$ZIP" >> "$GITHUB_ENV"
+
+      - name: Check the zip and pick tags
+        id: prepare
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tags=$(python3 .github/scripts/thunderstore_prepare.py "$VERSION" "$ZIP_PATH" release/thunderstore.toml | tail -n 1)
+          echo "Tags: $tags"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install tcli
+        run: |
+          dotnet tool install --global tcli --version "$TCLI_VERSION"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Upload to Thunderstore
+        env:
+          TCLI_AUTH_TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
+          # tcli 0.2.4 targets .NET 6/7; let it run on the installed .NET 8
+          DOTNET_ROLL_FORWARD: Major
+        run: tcli publish --config-path release/thunderstore.toml --file "$ZIP_PATH"
+
+      # An upload can only add tags, so this sets the exact list (so Bug Fixes comes off when a release has no fixes).
+      - name: Set listing tags
+        env:
+          TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
+          TAGS: ${{ steps.prepare.outputs.tags }}
+        run: |
+          body=$(jq -cn --argjson c "$TAGS" '{categories: $c}')
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST "$LISTING_API/update/" \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$body")
+          cat response.json; echo
+          if [ "$status" != "200" ]; then
+            echo "::error::The upload worked, but setting the tags failed (HTTP $status). Fix the tags on the Thunderstore page."
+            exit 1
+          fi
