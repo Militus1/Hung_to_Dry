@@ -341,6 +341,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(sender)) return; // only the host sends body positions
                 ulong id; Vector3 p; Quaternion q; bool last;
                 reader.ReadValueSafe(out id); reader.ReadValueSafe(out p); reader.ReadValueSafe(out q); reader.ReadValueSafe(out last);
                 Snap s = new Snap { T = Time.time, P = p, R = q };

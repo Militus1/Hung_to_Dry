@@ -127,6 +127,9 @@ namespace SpiderCocoon
         internal bool HasModel { get { return model != null; } }
         private SpiderLegs legs;
         private SpiderLife life;
+        private SpiderStance stance;                                  // the body carried on its feet (JumpingSpiderStance.cs)
+        private Renderer mapDot;                                      // its dot on the ship's radar map (RadarDots.cs)
+        private bool dotFriendly;
 
         public override void Start()
         {
@@ -140,6 +143,9 @@ namespace SpiderCocoon
             if (NetworkObject != null) { Prune(); All[NetworkObjectId] = this; }
             try { if (model != null) life = new SpiderLife(model.transform, legs, born != null ? born.NetworkObjectId : 0UL); }
             catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: no idle movement (" + e.Message + ")"); }
+            if (model != null && legs != null && legs.Ready) stance = new SpiderStance(model.transform, legs);
+            try { mapDot = EnemyDots.Attach(transform); }   // after base.Start, so the game's show/hide of enemy meshes leaves it alone
+            catch (Exception e) { mapDot = null; Plugin.Log.LogWarning("Jumping Spider: no radar dot (" + e.Message + ")"); }
             Plugin.Dbg("Jumping Spider: appeared at " + transform.position.ToString("F1") + " (model=" + HasModel + ", owner=" + IsOwner + ", onNavMesh=" + (agent != null && agent.enabled && agent.isOnNavMesh) + ", AI nodes=" + (allAINodes != null ? allAINodes.Length : 0) + ", renderers=" + GetComponentsInChildren<Renderer>(true).Length + ").");
         }
 
@@ -246,7 +252,13 @@ namespace SpiderCocoon
                 try { legs.Tick(); }
                 catch (Exception e) { legs = null; Plugin.Log.LogWarning("Jumping Spider: the legs stopped (" + e.Message + ")"); }
             }
+            if (stance != null && !isEnemyDead)
+            {
+                try { stance.Tick(); }
+                catch (Exception e) { stance.Rest(); stance = null; Plugin.Log.LogWarning("Jumping Spider: the stance stopped (" + e.Message + ")"); }
+            }
             CarryDraw();
+            if (mapDot != null && SpiderPet.Is(this) != dotFriendly) { dotFriendly = !dotFriendly; EnemyDots.Tint(mapDot, dotFriendly); }   // the named pet shows green
             if (!isEnemyDead) TrackBody();
             else if (rag != null && rag.Frozen && !rooted) { rooted = true; transform.position = rag.RestSpot; }
         }
@@ -348,6 +360,7 @@ namespace SpiderCocoon
                 laid = true;   // dead: on its back
                 if (legs != null) legs.Rest();
                 if (life != null) life.Rest();
+                if (stance != null) { stance.Rest(); stance = null; }
                 model.transform.localPosition = new Vector3(0f, 0.9f, 0f);       // turned over (180 degrees round z) the model would sit in the
                 model.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);   // ground; lifted 0.9 m it lies on its back on top of it
             }

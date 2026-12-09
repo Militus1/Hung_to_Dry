@@ -386,3 +386,11 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 |---|---|---|
 | `HangMaxCeilingMeters` | 8 | A spider will not hang a victim in a room whose ceiling is higher than this many metres: it carries them to the nearest spot with a lower ceiling first (if there is none close by, it hangs them where it is, still low enough to cut down). Stops cocoons ending up out of reach in very tall rooms. 0 = no limit. Only the host's setting matters. |
 | `BehaviouralOverride` | false | Other mods' bunker spider variants built on the game's own bunker spider (for example Boom Variants' Wangerd and Wesley's Infected Bunker Spider) catch, wrap and hang players like this mod's spiders, keeping their own looks and extras; their own acid and spikes don't hurt someone they've caught. Spiders with their own code (Boom Variants' Garnice, Velvet, Palnij, Kabos) are never changed. Only the host's setting matters. |
+
+## Added in 1.18.0
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `JumpingSpiderThreatDisplay` | true | A jumping spider rushed by a lone player rears up in a threat display and hisses. If they back off it calms down; if they keep coming it lunges at them as a warning (it stops short), and if they charge again it keeps away from them for a minute. Rushed with other crew close by, it leaps up somewhere high and watches them instead. The named spider never does it. Only the host's setting matters. |

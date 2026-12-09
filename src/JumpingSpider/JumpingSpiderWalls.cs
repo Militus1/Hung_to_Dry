@@ -52,7 +52,7 @@ namespace SpiderCocoon
         private void PickSpin(bool first)
         {
             nextSpin = Time.time + Random.Range(SpinEveryMin, SpinEveryMax);
-            PlayerControllerB p = Nearest(SpinWatch);
+            PlayerControllerB p = Nearest(highWatch ? HighGone : SpinWatch);     // up to watch the crew who rushed it: them, further off (JumpingSpiderThreat.cs)
             Vector3 to = p != null ? Vector3.ProjectOnPlane(p.transform.position + Vector3.up * 1.4f - transform.position, clingN) : Vector3.zero;
             if (to.sqrMagnitude > 0.01f) perchSpinTo = Vector3.SignedAngle(PerchBase() * Vector3.forward, to, clingN);
             else perchSpinTo = first ? Random.Range(-150f, 150f) : Mathf.Clamp(perchSpinTo + Random.Range(-100f, 100f), -170f, 170f);

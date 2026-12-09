@@ -311,7 +311,7 @@ namespace SpiderCocoon
         {
             climbGoal = 0f; descending = false;
             float top = TrunkTop(TreeAt(trunkAt));
-            if (top - TopGapMax < TallFrom || UnityEngine.Random.value > HighChance) return;
+            if (top - TopGapMax < TallFrom || (!highWatch && UnityEngine.Random.value > HighChance)) return;     // (up to watch the crew: always)
             float goal = TreeGround(trunkAt) + top - UnityEngine.Random.Range(TopGapMin, TopGapMax);
             if (goal < transform.position.y + 1f) return;
             climbGoal = goal;
@@ -382,6 +382,7 @@ namespace SpiderCocoon
             if (Time.time >= nextSnakeLook) { nextSnakeLook = Time.time + 1f; if (Snaked() != null) { ComeDown("someone has a tulip snake"); return; } }
             if (carRide) { CarPerchUpdate(); return; }                         // riding on a cruiser roof (JumpingSpiderCruiser.cs)
             if (clingR > 5f && Time.time >= nextSpin) PickSpin(false);
+            if (HighWatchUpdate()) return;                                     // up high, watching the crew who rushed it (JumpingSpiderThreat.cs)
             if (climbGoal > 0f)
             {
                 if (Time.time - moodAt < ScaleRest) return;
@@ -415,6 +416,7 @@ namespace SpiderCocoon
 
         private void ComeDown(string why)
         {
+            highWatch = false;
             if (carRide) { LeaveCar(why, false); return; }                     // off a cruiser roof: down beside it, not under it
             climbGoal = 0f; descending = false; scaling = false;
             Vector3 from = transform.position;

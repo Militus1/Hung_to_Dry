@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.18.0
+The jumping spider stands its ground, walks on its own feet and gets about in leaps and bounds, and this update closes some holes in how games talk to each other. Everyone in the lobby needs 1.18.0.
+
+**Jumping spider**
+- **Threat display:** rush at it alone and it rears up with its front legs high and hisses. Back off and it calms down; keep coming and it lunges at you as a warning. Rush it as a group and it leaps somewhere high to watch you instead (`JumpingSpiderThreatDisplay`). The named spider never does it.
+- **Hold a grudge:** ignore its warning and charge again, and it backs off and keeps away from you for a minute. Keep following it and it heads up high.
+- **First meeting:** it looks up at someone it hasn't met before but saves the wave for crewmates it already knows.
+- **On its own feet:** its body tilts with the ground under its legs and sits on its feet instead of hovering.
+- **Leaps and bounds:** it now often strings two to four leaps together to travel somewhere, and sometimes follows a hop with another one.
+
+**Fixes**
+- **Safer lobbies:** the host now checks what other players' games send, so a modified game can't wrap, free, move or drop other players.
+- **Radar:** the jumping spider shows up on the ship's map (the named spider in yellow), and a wrapped player's dot and the monitor follow their cocoon instead of staying where they were caught.
+
 ## 1.17.0
 The jumping spider gets about a lot more, thieves think before they steal, and Hung to Dry gets along better with other mods. Everyone in the lobby needs 1.17.0.
 

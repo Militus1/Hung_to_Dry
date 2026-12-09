@@ -29,11 +29,17 @@ namespace SpiderCocoon
         private bool greeting;
         // set by the spider every frame (JumpingSpiderAttack.cs)
         internal bool Greet;                                   // the host says so (it keeps the greeting cooldown)
+        internal bool NoWave;                                  // greeting someone for the first time: it looks up but does not wave (the host says so)
         internal bool Calm = true, Telling, Air, Aiming; internal float AirT, LandedFor = -1f;
         internal Vector2 AirDir = new Vector2(0f, 1f);         // the way a leap goes in the body's terms (x right, y ahead): sideways and backwards leaps (JumpingSpiderSideways.cs)
         internal static float AirRoll = 18f;                   // degrees a sideways leap leans the body (leading side up, then down)
         private float airRoll;
         private float tellW, airW, aimW, holdW;
+        // the threat display (JumpingSpiderThreat.cs): reared up further than before a leap and held, body raised on its legs, front legs
+        // high and wide, pedipalps up and apart, fangs spread, swaying from side to side (from the user's photo of a real one)
+        internal bool Threat;
+        internal static float ThreatUp = 42f, ThreatRise = 0.09f, ThreatFang = 22f, ThreatPalpUp = 42f, ThreatPalpApart = 26f, ThreatSway = 7f, ThreatBeat = 4.2f;
+        private float threatW;
         internal static float PalpApart = 38f;       // degrees each pedipalp swings out of the way of a snake in the mouth
         internal bool Latched;                                 // riding on a player: legs round their head, pedipalps up out of their view
         internal static float PalpUp = 30f, PalpTuck = 0.45f;    // and drawn in to this size while riding, so they do not hang over the face
@@ -84,16 +90,18 @@ namespace SpiderCocoon
             bool now = Greet && still > 0.3f;
             if (!greeting && now) { greeting = true; greetAt = Time.time; }
             else if (greeting && !Greet) greeting = false;
-            bool waving = greeting && (Time.time - greetAt) % WaveEvery < WaveFor;
+            bool waving = greeting && !NoWave && (Time.time - greetAt) % WaveEvery < WaveFor;
             // rearing up before a leap; in the air nose up on the way up and down on the way down
-            float aim = Telling ? RearUp : Air ? Mathf.Lerp(24f, -22f, AirT) * AirDir.y : greeting ? LookUp : 0f;      // (scaled by how much of the leap is ahead: sideways, less; backwards, the other way)
-            pitch = Mathf.MoveTowards(pitch, aim, (Telling || Air || tellW > 0f || airW > 0f ? 220f : 75f) * dt);
+            threatW = Mathf.MoveTowards(threatW, Threat && !Air ? 1f : 0f, (Threat ? 5f : 3f) * dt);
+            float thE = threatW * threatW * (3f - 2f * threatW), thBeat = Mathf.Sin(Time.time * ThreatBeat);
+            float aim = Telling ? RearUp : Threat && !Air ? ThreatUp : Air ? Mathf.Lerp(24f, -22f, AirT) * AirDir.y : greeting ? LookUp : 0f;      // (scaled by how much of the leap is ahead: sideways, less; backwards, the other way)
+            pitch = Mathf.MoveTowards(pitch, aim, (Telling || Air || tellW > 0f || airW > 0f || threatW > 0f ? 220f : 75f) * dt);
             tellW = Mathf.MoveTowards(tellW, Telling ? 1f : 0f, (Air ? 12f : 5f) * dt);
             airW = Mathf.MoveTowards(airW, Air ? 1f : 0f, (Air ? 14f : 9f) * dt);
             airRoll = Mathf.MoveTowards(airRoll, Air ? Mathf.Lerp(AirRoll, -AirRoll * 0.8f, AirT) * AirDir.x : 0f, 220f * dt);   // a sideways leap: the leading side up, then down
             float dip = LandedFor >= 0f ? Mathf.Sin(Mathf.Clamp01(LandedFor / 0.35f) * Mathf.PI) * 0.16f : 0f;
             aimW = Mathf.MoveTowards(aimW, Aiming ? 1f : 0f, (Air ? 12f : 4f) * dt);      // crouching before a hop
-            float tremble = Telling ? 0.012f * Mathf.Sin(Time.time * 55f) : 0f;
+            float tremble = Telling ? 0.012f * Mathf.Sin(Time.time * 55f) : 0.006f * Mathf.Sin(Time.time * 47f) * thE;
             wave = Mathf.MoveTowards(wave, waving ? 1f : 0f, 3.2f * dt);
 
             // breathing, and the quick drumming of the pedipalps now and then
@@ -103,12 +111,13 @@ namespace SpiderCocoon
             float breath = Mathf.Sin(t * 2.1f);
             float bob = walking ? 0.012f * Mathf.Sin(t * 14f) : 0.012f * breath;
             // greeting: the body leans away from the raised leg and sways and bounces in time with the wave
-            float g = LookUp > 0f && !Telling && !Air && tellW <= 0f && airW <= 0f ? Mathf.Clamp01(pitch / LookUp) : 0f;
+            float g = LookUp > 0f && !Telling && !Air && tellW <= 0f && airW <= 0f && threatW <= 0f ? Mathf.Clamp01(pitch / LookUp) : 0f;
+            if (thE > 0f) drum = 0f;
             float side = legs != null && legs.WaveLeft ? -1f : 1f;                 // the side of the waving leg (-1 = left)
             float live = Mathf.Clamp(Liveliness, 0f, 2f);
             float sway = Mathf.Sin(t * 3f), beat = Mathf.Sin(t * 8f);
-            float roll = (side * (Lean * wave) + 2.5f * sway * g) * live + airRoll;          // the waving side is lifted
-            float yaw = (side * 3f * wave + 4.5f * sway * g) * live;
+            float roll = (side * (Lean * wave) + 2.5f * sway * g) * live + airRoll + ThreatSway * thBeat * thE;          // the waving side is lifted
+            float yaw = (side * 3f * wave + 4.5f * sway * g) * live + 4f * thBeat * thE;
             Vector3 shift = new Vector3(0.05f * sway * g - side * 0.05f * wave, 0.035f * Mathf.Abs(beat) * wave, 0.03f * Mathf.Sin(t * 2.6f) * g) * live;
             perchW = Mathf.MoveTowards(perchW, Perched ? 1f : 0f, 5f * dt);
             if (legs != null) { legs.PerchW = perchW; legs.TrunkRadius = TrunkRadius; }
@@ -155,22 +164,23 @@ namespace SpiderCocoon
             sadW = Mathf.MoveTowards(sadW, Sad && !Air ? 1f : 0f, 1.2f * dt);         // it sinks slowly
             float sadE = sadW * sadW * (3f - 2f * sadW);
             if (sadW > 0f) drum *= 1f - sadW;
-            body.localPosition = bodyRest + Vector3.down * (SpiderLegs.Crouch - bob + dip + 0.07f * tellW + 0.15f * aimW + (TrunkRadius > 5f ? WallDown : PerchDown) * perchW + Duck + SadLow * sadE) + shift + dShift + Vector3.right * tremble;
+            body.localPosition = bodyRest + Vector3.down * (SpiderLegs.Crouch - bob + dip + 0.07f * tellW - ThreatRise * thE + 0.15f * aimW + (TrunkRadius > 5f ? WallDown : PerchDown) * perchW + Duck + SadLow * sadE) + shift + dShift + Vector3.right * (tremble + 0.05f * thBeat * thE);
             body.localRotation = Quaternion.Euler(-pitch + 2.2f * beat * wave * live - dBody.x - StudyUp * sW + SadDroop * sadE, yaw + dBody.y, roll + dBody.z + studyRoll * sW);
             if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * latchW - SadTail * sadE, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y, -roll * 0.5f + dTail.z);
             if (legs != null) { legs.DanceW = danceW * danceW * (3f - 2f * danceW); legs.DanceKind = danceKind; legs.DanceT = danceT; legs.Room = Mathf.Clamp01(Room); }
             holdW = Mathf.MoveTowards(holdW, Holding ? 1f : 0f, 5f * dt);
             latchW = Mathf.MoveTowards(latchW, Latched ? 1f : 0f, 6f * dt);
-            Palp(palpL, t, 0f, drum, walking, -PalpApart * holdW, PalpUp * latchW);
-            Palp(palpR, t, Mathf.PI, drum, walking, PalpApart * holdW, PalpUp * latchW);
+            Palp(palpL, t, 0f, drum, walking, -PalpApart * holdW - ThreatPalpApart * thE, PalpUp * latchW + ThreatPalpUp * thE);
+            Palp(palpR, t, Mathf.PI, drum, walking, PalpApart * holdW + ThreatPalpApart * thE, PalpUp * latchW + ThreatPalpUp * thE);
             Vector3 tuck = Vector3.one * Mathf.Lerp(1f, PalpTuck, Mathf.Max(latchW, sadE));
             if (palpL != null) palpL.localScale = tuck;
             if (palpR != null) palpR.localScale = tuck;
             float gape = Holding ? -4f + 3f * Mathf.Max(0f, Mathf.Sin(t * 7f)) : drum * 5f + 2f * Mathf.Max(0f, Mathf.Sin(t * 0.9f));
-            if (fangL != null) fangL.localRotation = Quaternion.Euler(0f, 0f, -gape);
-            if (fangR != null) fangR.localRotation = Quaternion.Euler(0f, 0f, gape);
+            gape = Mathf.Lerp(gape, ThreatFang + 4f * Mathf.Sin(Time.time * 9f), thE);       // the threat display: fangs spread and shown
+            if (fangL != null) fangL.localRotation = Quaternion.Euler(-12f * thE, 0f, -gape);
+            if (fangR != null) fangR.localRotation = Quaternion.Euler(-12f * thE, 0f, gape);
 
-            if (legs != null) { legs.Wave = wave * wave * (3f - 2f * wave); legs.WaveClock = t; legs.Greeting = g; legs.TellW = tellW; legs.AirW = airW; legs.AirDir = AirDir; legs.LatchW = latchW; legs.SadW = sadE; }
+            if (legs != null) { legs.Wave = wave * wave * (3f - 2f * wave); legs.WaveClock = t; legs.Greeting = g; legs.TellW = tellW; legs.ThreatW = thE; legs.ThreatBeat = thBeat; legs.AirW = airW; legs.AirDir = AirDir; legs.LatchW = latchW; legs.SadW = sadE; }
         }
 
         // 0 = the tail-up part of the music dance, 1 = the shuffle: changing over every couple of seconds
@@ -185,12 +195,12 @@ namespace SpiderCocoon
 
         internal void Rest()
         {
-            greeting = false; Study = false; Sad = false; sadW = 0f; studyW = studyRoll = studyTo = 0f; pitch = wave = tellW = airW = airRoll = aimW = latchW = perchW = danceW = 0f; started = false;
+            greeting = false; Study = false; Sad = false; sadW = 0f; studyW = studyRoll = studyTo = 0f; pitch = wave = tellW = threatW = airW = airRoll = aimW = latchW = perchW = danceW = 0f; started = false;
             if (body != null) { body.localPosition = bodyRest; body.localRotation = Quaternion.identity; }
             foreach (Transform x in new[] { abdomen, palpL, palpR, fangL, fangR }) if (x != null) x.localRotation = Quaternion.identity;
             if (palpL != null) palpL.localScale = Vector3.one;
             if (palpR != null) palpR.localScale = Vector3.one;
-            if (legs != null) { legs.Wave = 0f; legs.Greeting = 0f; legs.TellW = 0f; legs.AirW = 0f; legs.LatchW = 0f; legs.PerchW = 0f; legs.DanceW = 0f; legs.SadW = 0f; }
+            if (legs != null) { legs.Wave = 0f; legs.Greeting = 0f; legs.TellW = 0f; legs.ThreatW = 0f; legs.AirW = 0f; legs.LatchW = 0f; legs.PerchW = 0f; legs.DanceW = 0f; legs.SadW = 0f; }
         }
 
     }

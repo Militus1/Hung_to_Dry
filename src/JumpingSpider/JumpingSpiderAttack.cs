@@ -13,7 +13,7 @@ namespace SpiderCocoon
     {
         // Sent over the network as a byte (its place in this list): add new moods at the end only, never reorder or remove one,
         // or games on different builds read each other's moods wrongly.
-        internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch, Dance, Jam, Hide, Hidden, Unhide }
+        internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch, Dance, Jam, Hide, Hidden, Unhide, Threat }
         // tuning, live with the kit on the host: 'set JumpingSpiderAI.SnakeRange 20'
         internal static float TellTime = 0.85f;      // the rearing-up warning
         internal static float HelpTell = 0.35f;      // the shorter one before it goes for a tulip snake
@@ -149,6 +149,7 @@ namespace SpiderCocoon
                     w.WriteValueSafe(leapFrom); w.WriteValueSafe(leapTo); w.WriteValueSafe(leapDur); w.WriteValueSafe(leapArc); w.WriteValueSafe(victim != null ? (int)victim.playerClientId : -1); w.WriteValueSafe(clingN); w.WriteValueSafe(clingR); w.WriteValueSafe(perchSpinTo);
                     w.WriteValueSafe(carRide && car != null ? car.NetworkObjectId : 0UL); w.WriteValueSafe(carTo); w.WriteValueSafe(carN);
                     w.WriteValueSafe(leapFace);
+                    w.WriteValueSafe(greetWave);
                     nm.CustomMessagingManager.SendNamedMessageToAll(MoodName, w);
                 }
             }
@@ -167,9 +168,10 @@ namespace SpiderCocoon
                 ulong carId = 0UL; Vector3 cto = Vector3.zero, cnl = Vector3.up;
                 if (reader.Position < reader.Length) { reader.ReadValueSafe(out carId); reader.ReadValueSafe(out cto); reader.ReadValueSafe(out cnl); }
                 float face = float.NaN; if (reader.Position < reader.Length) reader.ReadValueSafe(out face);
+                bool wave = true; if (reader.Position < reader.Length) reader.ReadValueSafe(out wave);
                 JumpingSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
-                a.perchSpinTo = spin;
+                a.perchSpinTo = spin; a.greetWave = wave;
                 VehicleController rc = carId != 0UL && ((Mood)m == Mood.Climb || (Mood)m == Mood.Perch) ? Net.Find<VehicleController>(carId, true) : null;
                 a.car = rc; a.carRide = rc != null; a.carTo = cto; a.carN = cnl;
                 if (a.mood == (Mood)m) return;
@@ -198,6 +200,10 @@ namespace SpiderCocoon
         internal static float GreetSeconds = 9f, LookSeconds = 2.5f, SocialRange = 6f;
         private float greetReadyAt, lookUntil, greetGone, ignoreSince;
         private PlayerControllerB looking, ignored;
+        // The first time a spider greets a player it only stops and looks up at them; it waves from its next greeting of them on.
+        // The named pet knows the crew, so it always waves. The host decides; the mood message carries it (greetWave, last field).
+        private readonly System.Collections.Generic.HashSet<ulong> greetedBefore = new System.Collections.Generic.HashSet<ulong>();
+        private bool greetWave = true;
 
         // From the calm part of the AI interval: whom to stand and look at now (null = carry on roaming).
         private PlayerControllerB SocialWatch()
@@ -212,11 +218,12 @@ namespace SpiderCocoon
             }
             PlayerControllerB p = Nearest(SocialRange);
             if (SpiderPet.Is(this)) { PlayerControllerB f = SpiderFavourite.Near(transform.position, SocialRange); if (f != null && f != ignored && Fair(f)) p = f; }   // the named one: its favourite first
-            if (p == null || p == ignored) return null;
+            if (p == null || p == ignored || Avoiding(p)) return null;
             if (Time.time >= greetReadyAt)
             {
+                greetWave = SpiderPet.Is(this) || greetedBefore.Contains(p.playerClientId); greetedBefore.Add(p.playerClientId);
                 victim = p; greetGone = 0f; SetMood(Mood.Greet);
-                Plugin.Dbg("Jumping Spider: greets " + p.playerUsername + ".");
+                Plugin.Dbg("Jumping Spider: greets " + p.playerUsername + (greetWave ? " (waves)." : " for the first time (looks, no wave)."));
             }
             else
             {
@@ -257,14 +264,18 @@ namespace SpiderCocoon
             if (Time.time < nextHop || agent == null || !agent.enabled || !agent.isOnNavMesh) return;
             if (SeekByJumps()) return;                                   // flood or eclipse: a chain of leaps toward the ship (JumpingSpiderWeather.cs)
             Vector3 to;
-            if (!HopSpot(out to)) { nextHop = Time.time + 3f; return; }
+            bool again = hopOnward != Vector3.zero;                      // a follow-up hop (JumpingSpiderChains.cs): on the way it was going, or not at all
+            bool spot = HopSpot(out to); hopOnward = Vector3.zero;
+            if (!spot) { nextHop = Time.time + (again ? UnityEngine.Random.Range(HopEveryMin, HopEveryMax) : 3f); return; }
             nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
             if (TryCruiser()) return;                                    // a cruiser in reach that nobody drives: up on its roof (JumpingSpiderCruiser.cs)
             if (MaybeRoof()) return;                                     // near a landed ship: up on to its roof (JumpingSpiderRoof.cs)
+            if (UnityEngine.Random.value < ChainChance && TryRoamChain()) return;   // a few leaps in a row (JumpingSpiderChains.cs)
             if (UnityEngine.Random.value < Plugin.JumpingSpiderWallChance.Value && ((UnityEngine.Random.value < CeilingShare && TryWall(true, false)) || TryWall(false, false))) return;
             if (UnityEngine.Random.value < ClimbChance && TryClimb()) return;
             hopTo = to; hopping = true; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
             agent.speed = 0f; agent.velocity = Vector3.zero; agent.ResetPath();
+            PlainHopStarts(to);
             SetMood(Mood.Aim);
         }
 
@@ -278,7 +289,8 @@ namespace SpiderCocoon
             var found = new System.Collections.Generic.List<Vector3>();
             bool seek = StowWeather.Seeks(this);               // flood or eclipse: it makes for the ship
             Vector3 door = seek ? Stowaway.DoorOutside() : Vector3.zero; if (door == Vector3.zero) seek = false;
-            int take = seek ? int.MaxValue : HopNodes;           // seeking: every node in reach counts (it picks the one nearest the doors)
+            // seeking: every node in reach counts (it picks the one nearest the doors); a follow-up hop: every node, too (the one most onward)
+            int take = seek || hopOnward != Vector3.zero ? int.MaxValue : HopNodes;
             // the nodes in reach (and the spots on the way to the doors, JumpingSpiderEntrances.cs), nearest first; only the first
             // HopNodes of them that have a free spot count (up to two nodes away)
             var near = new System.Collections.Generic.List<Vector3>();
@@ -325,6 +337,7 @@ namespace SpiderCocoon
                         found.Add(h.position);
                     }
             }
+            if (!seek) OnwardOnly(found, from);
             NavMeshPath path = new NavMeshPath();
             // seeking the ship: the spot nearest the doors first (then the next), not at random
             // (only spots that bring it nearer; none: it hops wherever, as on any day)
@@ -338,7 +351,7 @@ namespace SpiderCocoon
             }
             for (int tries = 0; tries < 8 && found.Count > 0; tries++)
             {
-                int i = seek ? 0 : UnityEngine.Random.Range(0, found.Count);
+                int i = seek ? 0 : PickHop(found, from);
                 Vector3 to = found[i]; found.RemoveAt(i);
                 if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) { if (seek) StowWeather.Note("to " + to.ToString("F1") + ": no full path"); continue; }
                 if (!ArcClear(from, to, HopArc(from, to))) { if (seek) StowWeather.Note("to " + to.ToString("F1") + ": arc blocked"); continue; }
@@ -398,6 +411,8 @@ namespace SpiderCocoon
             if (isEnemyDead || stowed) { if (Jumping) EndJumps(false, isEnemyDead ? "died" : "stowed away"); return; }   // (JumpQueueUpdate below no longer runs: close the queue here, so whoever queued it hears back)
             if (mood != Mood.Calm && Time.time >= nextMoodSend) SendMood();   // the once-a-second resend
             StudyTick();                                                    // studying the crew carry scrap: head tilted (JumpingSpiderFetch.cs)
+            SpiderThreat.Tick();                                            // how fast each player is going, for the threat display (JumpingSpiderThreat.cs)
+            AvoidTick();                                                    // a player who ignored its warning: it keeps away from them (JumpingSpiderThreat.cs)
             if (Rescued()) return;
             if (RoofUpdate()) return;                                       // sitting on the ship's roof (JumpingSpiderRoof.cs)
             if (Recalled && MineUpdate()) return;                           // running home: it still leaps clear of a mine or a meteor (JumpingSpiderMines.cs)
@@ -414,7 +429,7 @@ namespace SpiderCocoon
             switch (mood)
             {
                 case Mood.Calm:
-                    if (!LookForSnakes() && !LookForDance() && !LookForPrey() && !Stowaway.TryDoor(this) && !LookSkitterUpdate()) MaybeHop();
+                    if (!LookForSnakes() && !LookForThreat() && !LookForDance() && !LookForPrey() && !Stowaway.TryDoor(this) && !LookSkitterUpdate()) MaybeHop();
                     break;
                 case Mood.Stalk:
                     StalkUpdate();
@@ -438,7 +453,10 @@ namespace SpiderCocoon
                     AimUpdate();
                     break;
                 case Mood.Greet:
-                    if (!LookForSnakes() && !LookForDance()) GreetUpdate();
+                    if (!LookForSnakes() && !LookForThreat() && !LookForDance()) GreetUpdate();
+                    break;
+                case Mood.Threat:
+                    ThreatUpdate();                                                                  // the threat display (JumpingSpiderThreat.cs)
                     break;
                 case Mood.Dance:
                 case Mood.Jam:
@@ -498,7 +516,7 @@ namespace SpiderCocoon
                     if (Time.time - moodAt < LandTime) break;
                     if (pouncing) { AfterPounce(); break; }
                     if (SkitterLanded()) break;                                                         // back from a side-step (JumpingSpiderSideways.cs)
-                    if (hopping) { hopping = false; nextMove = Time.time + 0.8f; SetMood(Mood.Calm); break; }
+                    if (hopping) { hopping = false; nextMove = Time.time + 0.8f; HopLanded(); SetMood(Mood.Calm); break; }
                     if (helping) { nextTry = Time.time + 1.5f; }
                     else { fleeUntil = Time.time + 4f; fleeFrom = victim != null ? victim.transform.position : transform.position; nextTry = Time.time + 6f; }
                     helping = false; watching = null; ignored = victim; ignoreSince = Time.time;
@@ -559,6 +577,13 @@ namespace SpiderCocoon
             if (isEnemyDead) return false;
             if (Acting || stowed) return true;                              // rearing up, or in the air: nothing else
             if (agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+            if (mood == Mood.Threat)                                        // the threat display: it stands its ground (JumpingSpiderThreat.cs)
+            {
+                moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+                agent.speed = 0f; if (agent.hasPath) agent.ResetPath();
+                base.DoAIInterval();
+                return true;
+            }
             if (RecallInterval()) return true;
             if (HideInterval()) return true;
             if (FetchInterval()) return true;
@@ -572,7 +597,7 @@ namespace SpiderCocoon
             if (HuntInterval()) return true;
             if (Time.time < fleeUntil)
             {
-                watching = null; agent.speed = 4f;
+                watching = null; agent.speed = avoiding ? AvoidSpeed : 4f;
                 if (allAINodes != null && (Vector3.Distance(destination, fleeFrom) < 10f || !moveTowardsDestination))
                     for (int i = 0; i < 25; i++)
                     {
@@ -605,15 +630,18 @@ namespace SpiderCocoon
             LatchDraw();
             PerchDraw();
             HideDraw();
+            HissDraw();                                                     // the hiss at the start of a threat display (JumpingSpiderHiss.cs)
             if (life != null)
             {
                 life.Latched = mood == Mood.Latch;
                 life.Perched = mood == Mood.Perch || OnBark; life.TrunkRadius = clingR;
                 life.Calm = mood == Mood.Calm || InDance || mood == Mood.Greet || mood == Mood.Help || mood == Mood.Stalk || mood == Mood.Eat;
                 life.Greet = mood == Mood.Greet;
+                life.NoWave = mood == Mood.Greet && !greetWave;
                 life.Dance = mood == Mood.Dance ? SpiderDancing.Partner : mood == Mood.Jam ? SpiderDancing.Jam : SpiderDancing.None;
                 life.DanceFor = InDance ? Time.time - moodAt : 0f;
                 life.Telling = mood == Mood.Tell;
+                life.Threat = mood == Mood.Threat;
                 life.Aiming = mood == Mood.Aim || mood == Mood.Coil || mood == Mood.Ready;
                 life.AirDir = AirDir();
                 life.Air = InFlight; life.AirT = InFlight ? Mathf.Clamp01((Time.time - moodAt) / leapDur) : 0f;
@@ -643,6 +671,7 @@ namespace SpiderCocoon
                 transform.position = down;
             }
             if (!stay && (mood == Mood.Latch || mood == Mood.Perch || mood == Mood.Climb)) { transform.position = Ground(transform.position, 8f); transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); }
+            highWatch = false;
             mood = Mood.Calm; moodAt = Time.time; helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null;
         }
 

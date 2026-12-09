@@ -232,11 +232,15 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the name was not sent (" + e.Message + ")"); }
         }
 
+        private static readonly System.Collections.Generic.Dictionary<ulong, float> RenamedAt = new System.Collections.Generic.Dictionary<ulong, float>();
         internal static void OnRename(ulong sender, Unity.Netcode.FastBufferReader reader)
         {
             try
             {
                 if (!Net.IsHost) return;
+                float last; // one name a few seconds per player, so a joiner can't flood the chat
+                if (RenamedAt.TryGetValue(sender, out last) && Time.time - last < 3f) return;
+                RenamedAt[sender] = Time.time;
                 string n; reader.ReadValueSafe(out n);
                 string who = "";
                 foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)

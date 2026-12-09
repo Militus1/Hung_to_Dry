@@ -24,7 +24,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.17.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.18.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -584,6 +584,7 @@ namespace SpiderCocoon
             SpiderFetch.Bind(Config);
             SpiderFavourite.Bind(Config);
             SpiderFavourite.BindFired(Config);
+            SpiderThreat.Bind(Config);
             FixManticoilDeath = Config.Bind(
                 "Manticoil", "FixManticoilDeath", true,
                 "A dead manticoil's body keeps rolling and turning on the ground and never lies still (and one that dies in flight keeps playing its 'falling from the sky' animation). With this on, a flying one is switched to its landed pose and every dead manticoil is stopped where it lies about 2.5 seconds after it dies.");
@@ -1060,6 +1061,17 @@ namespace SpiderCocoon
         private static GUIStyle timerStyle;
         private static GUIStyle shadowStyle;
 
+        private static void EnsureStyles()
+        {
+            if (timerStyle != null) return;
+            timerStyle = new GUIStyle(GUI.skin.label);
+            timerStyle.alignment = TextAnchor.MiddleCenter;
+            timerStyle.fontStyle = FontStyle.Bold;
+            timerStyle.fontSize = 34;
+            shadowStyle = new GUIStyle(timerStyle);
+            shadowStyle.normal.textColor = Color.black;
+        }
+
         private void OnGUI()
         {
             try
@@ -1068,15 +1080,7 @@ namespace SpiderCocoon
                 if (Event.current.type != EventType.Repaint) return;
                 if (Plugin.DebugLogging.Value && Cocoon.VenomTimerLeft >= 0f)
                 {
-                    if (timerStyle == null)
-                    {
-                        timerStyle = new GUIStyle(GUI.skin.label);
-                        timerStyle.alignment = TextAnchor.MiddleCenter;
-                        timerStyle.fontStyle = FontStyle.Bold;
-                        timerStyle.fontSize = 34;
-                        shadowStyle = new GUIStyle(timerStyle);
-                        shadowStyle.normal.textColor = Color.black;
-                    }
+                    EnsureStyles();
                     timerStyle.normal.textColor = new Color(0.6f, 1f, 0.5f);
                     Rect vr = new Rect(0f, Screen.height * 0.2f, Screen.width, 60f);
                     string vt = "Venom: " + Cocoon.VenomTimerLeft.ToString("0.0") + "s";
@@ -1085,15 +1089,7 @@ namespace SpiderCocoon
                 }
                 if (Cocoon.StruggleActive)
                 {
-                    if (timerStyle == null)
-                    {
-                        timerStyle = new GUIStyle(GUI.skin.label);
-                        timerStyle.alignment = TextAnchor.MiddleCenter;
-                        timerStyle.fontStyle = FontStyle.Bold;
-                        timerStyle.fontSize = 34;
-                        shadowStyle = new GUIStyle(timerStyle);
-                        shadowStyle.normal.textColor = Color.black;
-                    }
+                    EnsureStyles();
                     timerStyle.normal.textColor = new Color(1f, 0.9f, 0.5f);
                     Rect sr = new Rect(0f, Screen.height * 0.12f, Screen.width, 60f);
                     string st = "STRUGGLE! Mash [" + Plugin.StruggleKey.Value + "]";
@@ -1112,15 +1108,7 @@ namespace SpiderCocoon
                     CocoonState s = kv.Value;
                     if (!s.Hung || !Cocoon.IsLocal(s.Player)) continue;
                     float left = Cocoon.SecondsLeft(s);
-                    if (timerStyle == null)
-                    {
-                        timerStyle = new GUIStyle(GUI.skin.label);
-                        timerStyle.alignment = TextAnchor.MiddleCenter;
-                        timerStyle.fontStyle = FontStyle.Bold;
-                        timerStyle.fontSize = 34;
-                        shadowStyle = new GUIStyle(timerStyle);
-                        shadowStyle.normal.textColor = Color.black;
-                    }
+                    EnsureStyles();
                     timerStyle.normal.textColor = left <= 15f ? new Color(1f, 0.25f, 0.2f) : new Color(1f, 0.85f, 0.6f);
                     Rect r = new Rect(0f, Screen.height * 0.08f, Screen.width, 60f);
                     string text = "Time left: " + Cocoon.FormatTime(left);
@@ -1237,6 +1225,7 @@ namespace SpiderCocoon
         private void LateUpdate()
         {
             try { Cocoon.UpdateCameras(); } catch (Exception e) { TickErr("Cocoon.UpdateCameras", e); }
+            try { RadarDots.Tick(); } catch (Exception e) { TickErr("RadarDots.Tick", e); }
             try { Cocoon.UpdateRescue(); } catch (Exception e) { TickErr("Cocoon.UpdateRescue", e); }
             try { BrackenThief.ArmPose(); } catch (Exception e) { TickErr("BrackenThief.ArmPose", e); }
             try { Stowaway.Draw(); } catch (Exception e) { TickErr("Stowaway.Draw", e); }
@@ -1594,6 +1583,7 @@ namespace SpiderCocoon
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 if (nm != null && nm.IsServer && sender != Unity.Netcode.NetworkManager.ServerClientId)
                 {
+                    if (Net.SlotOf(sender) != id) return; // the debug key only ever collapses the sender's own player
                     using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(8, Unity.Collections.Allocator.Temp))
                     { w.WriteValueSafe(id); nm.CustomMessagingManager.SendNamedMessageToAll(CollapseName, w); }
                     return; // the host gets its own broadcast too, and handles it then
@@ -1631,7 +1621,6 @@ namespace SpiderCocoon
             return false;
         }
 
-        // True while this spider still has a victim: bitten and stumbling, wrapped, hanging or buried.
         // True on the game of the local player when this spider has them buried (wrapped and dragged under).
         public static bool LocalBuriedBy(SandSpiderAI spider)
         {
@@ -1654,6 +1643,7 @@ namespace SpiderCocoon
             return null;
         }
 
+        // True while this spider still has a victim: bitten and stumbling, wrapped, hanging or buried.
         public static bool SpiderHasVictim(SandSpiderAI spider)
         {
             if (spider == null) return false;
@@ -1822,6 +1812,14 @@ namespace SpiderCocoon
             if (HUDManager.Instance != null) HUDManager.Instance.cadaverFilter = Mathf.Lerp(0f, 0.6f, k);
         }
 
+        // Switches the venom's red screen / poison override off at once.
+        private static void ClearVenomLook(PlayerControllerB victim)
+        {
+            victim.overridePoisonValue = false;
+            victim.poison = 0f;
+            if (HUDManager.Instance != null) HUDManager.Instance.cadaverFilter = 0f;
+        }
+
         private static int VenomEpoch;
         public static float VenomTimerLeft = -1f; // testing aid: seconds of venom left for the local player (shown only with DebugLogging)
 
@@ -1843,9 +1841,7 @@ namespace SpiderCocoon
                 if (local && victim != null)
                 {
                     VenomEpoch++;
-                    victim.overridePoisonValue = false;
-                    victim.poison = 0f;
-                    if (HUDManager.Instance != null) HUDManager.Instance.cadaverFilter = 0f;
+                    ClearVenomLook(victim);
                 }
                 yield break;
             }
@@ -1963,9 +1959,7 @@ namespace SpiderCocoon
                 if (Time.time - cleanupSince < 2f) return;
                 cleanupSince = -1f;
                 VenomLookOn = false;
-                me.overridePoisonValue = false;
-                me.poison = 0f;
-                if (HUDManager.Instance != null) HUDManager.Instance.cadaverFilter = 0f;
+                ClearVenomLook(me);
                 Plugin.Log.LogInfo("The venom's red screen was still on with no venom or cocoon: switched it off.");
             }
             catch (Exception) { }
@@ -1996,9 +1990,7 @@ namespace SpiderCocoon
             // Only clean up if nothing newer (a fresh bite) has taken over.
             if (epoch == VenomEpoch && victim != null)
             {
-                victim.overridePoisonValue = false;
-                victim.poison = 0f;
-                if (HUDManager.Instance != null) HUDManager.Instance.cadaverFilter = 0f;
+                ClearVenomLook(victim);
             }
         }
 
@@ -2065,17 +2057,13 @@ namespace SpiderCocoon
                 {
                     if (wrappedEarly)
                     {
-                        victim.overridePoisonValue = false;
-                        victim.poison = 0f;
-                        if (HUDManager.Instance != null) HUDManager.Instance.cadaverFilter = 0f;
+                        ClearVenomLook(victim);
                     }
                     else if (spiderDied && !victim.isPlayerDead) { /* the collapse routine keeps the effect going */ }
                     else if (!finished && !victim.isPlayerDead) CocoonRunner.Run(VenomFade(victim, ++VenomEpoch, 6f)); // wears off slowly
                     else
                     {
-                        victim.overridePoisonValue = false;
-                        victim.poison = 0f;
-                        if (HUDManager.Instance != null) HUDManager.Instance.cadaverFilter = 0f;
+                        ClearVenomLook(victim);
                     }
                 }
             }
@@ -2276,6 +2264,7 @@ namespace SpiderCocoon
                     if (r == null) continue;
                     if (!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) continue;
                     if (r.GetComponentInParent<GrabbableObject>() != null) continue;
+                    if (RadarDots.IsPlayerDot(victim, r)) continue;   // their map dot stays on and follows the cocoon (RadarDots.cs)
                     state.Renderers.Add(r);
                     state.WereEnabled.Add(r.enabled);
                     r.enabled = false;
@@ -2492,7 +2481,7 @@ namespace SpiderCocoon
         internal static IEnumerator WrapWhenReady(SandSpiderAI spider)
         {
             bool ok = false;
-            yield return CocoonRunnerWait(spider, r => ok = r);
+            yield return WaitForHeldBody(spider, r => ok = r);
             if (!ok || spider.turnBodyIntoWebCoroutine != null) yield break;
             try
             {
@@ -2507,7 +2496,7 @@ namespace SpiderCocoon
         internal static IEnumerator HangWhenReady(SandSpiderAI spider)
         {
             bool ok = false;
-            yield return CocoonRunnerWait(spider, r => ok = r);
+            yield return WaitForHeldBody(spider, r => ok = r);
             if (!ok)
             {
                 // Never got the body: at least start the death countdown for whoever this spider caught.
@@ -2531,11 +2520,6 @@ namespace SpiderCocoon
             {
                 Plugin.Log.LogError("Late hang failed: " + e);
             }
-        }
-
-        private static IEnumerator CocoonRunnerWait(SandSpiderAI spider, Action<bool> ready)
-        {
-            return WaitForHeldBody(spider, ready);
         }
 
         private static IEnumerator FailsafeRelease(int id, CocoonState owner, float seconds)
@@ -2814,14 +2798,14 @@ namespace SpiderCocoon
             Active.Remove(id);
 
             PlayerControllerB p = state.Player;
-            if (p != null && !p.isPlayerDead) RestoreColliders(state); // a dead player's body stays non-solid
             if (p == null || p.isPlayerDead)
             {
-                // The game already handled their model and body.
+                // The game already handled their model and body (and a dead player's body stays non-solid).
                 StopCamera(state, false);
                 return;
             }
 
+            RestoreColliders(state);
             ImmuneUntil[id] = Time.time + Plugin.ImmunitySeconds.Value;
             StopCamera(state, true);
 
@@ -2857,8 +2841,11 @@ namespace SpiderCocoon
                 if (state.Hung && hangPoint != null) DestroyRope(hangPoint);
             }
             Plugin.Log.LogInfo("Player " + id + " released (this is my own player: " + IsLocal(p) + ").");
-            if (IsLocal(p)) LogDoors("when released");
-            if (IsLocal(p)) CocoonRunner.Run(HinderWatchdog(p));
+            if (IsLocal(p))
+            {
+                LogDoors("when released");
+                CocoonRunner.Run(HinderWatchdog(p));
+            }
         }
 
         // After a release the player may be left permanently slowed (a web that still thinks it holds them, or a
@@ -2955,8 +2942,7 @@ namespace SpiderCocoon
                 s.LostSince = -1f;
 
                 // Wrapping the body (and being stunned) are legitimate reasons to stand still.
-                bool busy = spider.spoolingPlayerBody;
-                if (spider.stunNormalizedTimer > 0f) busy = true;
+                bool busy = spider.spoolingPlayerBody || spider.stunNormalizedTimer > 0f;
 
                 Vector3 pos = spider.meshContainer != null ? spider.meshContainer.position : spider.transform.position;
                 bool carriedLong = !busy && Plugin.CarryTimeoutSeconds.Value > 0f && Time.time - s.BeganAt >= Plugin.CarryTimeoutSeconds.Value;
@@ -2966,9 +2952,9 @@ namespace SpiderCocoon
                     s.StillSince = Time.time;
                     continue;
                 }
+                // Past this point busy is false, so carriedLong is the plain "carried too long" test.
                 bool stuckStill = Time.time - s.StillSince >= Plugin.StuckSeconds.Value;
-                bool carriedTooLong = Plugin.CarryTimeoutSeconds.Value > 0f && Time.time - s.BeganAt >= Plugin.CarryTimeoutSeconds.Value;
-                if (!stuckStill && !carriedTooLong) continue;
+                if (!stuckStill && !carriedLong) continue;
 
                 // Stalled before it ever wrapped the victim: wrap first, then hang (the wrap counts as busy).
                 if (!s.NetWrapped && !spider.spooledPlayerBody)
@@ -3249,12 +3235,13 @@ namespace SpiderCocoon
                 // The cocoon hangs on the spider's side of the door. If the player went through an entrance
                 // while wrapped (the door was already in use as they collapsed), they must come back to that side.
                 bool inside = (spider != null) ? !SpiderOutdoors(spider) : p.isInsideFactory;
+                RoundManager rm = RoundManager.Instance;
                 // The flags can be wrong (a spawned or stale one): trust where the cocoon really is. Whichever set of
                 // AI nodes has a node nearer to the cocoon is the side it hangs on.
-                if (RoundManager.Instance != null)
+                if (rm != null)
                 {
-                    float dIn = NearestNodeDistance(RoundManager.Instance.insideAINodes, pos);
-                    float dOut = NearestNodeDistance(RoundManager.Instance.outsideAINodes, pos);
+                    float dIn = NearestNodeDistance(rm.insideAINodes, pos);
+                    float dOut = NearestNodeDistance(rm.outsideAINodes, pos);
                     bool byPlace = dIn < dOut;
                     if (byPlace != inside)
                     {
@@ -3275,9 +3262,7 @@ namespace SpiderCocoon
                 // Land on the nearest AI node (the points the monsters themselves walk between): they are
                 // always on safe, walkable ground, unlike the floor under a carried cocoon (a pit, say).
                 if (spot.HasValue) { p.TeleportPlayer(spot.Value + Vector3.up * 0.3f); return; } // dug out: they come up right at the hole
-                GameObject[] nodes = RoundManager.Instance != null
-                    ? (inside ? RoundManager.Instance.insideAINodes : RoundManager.Instance.outsideAINodes)
-                    : null;
+                GameObject[] nodes = rm != null ? (inside ? rm.insideAINodes : rm.outsideAINodes) : null;
                 GameObject bestNode = null;
                 float bestDist = float.MaxValue;
                 if (nodes != null)
@@ -3302,7 +3287,6 @@ namespace SpiderCocoon
             }
         }
 
-        // Removes the web line the body was hanging from.
         // Removes the hanging stand-in body the clean way: the spider lets go first, a thief puts it down,
         // and the rope it hung from goes with it (the same steps End() takes).
         internal static void DiscardStandIn(CocoonState state, DeadBodyInfo body)
@@ -3324,6 +3308,7 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Log.LogWarning("Could not remove the stand-in body cleanly: " + e.Message); }
         }
 
+        // Removes the web line the body was hanging from.
         internal static void DestroyRope(Transform hangPoint)
         {
             try
@@ -3532,12 +3517,17 @@ namespace SpiderCocoon
                         }
                     }
                     catch (Exception e) { Plugin.Log.LogWarning("Could not remove the stand-in body: " + e.Message); }
-                    if (!replaced && s.StandIn != null && s.Player != null)
+                    if (!replaced && s.StandIn != null)
                     {
-                        PendingStandIns.Add(s);
-                        s.StandInDeadline = Time.time + 4f;
+                        if (s.Player != null)
+                        {
+                            PendingStandIns.Add(s);
+                            s.StandInDeadline = Time.time + 4f;
+                        }
+                        if (Plugin.DebugLogging.Value) corpseDumpAt = Time.time + 6f;
+                        Active.Remove(id);
+                        continue;
                     }
-                    if (!replaced && s.StandIn != null) { if (Plugin.DebugLogging.Value) corpseDumpAt = Time.time + 6f; Active.Remove(id); continue; }
                     try
                     {
                         DeadBodyInfo db = (!replaced && s.Player != null) ? s.Player.deadBody : null;
@@ -3557,13 +3547,10 @@ namespace SpiderCocoon
             }
         }
 
-        // The game only makes a body pick-up-able (its "ragdoll grabbable object") when a player dies WITH a
-        // new body. A cocooned victim dies with the hanging stand-in body instead, so without this their
-        // corpse could never be picked up. Only the host creates it, like the game does.
-        static float corpseDumpAt = -1f;
-
         // With DebugLogging on, 3 s after a wrapped player dies, write down what the game thinks of every
         // dead body and every pick-up object (so a body that cannot be picked up can be diagnosed).
+        static float corpseDumpAt = -1f;
+
         static readonly List<CocoonState> PendingStandIns = new List<CocoonState>();
 
         // The game's normal body can arrive a moment after the death is noticed. Once it is there the hanging
@@ -3675,6 +3662,9 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Log.LogWarning("Could not settle the buried body: " + e.Message); }
         }
 
+        // The game only makes a body pick-up-able (its "ragdoll grabbable object") when a player dies WITH a
+        // new body. A cocooned victim dies with the hanging stand-in body instead, so without this their
+        // corpse could never be picked up. Only the host creates it, like the game does.
         private static void EnsureCorpseGrabbable(CocoonState s)
         {
             string stage = "start";
@@ -3698,8 +3688,8 @@ namespace SpiderCocoon
                 stage = "create";
                 // Eaten by an Earth Leviathan: the game leaves no body at all, so none is made here either.
                 if (p.deadBody == null) { Plugin.Dbg("Corpse pick-up: player " + id + " left no body (eaten), so none is made."); return; }
-                Vector3 pos = p.deadBody != null ? p.deadBody.transform.position : p.transform.position;
-                Transform parent = sor.propsContainer != null ? sor.propsContainer : null;
+                Vector3 pos = p.deadBody.transform.position;
+                Transform parent = sor.propsContainer;
                 GameObject go = parent != null
                     ? UnityEngine.Object.Instantiate(sor.ragdollGrabbableObjectPrefab, pos, Quaternion.identity, parent)
                     : UnityEngine.Object.Instantiate(sor.ragdollGrabbableObjectPrefab, pos, Quaternion.identity);
@@ -4477,6 +4467,7 @@ namespace SpiderCocoon
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 if (nm == null || !nm.IsServer) return;
                 byte id; reader.ReadByteSafe(out id);
+                if (Net.SlotOf(senderClientId) != id) { Plugin.Log.LogWarning("Dormant request for player " + id + " from client " + senderClientId + " ignored: only their own game may send it."); return; }
                 BroadcastDormant(id);
             }
             catch (Exception e) { Plugin.Log.LogError("Dormant request failed: " + e); }
@@ -4484,7 +4475,7 @@ namespace SpiderCocoon
 
         private static void OnDormant(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
         {
-            try { byte id; reader.ReadByteSafe(out id); Cocoon.DormantMove(id); }
+            try { if (Net.JoinerToHost(senderClientId)) return; byte id; reader.ReadByteSafe(out id); Cocoon.DormantMove(id); }
             catch (Exception e) { Plugin.Log.LogError("Dormant message failed: " + e); }
         }
 
@@ -4542,6 +4533,7 @@ namespace SpiderCocoon
                 byte v, a;
                 reader.ReadByteSafe(out v);
                 reader.ReadByteSafe(out a);
+                if (!DropAllowed(senderClientId, v, a)) { Plugin.Log.LogWarning("Drop request for player " + v + " from client " + senderClientId + " ignored: not the attacker or the spider's owner."); return; }
                 BroadcastDrop(v, a);
             }
             catch (Exception e) { Plugin.Log.LogError("Drop request failed: " + e); }
@@ -4551,6 +4543,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 byte v, a;
                 reader.ReadByteSafe(out v);
                 reader.ReadByteSafe(out a);
@@ -4599,6 +4592,7 @@ namespace SpiderCocoon
                 ulong netId;
                 reader.ReadByteSafe(out id);
                 reader.ReadValueSafe(out netId);
+                if (!StealAllowed(id, netId)) { Plugin.Log.LogWarning("Steal request for player " + id + " from client " + senderClientId + " ignored: that thief is not at the cocoon."); return; }
                 BroadcastSteal(id, netId);
             }
             catch (Exception e)
@@ -4611,6 +4605,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 byte id;
                 ulong netId;
                 reader.ReadByteSafe(out id);
@@ -4683,6 +4678,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 byte v, flag;
                 ulong netId;
                 reader.ReadByteSafe(out v);
@@ -4741,6 +4737,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 byte v, rank;
                 ulong netId;
                 reader.ReadByteSafe(out v);
@@ -4826,6 +4823,7 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer) return;
                 byte v; float x, y, z;
                 reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z);
+                if (!RestPlausible(v, new Vector3(x, y, z))) { Plugin.Log.LogWarning("Dropped cocoon position from client " + senderClientId + " for player " + v + " ignored (not a real spot, or too far from where the body is)."); return; }
                 using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
                 {
                     w.WriteByteSafe(v); w.WriteValueSafe(x); w.WriteValueSafe(y); w.WriteValueSafe(z);
@@ -4840,6 +4838,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 byte v; float x, y, z;
                 reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z);
                 ApplyRest(v, new Vector3(x, y, z));
@@ -4848,8 +4847,22 @@ namespace SpiderCocoon
         }
 
         // Moves this game's loose body so its carry limb is where the owner's is (the whole ragdoll moves together).
+        // Host, a joiner's dropped-cocoon position: a real number, and a short way from where the host has the body
+        // (the games only drift apart by a few metres while a thief carries it).
+        private const float RestMaxMove = 15f;
+        private static bool RestPlausible(int victimId, Vector3 pos)
+        {
+            if (!Net.Finite(pos)) return false;
+            CocoonState s;
+            if (!Cocoon.ActiveStates.TryGetValue(victimId, out s)) return true; // nothing to move: ApplyRest ignores it anyway
+            DeadBodyInfo body = s.Player != null ? s.Player.deadBody : null;
+            if (body == null || body.bodyParts == null || body.bodyParts.Length <= 6 || body.bodyParts[6] == null) return true;
+            return (pos - body.bodyParts[6].position).sqrMagnitude <= RestMaxMove * RestMaxMove;
+        }
+
         private static void ApplyRest(int victimId, Vector3 pos)
         {
+            if (!Net.Finite(pos)) return;
             if (SendingRest.Contains(victimId)) return; // our own position coming back
             CocoonState s;
             if (!Cocoon.ActiveStates.TryGetValue(victimId, out s)) return;
@@ -4864,6 +4877,48 @@ namespace SpiderCocoon
                 if (!rb.isKinematic) { rb.velocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
             }
             Plugin.Log.LogInfo("Dropped cocoon of player " + victimId + " moved " + delta.magnitude.ToString("0.00") + " m to where the thief's owner has it.");
+        }
+
+        // ---- host: checks on joiners' requests (a modified copy of the mod could send them for anyone, from anywhere)
+        private const float RequestNear = 8f;     // cutting reach is 3.2 m; the rest is for lag
+        private const float StealNear = 12f;
+
+        // where a wrapped (or dormant) player's cocoon is on the host's game, if anywhere
+        private static bool CocoonAt(int victimId, out CocoonState s, out Vector3 at)
+        {
+            at = Vector3.zero;
+            if (!Cocoon.ActiveStates.TryGetValue(victimId, out s) && !Cocoon.Dormants.TryGetValue(victimId, out s)) return false;
+            DeadBodyInfo body = s.Player != null ? s.Player.deadBody : null;
+            if (body != null && body.bodyParts != null && body.bodyParts.Length > 6 && body.bodyParts[6] != null) { at = body.bodyParts[6].position; return true; }
+            if (s.Player == null) return false;
+            at = s.Player.transform.position;
+            return true;
+        }
+
+        // Cut down / freed: by the victim (F9, death), the owner of the spider holding them (gives up, lets go), or someone at the cocoon.
+        private static bool ReleaseAllowed(ulong sender, int victimId)
+        {
+            CocoonState s; Vector3 at;
+            if (!CocoonAt(victimId, out s, out at)) return true; // nobody wrapped there: the release does nothing anyway
+            return Net.SlotOf(sender) == victimId || (s.Spider != null && s.Spider.OwnerClientId == sender) || Net.SenderNear(sender, at, RequestNear);
+        }
+
+        // Dropped by the spider: from the player who hit it, or the spider's owner.
+        private static bool DropAllowed(ulong sender, int victimId, int attackerId)
+        {
+            CocoonState s; Vector3 at;
+            if (!CocoonAt(victimId, out s, out at)) return true;
+            return (attackerId != 255 && Net.SlotOf(sender) == attackerId) || (s.Spider != null && s.Spider.OwnerClientId == sender);
+        }
+
+        // Taken by a thief: it must be a real Bracken or loot bug, at the cocoon. (Not an ownership check: loot bugs change owner often.)
+        private static bool StealAllowed(int victimId, ulong thiefId)
+        {
+            Unity.Netcode.NetworkObject no = Net.Obj(thiefId);
+            if (no == null || (no.GetComponent<FlowermanAI>() == null && no.GetComponent<HoarderBugAI>() == null)) return false;
+            CocoonState s; Vector3 at;
+            if (!CocoonAt(victimId, out s, out at)) return true;
+            return (no.transform.position - at).sqrMagnitude <= StealNear * StealNear;
         }
 
         private static void Broadcast(int victimId, bool byCut = false)
@@ -4888,6 +4943,7 @@ namespace SpiderCocoon
                 reader.ReadByteSafe(out id);
                 byte cut = 0;
                 if (reader.Position < reader.Length) reader.ReadByteSafe(out cut);   // older builds send only the id (no 'cut down' byte)
+                if (!ReleaseAllowed(senderClientId, id)) { Plugin.Log.LogWarning("Rescue request for player " + id + " from client " + senderClientId + " ignored: not the victim, the spider's owner or near the cocoon."); return; }
                 Broadcast(id, cut != 0);
             }
             catch (Exception e)
@@ -4900,6 +4956,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 byte id;
                 reader.ReadByteSafe(out id);
                 Cocoon.ApplyRelease(id);
@@ -8501,7 +8558,7 @@ namespace SpiderCocoon
 
         internal static void OnMessage(ulong sender, Unity.Netcode.FastBufferReader reader)
         {
-            try { ulong id; reader.ReadValueSafe(out id); Forced.Add(id); Plugin.Dbg("Guaranteed trapdoor spider: told that spider " + id + " is one."); }
+            try { if (Net.JoinerToHost(sender)) return; ulong id; reader.ReadValueSafe(out id); Forced.Add(id); Plugin.Dbg("Guaranteed trapdoor spider: told that spider " + id + " is one."); }
             catch (Exception e) { Plugin.Log.LogWarning("Guaranteed trapdoor spider message failed: " + e.Message); }
         }
 
@@ -10211,11 +10268,34 @@ namespace SpiderCocoon
                 reader.ReadValueSafe(out spider); reader.ReadValueSafe(out victim); reader.ReadValueSafe(out grip); reader.ReadValueSafe(out phase);
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 // A joiner's message: the host passes it on to everyone (itself included, so it is applied once, below).
-                if (nm != null && nm.IsServer && sender != Unity.Netcode.NetworkManager.ServerClientId) { Send(spider, victim, grip, phase); return; }
+                if (nm != null && nm.IsServer && sender != Unity.Netcode.NetworkManager.ServerClientId)
+                {
+                    if (JoinerMaySend(sender, spider, victim, phase)) Send(spider, victim, grip, phase);
+                    else Plugin.Log.LogWarning("Trapdoor grip: ignored a message from client " + sender + " (phase " + phase + ", player " + victim + ") it may not send.");
+                    return;
+                }
                 Apply(spider, victim, grip, phase);
             }
             catch (Exception e) { Plugin.Log.LogError("Trapdoor grip message read failed: " + e); }
         }
+
+        // Host: who may send what. Start/StartStalk: the spider's owner, with the victim in reach. Abort: the owner or the victim.
+        // Hold/Lost/Escaped: only the victim's own game (so nobody else can drag a player under, which wraps them).
+        private static bool JoinerMaySend(ulong sender, ulong spider, int victim, byte phase)
+        {
+            SandSpiderAI s = Net.Find<SandSpiderAI>(spider, true);
+            if (s == null) return false;
+            bool owner = s.OwnerClientId == sender;
+            bool isVictim = victim >= 0 && Net.SlotOf(sender) == victim;
+            if (phase == Start || phase == StartStalk)
+            {
+                PlayerControllerB v = Net.Player(victim);
+                return owner && v != null && (v.transform.position - s.transform.position).sqrMagnitude <= GripReach * GripReach;
+            }
+            if (phase == Abort) return owner || isVictim;
+            return isVictim;
+        }
+        private const float GripReach = 25f; // well past the lunge and stalker reach, for lag
 
         private static void Apply(ulong spider, int victim, float grip, byte phase)
         {
@@ -12044,6 +12124,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 int n;
                 reader.ReadValueSafe(out n);
                 for (int i = 0; i < n; i++)
@@ -13002,6 +13083,7 @@ namespace SpiderCocoon
         {
             try
             {
+if (Net.JoinerToHost(sender)) return; // host-to-everyone message: never take it from a joiner
                 ulong id; int pid; float x, y, z;
                 reader.ReadValueSafe(out id); reader.ReadValueSafe(out pid); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z);
                 SandSpiderAI sp = Net.Find<SandSpiderAI>(id);
@@ -13033,7 +13115,6 @@ namespace SpiderCocoon
         {
             Dictionary<Transform, Vector3> vel = new Dictionary<Transform, Vector3>();
             HashSet<Transform> done = new HashSet<Transform>();
-            float firstSeen = -1f;
             while (sp != null && Time.time - f.Stamp < 3f)
             {
                 try
@@ -13050,7 +13131,6 @@ namespace SpiderCocoon
                         {
                             Plugin.Log.LogInfo("Hang position sync: holding the rope end at the spider owner's position (was " + Vector3.Distance(t.position, f.Latest).ToString("0.00") + " m away"
                                 + (rb != null ? ", it was a physics object" : ", no physics object") + ").");
-                            if (firstSeen < 0f) firstSeen = Time.time;
                         }
                         t.position = Vector3.SmoothDamp(t.position, f.Latest, ref v, 0.15f);
                         vel[t] = v;
@@ -13490,6 +13570,7 @@ namespace SpiderCocoon
         {
             try
             {
+if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
                 bool start; ulong id; int pid;
                 reader.ReadValueSafe(out start);
                 reader.ReadValueSafe(out id);
@@ -14769,7 +14850,8 @@ namespace SpiderCocoon
                 string theirs; reader.ReadValueSafe(out theirs);
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 if (nm == null) return;
-                if (nm.IsServer) { HostSaw(sender, theirs); Send(sender); }  // a joiner: compare, and tell it ours
+                if (theirs != null && theirs.Length > 40) theirs = theirs.Substring(0, 40);
+                if (nm.IsServer) { if (Heard.Contains(sender)) return; HostSaw(sender, theirs); Send(sender); } // once per joiner: no tip spam  // a joiner: compare, and tell it ours
                 else ClientSaw(theirs);                                       // the host's answer
             }
             catch (Exception e) { Plugin.Log.LogWarning("Version check: message failed: " + e.Message); }
@@ -14955,7 +15037,7 @@ namespace SpiderCocoon
 
         internal static void OnSpring(ulong sender, Unity.Netcode.FastBufferReader reader)
         {
-            try { byte id; reader.ReadByteSafe(out id); Cocoon.MaskDeath(id); }
+            try { if (Net.JoinerToHost(sender)) return; byte id; reader.ReadByteSafe(out id); Cocoon.MaskDeath(id); }
             catch (Exception e) { Plugin.Log.LogError("Mask spring message failed: " + e); }
         }
 
@@ -14985,6 +15067,7 @@ namespace SpiderCocoon
         {
             try
             {
+                if (Net.JoinerToHost(sender)) return; // host-to-everyone message: never take it from a joiner
                 ulong netId; byte vid; int mt; bool outside;
                 reader.ReadValueSafe(out netId);
                 reader.ReadByteSafe(out vid);
@@ -15110,7 +15193,7 @@ namespace SpiderCocoon
         private static bool logged;
 
         // Last, after the game and the other patches have set this frame's speeds; it only scales a speed someone else set
-        // (l remembers what it set, so it doesn't slow the same value twice).
+        // (ours remembers what it set, so it doesn't slow the same value twice).
         [HarmonyPriority(Priority.Last)]
         private static void Postfix(SandSpiderAI __instance)
         {
@@ -15120,10 +15203,10 @@ namespace SpiderCocoon
                 if (__instance == null || !__instance.IsOwner || __instance.isEnemyDead) return;
                 float pct = Plugin.VenomSpiderSlowPercent.Value;
                 if (pct < 1f || __instance.agent == null || !Cocoon.SpiderVenomActive(__instance)) return;
-                float k = 1f - pct / 100f;
-                float[] l = last.GetValue(__instance, k0 => new float[2]); // [0] = speed we set, [1] = body speed we set
-                if (Mathf.Abs(__instance.agent.speed - l[0]) > 0.001f || l[0] == 0f) { __instance.agent.speed *= k; l[0] = __instance.agent.speed; }
-                if (Mathf.Abs(__instance.spiderSpeed - l[1]) > 0.001f || l[1] == 0f) { __instance.spiderSpeed *= k; l[1] = __instance.spiderSpeed; }
+                float factor = 1f - pct / 100f;
+                float[] ours = last.GetValue(__instance, k0 => new float[2]); // [0] = speed we set, [1] = body speed we set
+                if (Mathf.Abs(__instance.agent.speed - ours[0]) > 0.001f || ours[0] == 0f) { __instance.agent.speed *= factor; ours[0] = __instance.agent.speed; }
+                if (Mathf.Abs(__instance.spiderSpeed - ours[1]) > 0.001f || ours[1] == 0f) { __instance.spiderSpeed *= factor; ours[1] = __instance.spiderSpeed; }
                 if (!logged) { logged = true; Plugin.Log.LogInfo("Venom working: spider slowed to " + (100f - pct).ToString("0") + "% speed."); }
             }
             catch (Exception) { }
@@ -15574,6 +15657,44 @@ namespace SpiderCocoon
             Unity.Netcode.NetworkObject no = Obj(id);
             return no == null ? null : children ? no.GetComponentInChildren<T>() : no.GetComponent<T>();
         }
+
+        // This game is the host and the message came from a joiner. Messages the host sends to everyone use this to ignore a
+        // joiner (a modified copy of the mod) sending the same message straight to the host.
+        internal static bool JoinerToHost(ulong sender) { return IsHost && sender != Unity.Netcode.NetworkManager.ServerClientId; }
+
+        // the player in a slot (playerClientId), or null
+        internal static PlayerControllerB Player(int slot)
+        {
+            StartOfRound sor = StartOfRound.Instance;
+            return sor != null && sor.allPlayerScripts != null && slot >= 0 && slot < sor.allPlayerScripts.Length ? sor.allPlayerScripts[slot] : null;
+        }
+
+        // the player slot of the game that sent a message, or -1
+        internal static int SlotOf(ulong sender)
+        {
+            StartOfRound sor = StartOfRound.Instance;
+            if (sor == null || sor.allPlayerScripts == null) return -1;
+            foreach (PlayerControllerB p in sor.allPlayerScripts)
+                // (an empty slot says client 0, the host's id: only count the host's own, in-use slot)
+                if (p != null && p.actualClientId == sender && (sender != Unity.Netcode.NetworkManager.ServerClientId || p.isPlayerControlled || p.isPlayerDead)) return (int)p.playerClientId;
+            return -1;
+        }
+
+        // the sender's own player is within 'meters' of a spot
+        internal static bool SenderNear(ulong sender, Vector3 at, float meters)
+        {
+            PlayerControllerB p = Player(SlotOf(sender));
+            return p != null && (p.transform.position - at).sqrMagnitude <= meters * meters;
+        }
+
+        // the sender owns this network object
+        internal static bool Owns(ulong sender, ulong id)
+        {
+            Unity.Netcode.NetworkObject no = Obj(id);
+            return no != null && no.OwnerClientId == sender;
+        }
+
+        internal static bool Finite(Vector3 v) { return !float.IsNaN(v.x + v.y + v.z) && !float.IsInfinity(v.x + v.y + v.z); }
 
         // a line in everyone's chat, sent through the server
         internal static void Chat(string text)
