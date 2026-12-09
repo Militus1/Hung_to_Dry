@@ -121,7 +121,7 @@ namespace SpiderCocoon
                 LineRenderer lr = g.AddComponent<LineRenderer>();
                 lr.useWorldSpace = true; lr.positionCount = 2; lr.startWidth = 0.03f; lr.endWidth = 0.015f;
                 lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                if (silkMat != null) lr.sharedMaterial = silkMat; else lr.material = mr.sharedMaterial;
+                if (silkMat != null) { lr.sharedMaterial = silkMat; WebSilk.Dress(lr, 0.05f, 0.03f); } else lr.material = mr.sharedMaterial;
                 chuteLines[i] = lr;
             }
             return true;

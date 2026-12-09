@@ -394,3 +394,13 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `JumpingSpiderThreatDisplay` | true | A jumping spider rushed by a lone player rears up in a threat display and hisses. If they back off it calms down; if they keep coming it lunges at them as a warning (it stops short), and if they charge again it keeps away from them for a minute. Rushed with other crew close by, it leaps up somewhere high and watches them instead. The named spider never does it. Only the host's setting matters. |
+
+## Added in 1.19.0
+
+### Spider (`[Spider]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `AvoidBadNestRooms` | true | A spider will not make its nest, or hang a victim, in a room with catwalks or drops (such as the big catwalk rooms of the Facility; other interiors are checked by their layout) or in a room that is mostly taller than `HangMaxCeilingMeters`. It picks the nearest good room instead; if there is none close by it stays where it is. Only the host's setting matters. |
+| `HangDoorwayMeters` | 5 | A spider will not hang a victim closer than this many metres to a doorway, so the crew has to step into the room to cut them down. If there is no such spot close by it hangs them where it is. 0 = off (0 to 15). Only the host's setting matters. |
+| `CobwebSilk` | true | The spiders' silk lines (hang ropes, the web a spider shoots at you, tree-hang strands, the jumping spider's parachute lines) look like thick, gauzy cobweb, and a hang rope fans out into a few strands where it meets the ceiling. Off: the game's own thin squiggly silk thread. Only changes how they look, on your own game; new lines only. |

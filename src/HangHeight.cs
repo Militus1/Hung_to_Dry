@@ -26,12 +26,14 @@ namespace SpiderCocoon
             public Transform Node;         // the low-ceiling spot it is taking them to (null = none chosen)
             public Transform OldHome;      // the spider's own home spot, put back after the hang
             public bool None;              // looked, found nowhere: hang where it is
+            public int Redirects;          // times the stuck / too-long safety net sent it on to a better spot instead (NestRooms)
+            public float GraceUntil;       // the too-long safety net waits until then
         }
 
         private static readonly ConditionalWeakTable<SandSpiderAI, Carry> Carries = new ConditionalWeakTable<SandSpiderAI, Carry>();
         private const float SearchMeters = 35f;   // how far (straight line) it looks for a lower ceiling
         private const float PathMeters = 50f;     // and how far it will walk to get there
-        private const float MinRoom = 3.2f;       // the hang needs this much room between floor and ceiling
+        internal const float MinRoom = 3.2f;       // the hang needs this much room between floor and ceiling
         private const float AboveCeiling = 3f;    // how far into the ceiling the rope's top may be moved to lift a sagging cocoon
 
         // Height of the ceiling over a spot on the floor (metres); +infinity when there is none within 30 m.
@@ -43,12 +45,66 @@ namespace SpiderCocoon
             return float.PositiveInfinity;
         }
 
-        private static string Metres(float v) { return float.IsInfinity(v) ? "over 30" : v.ToString("0.0"); }
-
         private static bool Applies(SandSpiderAI s)
         {
             return s != null && !s.isEnemyDead && !PlainSpider.Is(s) && !Spiderling.Is(s) && s.currentlyHeldBody != null
-                && Plugin.HangMaxCeilingMeters.Value > 0f && !Cocoon.SpiderOutdoors(s);
+                && NestRooms.Active && !Cocoon.SpiderOutdoors(s);
+        }
+
+        // Taking a victim to a spot it chose (NestRooms leaves its home alone meanwhile).
+        internal static bool Carrying(SandSpiderAI s)
+        {
+            Carry c;
+            return s != null && Carries.TryGetValue(s, out c) && c.Node != null && c.Body != null && c.Body == s.currentlyHeldBody;
+        }
+
+        private static Carry CarryFor(SandSpiderAI s)
+        {
+            Carry c = Carries.GetOrCreateValue(s);
+            if (c.Body != s.currentlyHeldBody) { c.Body = s.currentlyHeldBody; c.Node = null; c.None = false; c.Redirects = 0; c.GraceUntil = 0f; }
+            return c;
+        }
+
+        // The "carried too long" safety net (Plugin.cs) holds off while this is true: the spider was just sent on to a better spot.
+        internal static bool InGrace(SandSpiderAI s)
+        {
+            Carry c;
+            return s != null && Carries.TryGetValue(s, out c) && c.Body == s.currentlyHeldBody && Time.time < c.GraceUntil;
+        }
+
+        // The stuck / too-long safety net is about to hang the victim where the spider stands. If that spot is no good (tall or
+        // catwalk room) and a good one is close, send the spider there instead (twice at most per victim) and return true.
+        internal static bool Redirect(SandSpiderAI s, string reason)
+        {
+            if (!Applies(s) || !s.IsOwner) return false;
+            string why = NestRooms.WhyBadHang(s.transform.position);
+            if (why == null) return false;
+            Carry c = CarryFor(s);
+            if (c.Redirects >= 2)
+            {
+                Plugin.Log.LogInfo("Spider " + reason + " in a bad spot (" + why + ") and was already sent on twice: it hangs its victim here.");
+                return false;
+            }
+            float len;
+            Transform node = NestRooms.FindGood(s, s.transform.position, SearchMeters, PathMeters, true, out len);
+            if (node == null || Vector3.Distance(OnFloor(node.position), s.transform.position) < 3f)
+            {
+                Plugin.Log.LogInfo("Spider " + reason + " in a bad spot (" + why + ") and there is no better one close by: it hangs its victim here.");
+                return false;
+            }
+            c.Redirects++;
+            c.Node = node;
+            c.None = false;
+            c.GraceUntil = Time.time + 25f;
+            if (c.OldHome == null) c.OldHome = s.homeNode;
+            s.homeNode = node;
+            if (s.patrolHomeBase != null && s.patrolHomeBase.inProgress) s.StopSearch(s.patrolHomeBase);
+            s.lookingForWallPosition = false;
+            s.gotWallPositionInLOS = false;
+            s.reachedWallPosition = false;
+            Plugin.Log.LogInfo("Spider " + reason + " in a bad spot (" + why + "): instead of hanging its victim here it carries them "
+                + len.ToString("0") + " m on, to a better one.");
+            return true;
         }
 
         // The game's own wall search (GetWallPositionForSpiderMesh), but from any spot on the floor. Writes the spider's
@@ -78,63 +134,30 @@ namespace SpiderCocoon
             return NavMesh.SamplePosition(p, out nh, 2f, NavMesh.AllAreas) ? nh.position : p;
         }
 
-        // The AI node with the shortest walk whose ceiling is between MinRoom and the limit (of the 20 nearest such nodes).
-        private static Transform FindLowerSpot(SandSpiderAI s, float max, out float ceil, out float pathLen)
-        {
-            ceil = 0f; pathLen = 0f;
-            if (s.allAINodes == null || s.agent == null) return null;
-            Vector3 from = s.transform.position;
-            List<GameObject> near = new List<GameObject>();
-            foreach (GameObject n in s.allAINodes)
-                if (n != null && Vector3.Distance(n.transform.position, from) <= SearchMeters) near.Add(n);
-            near.Sort((a, b) => Vector3.Distance(a.transform.position, from).CompareTo(Vector3.Distance(b.transform.position, from)));
-            NavMeshPath path = new NavMeshPath();
-            int tried = 0;
-            Transform best = null;
-            float bestLen = PathMeters;
-            foreach (GameObject n in near)
-            {
-                Vector3 spot = OnFloor(n.transform.position);
-                float c = CeilingOver(spot);
-                if (c < MinRoom || c > max) continue;
-                if (++tried > 20) break; // path checks cost a little: look at the 20 nearest good-looking spots at most
-                if (!NavMesh.CalculatePath(from, spot, s.agent.areaMask, path) || path.status != NavMeshPathStatus.PathComplete) continue;
-                float len = 0f;
-                for (int i = 1; i < path.corners.Length; i++) len += Vector3.Distance(path.corners[i - 1], path.corners[i]);
-                if (len >= bestLen) continue;
-                best = n.transform; bestLen = len; ceil = c;
-            }
-            pathLen = bestLen;
-            return best;
-        }
-
         // Runs where the game looks for the wall to hang a victim from (on the spider's owner only, from DoAIInterval).
         // Returns false to skip the game's own search; result is then the search's answer.
         internal static bool WallSearch(SandSpiderAI s, ref bool result)
         {
             if (!Applies(s)) return true;
-            Carry c = Carries.GetOrCreateValue(s);
-            if (c.Body != s.currentlyHeldBody) { c.Body = s.currentlyHeldBody; c.Node = null; c.None = false; }
+            Carry c = CarryFor(s);
             if (c.None) return true;
-            float max = Plugin.HangMaxCeilingMeters.Value;
             Vector3 here = s.transform.position;
-            float ceilHere = CeilingOver(here);
             if (c.Node == null)
             {
-                if (ceilHere <= max) return true;
-                float ceil, len;
-                Transform node = FindLowerSpot(s, max, out ceil, out len);
+                string why = NestRooms.WhyBadHang(here);
+                if (why == null) return true;
+                float len;
+                Transform node = NestRooms.FindGood(s, here, SearchMeters, PathMeters, true, out len);
                 if (node == null)
                 {
                     c.None = true;
-                    Plugin.Log.LogInfo("Spider: the ceiling here is " + Metres(ceilHere) + " m up (limit HangMaxCeilingMeters " + max.ToString("0.0")
-                        + ") and no lower spot is within reach, so it hangs its victim here, low enough to cut down.");
+                    Plugin.Log.LogInfo("Spider: this is no place to hang a victim (" + why + ") but no better spot is within reach, so it hangs them here, low enough to cut down.");
                     return true;
                 }
                 c.Node = node;
                 if (c.OldHome == null) c.OldHome = s.homeNode;
-                Plugin.Log.LogInfo("Spider: the ceiling here is " + Metres(ceilHere) + " m up (limit HangMaxCeilingMeters " + max.ToString("0.0")
-                    + "); it carries its victim " + len.ToString("0") + " m to a spot with a " + ceil.ToString("0.0") + " m ceiling.");
+                Plugin.Log.LogInfo("Spider: this is no place to hang a victim (" + why + "); it carries them " + len.ToString("0") + " m to a spot with a "
+                    + CeilingOver(OnFloor(node.position)).ToString("0.0") + " m ceiling.");
             }
             if (Vector3.Distance(here, c.Node.position) > 7f)
             {
@@ -145,7 +168,7 @@ namespace SpiderCocoon
                 result = false;
                 return false;
             }
-            if (ceilHere <= max) return true; // there, and under a low enough ceiling: the game's own search
+            if (NestRooms.WhyBadHang(here) == null) return true; // there, and in a good spot: the game's own search
             if (WallFrom(s, OnFloor(c.Node.position))) { result = true; return false; }
             return true;
         }
@@ -156,19 +179,18 @@ namespace SpiderCocoon
         internal static void Interval(SandSpiderAI s)
         {
             if (s == null || !s.IsOwner || s.currentBehaviourStateIndex != 1 || !s.spooledPlayerBody || !Applies(s)) return;
-            float max = Plugin.HangMaxCeilingMeters.Value;
             float ceil = CeilingOver(s.transform.position);
             if (!s.decidedChanceToHangBodyEarly)
             {
-                if (ceil <= max) return;
+                string why = NestRooms.WhyBadHang(s.transform.position);
+                if (why == null) return;
                 s.decidedChanceToHangBodyEarly = true;
-                Plugin.Log.LogInfo("Spider: wrapped its victim under a " + Metres(ceil) + " m ceiling (limit HangMaxCeilingMeters " + max.ToString("0.0")
-                    + "), so it does not hang them here; it carries them off to hang from a wall.");
+                Plugin.Log.LogInfo("Spider: wrapped its victim in a bad spot (" + why + "), so it does not hang them here; it carries them off to hang from a wall.");
                 return;
             }
             Carry c;
             if (s.lookingForWallPosition || !Carries.TryGetValue(s, out c) || c.Body != s.currentlyHeldBody || c.Node == null) return;
-            if (ceil < MinRoom || ceil > max) return;
+            if (ceil < MinRoom || NestRooms.WhyBadHang(s.transform.position) != null) return;
             c.Node = null;
             if (s.patrolHomeBase != null && s.patrolHomeBase.inProgress) s.StopSearch(s.patrolHomeBase);
             s.lookingForWallPosition = true;

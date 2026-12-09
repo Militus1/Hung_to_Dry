@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.19.0
+Better hanging spots, a new look for the silk, and a public API for other mods. Everyone in the lobby needs 1.19.0.
+
+**Spiders**
+- **Away from the door:** a spider no longer hangs its victim right by a doorway, so the crew has to step into the room to cut them down (`HangDoorwayMeters`).
+- **Cobweb silk:** hang ropes, shot webs, tree-hang strands and the jumping spider's parachute lines now look like thick, gauzy cobweb, and a hang rope fans out into a few strands at the ceiling (`CobwebSilk`, your own game only).
+
+**Fixes**
+- **No more catwalk nests:** spiders no longer nest or hang victims in rooms with catwalks or drops, or in rooms mostly too tall to reach, so cocoons don't end up where nobody can cut them down (`AvoidBadNestRooms`).
+
+**For modders**
+- **Public API:** other mods can check whether a player is wrapped, hung, buried or dormant, find their cocoon, cut them down and listen for cocoon events through `HungToDryAPI`. See [API.md](https://github.com/Militus1/Hung_to_Dry/blob/main/API.md).
+
 ## 1.18.0
 The jumping spider stands its ground, walks on its own feet and gets about in leaps and bounds, and this update closes some holes in how games talk to each other. Everyone in the lobby needs 1.18.0.
 

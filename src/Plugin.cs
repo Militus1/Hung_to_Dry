@@ -24,7 +24,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.18.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.19.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -119,6 +119,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<float> StalkFootstepPercent;
         internal static ConfigEntry<bool> TreeCloak;
         internal static ConfigEntry<bool> MuffleVoices;
+        internal static ConfigEntry<bool> CobwebSilk;
         internal static ConfigEntry<bool> SmoothJoinerSpider;
         internal static ConfigEntry<bool> BehaviouralOverride;   // other mods' SandSpiderAI spiders (Wangerd, Wesley's Infected) get all our spider behaviour
         internal static ConfigEntry<float> MuffleCutoff;
@@ -221,6 +222,8 @@ namespace SpiderCocoon
         internal static ConfigEntry<float> PatrolRadiusMultiplier;     // how far from its home it roams while placing webs (1 = normal)
         internal static ConfigEntry<float> HangHeightAboveGround;      // how high above the floor a victim hangs (0 = the game's own height)
         internal static ConfigEntry<float> HangMaxCeilingMeters;       // rooms with a higher ceiling are not used to hang victims (HangHeight.cs)
+        internal static ConfigEntry<float> HangDoorwayMeters;          // victims are not hung closer than this to a doorway (NestRooms.cs)
+        internal static ConfigEntry<bool> AvoidBadNestRooms;           // spiders do not nest or hang victims in tall rooms or rooms with catwalks (NestRooms.cs)
         internal static ConfigEntry<bool> WaitingDissolve;             // use the Barber's dissolve effect instead of a plain fade
         internal static ConfigEntry<bool> WaitingFadeEnabled;          // spider fades out while it is waiting, motionless
         internal static ConfigEntry<float> WaitingOpacityPercent;      // how visible it is while waiting (100 = not at all faded)
@@ -356,6 +359,9 @@ namespace SpiderCocoon
             ShowAdvancedInMenu = Config.Bind(
                 "General", "ShowAdvancedInMenu", false,
                 "The in-game LethalConfig menu hides the advanced and testing settings so it stays short. Set this to true to show every setting there (restart the game to apply). Every setting is always in this file either way.");
+            CobwebSilk = Config.Bind(
+                "Spider", "CobwebSilk", true,
+                "The spiders' silk lines (hang ropes, the web a spider shoots at you, tree-hang strands, the jumping spider's parachute lines) look like thick, gauzy cobweb, and a hang rope fans out into a few strands where it meets the ceiling. Off: the game's own thin squiggly silk thread. Only changes how they look, on your own game; new lines only.");
             MuffleVoices = Config.Bind(
                 "Cocoon", "MuffleVoices", true,
                 "While someone is wrapped in a cocoon, their voice chat sounds muffled to everyone else, the same way the centipede muffles its victim.");
@@ -840,6 +846,12 @@ namespace SpiderCocoon
             HangMaxCeilingMeters = Config.Bind(
                 "Spider", "HangMaxCeilingMeters", 8f,
                 new ConfigDescription("A spider will not hang a victim in a room whose ceiling is higher than this many metres: it carries them to the nearest spot with a lower ceiling first (if there is none close by, it hangs them where it is, still low enough to cut down). Stops cocoons ending up out of reach in very tall rooms. 0 = no limit. Only the host's setting matters.", new AcceptableValueRange<float>(0f, 30f)));
+            HangDoorwayMeters = Config.Bind(
+                "Spider", "HangDoorwayMeters", 5f,
+                new ConfigDescription("A spider will not hang a victim closer than this many metres to a doorway, so the crew has to step into the room to cut them down. If there is no such spot close by it hangs them where it is. 0 = off. Only the host's setting matters.", new AcceptableValueRange<float>(0f, 15f)));
+            AvoidBadNestRooms = Config.Bind(
+                "Spider", "AvoidBadNestRooms", true,
+                "A spider will not make its nest, or hang a victim, in a room with catwalks or drops (such as the big catwalk rooms of the Facility; other interiors are checked by their layout) or in a room that is mostly taller than HangMaxCeilingMeters. It picks the nearest good room instead; if there is none close by it stays where it is. Only the host's setting matters.");
             WaitingDissolve = Config.Bind(
                 "Spider", "WaitingDissolve", true,
                 "Use the Barber's dissolve effect (the spider breaks up into flickering speckles) instead of a smooth fade. If the Barber's material cannot be found the smooth fade is used.");
@@ -1204,6 +1216,7 @@ namespace SpiderCocoon
             catch (Exception e) { TickErr("Hotkeys", e); }
             try { BurrowSpots.Tick(); } catch (Exception e) { TickErr("BurrowSpots.Tick", e); }
             try { Cocoon.RemoveDeadVictims(); } catch (Exception e) { TickErr("Cocoon.RemoveDeadVictims", e); }
+            try { HungToDry.HungToDryAPI.Tick(); } catch (Exception e) { TickErr("HungToDryAPI.Tick", e); }
             try { Cocoon.TickVenomCleanup(); } catch (Exception e) { TickErr("Cocoon.TickVenomCleanup", e); }
             try { Cocoon.TickPoisonPrewarm(); } catch (Exception e) { TickErr("Cocoon.TickPoisonPrewarm", e); }
             try { Cocoon.TickCorpseDump(); } catch (Exception e) { TickErr("Cocoon.TickCorpseDump", e); }
@@ -2945,7 +2958,8 @@ namespace SpiderCocoon
                 bool busy = spider.spoolingPlayerBody || spider.stunNormalizedTimer > 0f;
 
                 Vector3 pos = spider.meshContainer != null ? spider.meshContainer.position : spider.transform.position;
-                bool carriedLong = !busy && Plugin.CarryTimeoutSeconds.Value > 0f && Time.time - s.BeganAt >= Plugin.CarryTimeoutSeconds.Value;
+                bool carriedLong = !busy && Plugin.CarryTimeoutSeconds.Value > 0f && Time.time - s.BeganAt >= Plugin.CarryTimeoutSeconds.Value
+                    && !HangHeight.InGrace(spider); // just sent on to a better spot (NestRooms): give it time to get there
                 if (!carriedLong && (s.StillSince < 0f || busy || Vector3.Distance(pos, s.LastSpiderPos) > 0.5f))
                 {
                     s.LastSpiderPos = pos;
@@ -2965,6 +2979,13 @@ namespace SpiderCocoon
                     continue;
                 }
 
+                // In a tall or catwalk room: carry on to a better spot close by instead (HangHeight.Redirect).
+                if (HangHeight.Redirect(spider, stuckStill ? "stood still" : "carried its victim too long"))
+                {
+                    s.StillSince = Time.time;
+                    s.LastSpiderPos = pos;
+                    continue;
+                }
                 Plugin.Log.LogWarning((stuckStill ? "Spider stuck" : "Spider carrying too long") + " with player " + s.Player.playerClientId + ": hanging them where it stands.");
                 s.StillSince = -1f;
                 try
@@ -10642,6 +10663,7 @@ namespace SpiderCocoon
                     s.startWidth = lr.startWidth; s.endWidth = lr.endWidth;
                     s.textureMode = lr.textureMode;
                     s.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    WebSilk.Dress(s, 0.12f, 0.08f);
                 }
             }
             catch (Exception e) { Plugin.Log.LogWarning("Tree spider: could not draw the web strands: " + e.Message); }
@@ -13600,6 +13622,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
             if (src != null)
             {
                 lr.sharedMaterial = src.sharedMaterial; lr.startWidth = src.startWidth; lr.endWidth = src.endWidth; lr.textureMode = src.textureMode;
+                WebSilk.Dress(lr, 0.1f, 0.14f);
             }
             else
             {

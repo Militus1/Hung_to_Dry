@@ -38,6 +38,8 @@
     <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.interfaces.dll" Private="false" />
 
     <!-- The game's own code and the Unity / Netcode libraries it uses -->
+    <!-- DunGen: the interior's rooms (tiles), so spiders can tell catwalk rooms apart (NestRooms.cs) -->
+    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\DunGen.dll" Private="false" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Assembly-CSharp.dll" Private="false" Publicize="true" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\UnityEngine*.dll" Private="false" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.*.dll" Exclude="$(GameDir)\Lethal Company_Data\Managed\Unity.Netcode.Runtime.dll" Private="false" />
