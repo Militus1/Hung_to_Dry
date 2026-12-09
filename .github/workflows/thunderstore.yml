@@ -1,7 +1,7 @@
 # Uploads each published GitHub release to Thunderstore.
 #
 # Nothing is built here: it uploads the Militus-Hung_to_Dry-<version>.zip attached to the release,
-# using Thunderstore's own CLI (tcli), then sets the listing's tags (see thunderstore.toml).
+# using Thunderstore's own CLI (tcli), with the listing's tags (see thunderstore.toml), then checks the tags on the page.
 # Needs the repository secret THUNDERSTORE_TOKEN (a Thunderstore service account token for team Militus).
 # To retry a release by hand: Actions > Upload to Thunderstore > Run workflow, and give the tag (e.g. v1.18.0).
 
@@ -82,17 +82,21 @@ jobs:
           DOTNET_ROLL_FORWARD: Major
         run: tcli publish --config-path release/thunderstore.toml --file "$ZIP_PATH"
 
-      # An upload can only add tags, so this sets the exact list (so Bug Fixes comes off when a release has no fixes).
-      - name: Set listing tags
+      # An upload can only add tags, and Thunderstore does not let a service account change a listing's tags
+      # ("Service accounts are unable to perform this action"), so this only checks them. A tag left over from
+      # an earlier release (such as Bug Fixes on a release without fixes) has to come off by hand on the page.
+      - name: Check listing tags
         env:
-          TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
           TAGS: ${{ steps.prepare.outputs.tags }}
         run: |
-          body=$(jq -cn --argjson c "$TAGS" '{categories: $c}')
-          status=$(curl -sS -o response.json -w '%{http_code}' -X POST "$LISTING_API/update/" \
-            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$body")
-          cat response.json; echo
-          if [ "$status" != "200" ]; then
-            echo "::error::The upload worked, but setting the tags failed (HTTP $status). Fix the tags on the Thunderstore page."
-            exit 1
+          live=$(curl -sS "$LISTING_API/" | jq -c '[.categories[].slug]')
+          echo "Wanted: $TAGS"
+          echo "Listing: $live"
+          missing=$(jq -nc --argjson w "$TAGS" --argjson l "$live" '$w - $l')
+          extra=$(jq -nc --argjson w "$TAGS" --argjson l "$live" '$l - $w')
+          if [ "$missing" != "[]" ]; then
+            echo "::warning::Tags missing on the Thunderstore page: $missing. Add them by hand."
+          fi
+          if [ "$extra" != "[]" ]; then
+            echo "::warning::Tags on the Thunderstore page that this release does not want: $extra. Remove them by hand."
           fi

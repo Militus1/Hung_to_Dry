@@ -5,6 +5,7 @@
 # with that version's CHANGELOG section as the Nexus changelog.
 # Needs the repository secret NEXUSMODS_API_KEY (Nexus Mods account settings > API keys).
 # To retry a release by hand: Actions > Upload to Nexus Mods > Run workflow, and give the tag (e.g. v1.18.0).
+# Tick "changelog only" to add just that version's changelog when the file is already on Nexus.
 
 name: Upload to Nexus Mods
 
@@ -16,6 +17,10 @@ on:
       tag:
         description: 'Release tag to upload (e.g. v1.18.0)'
         required: true
+      changelog_only:
+        description: 'Only add that version''s changelog on Nexus (the file is already uploaded)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,7 +30,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NEXUS_MOD_ID: '325'
+  # The mod's global ID in Nexus's v3 API (the changelog call needs it), not the 325 in the page's URL:
+  # https://api.nexusmods.com/v3/games/lethalcompany/mods/325 gives it as "id".
+  NEXUS_MOD_ID: '25116968747333'
   NEXUS_FILE_ID: '8548242'
 
 jobs:
@@ -73,6 +80,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload to Nexus Mods
+        if: ${{ !inputs.changelog_only }}
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
@@ -86,3 +94,18 @@ jobs:
           archive_existing_version: 'true'
           update_mod_version: 'true'
           changelog: ${{ steps.prepare.outputs.changelog }}
+
+      - name: Add the changelog only
+        if: ${{ inputs.changelog_only }}
+        env:
+          API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          body=$(jq -n --arg v "$VERSION" --rawfile c release/nexus_changelog.txt '{version: $v, changelog: $c}')
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST "https://api.nexusmods.com/v3/mods/$NEXUS_MOD_ID/changelogs" \
+            -H "apikey: $API_KEY" -H 'Content-Type: application/json' -d "$body")
+          cat response.json; echo
+          if [ "$status" != "201" ] && [ "$status" != "200" ]; then
+            echo "::error::Adding the changelog failed (HTTP $status)."
+            exit 1
+          fi
