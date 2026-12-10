@@ -62,6 +62,10 @@ Everything can be tuned in `BepInEx/config/Militus.HungToDry.cfg` (it appears af
 Want your mod to work with Hung to Dry? Use the public API instead of reaching into the mod's internals.
 [API.md](https://github.com/Militus1/Hung_to_Dry/blob/main/API.md) shows what it offers, with a copy-paste soft-dependency example.
 
+## What's coming next
+
+Planned features, known issues and past releases are on the public [Trello board](https://trello.com/b/zuv0rovF/hung-to-dry).
+
 ## Found a bug?
 
 [Open an issue on GitHub](https://github.com/Militus1/Hung_to_Dry/issues/new/choose) and include your log (`BepInEx/LogOutput.log` from your r2modman profile folder). Say which version you have and whether you were the host or a client.
