@@ -19,7 +19,7 @@ Some patrol, some wait, some stalk you, and some never show themselves until it'
 
 ## The jumping spider
 
-![A jumping spider waving from a dancing employee's head](https://raw.githubusercontent.com/Militus1/Hung_to_Dry/main/images/jumping_spider.png)
+![A jumping spider in a Santa hat waving from a dancing employee's head, with snow, presents and a Christmas tree](https://raw.githubusercontent.com/Militus1/Hung_to_Dry/main/images/jumping_spider_christmas.png)
 
 Not everything with eight legs is out to get you. The jumping spider roams outside, greets the crew, hunts manticoils and picks tulip snakes off anyone who brings one near. It might even ride on your head for a bit. Be nice to it: rush at it and it will rear up and hiss, hit it and it will tell you off.
 
