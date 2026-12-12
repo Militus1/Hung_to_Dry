@@ -1,66 +1,60 @@
 # Hung to Dry
 
-**Bunker spiders don't kill you. They wrap you in silk and hang you up, and the clock starts.**
+In this mod a bunker spider doesn't kill you straight away. It wraps you in silk, hangs you up and leaves you there while a timer runs down, and your friends have to come and get you.
 
-Get bitten and the venom takes hold: you stumble, your vision warps, your heart pounds. Get caught and you're wrapped in a cocoon and left hanging, able to look around but not to move. Your crew has a limited time to cut you down. Get it wrong and you don't come back.
+## What happens when you get bitten
 
-It turns the bunker spider from a monster you avoid into a monster you have to deal with, and a death into a rescue you have to pull off together.
+The venom takes a few seconds. You stumble, your screen goes funny and you can hear your heart going. Then you drop and the spider wraps you up. You can still look around from inside the cocoon, but you can't move, and you can see how long you've got.
 
-## How it plays
+Someone needs to stand by the cocoon and hold E to cut you down. A knife is quicker. Once you're free, monsters leave you alone for a few seconds. If nobody makes it in time you die, and your body stays up there until someone cuts it down.
 
-- **The bite:** venom spreads before it drops you. You can't outrun it for long, and a venomed player is slower to help anyone else.
-- **The cocoon:** you hang, watching through a camera, with a visible countdown.
-- **The rescue:** stand by a cocoon and hold the cut-down key (E by default) to free a teammate. A knife is faster. Someone who has just been freed is left alone by monsters for a few seconds.
-- **No time left:** the person in the cocoon dies, and the body stays hanging until it is cut down.
-
-## Not every spider is the same
-
-Some patrol, some wait, some stalk you, and some never show themselves until it's too late. Keep an eye on what else is lurking around a hanging victim, and don't assume a spider that has gone quiet has gone away. Spiders don't always wait where you expect them, either. The rest is better found out by playing.
+The spiders don't all behave the same way. Some walk around, some sit and wait, some follow you, and a few you won't see until it's too late. They aren't always where you'd look for them either. I'll leave the rest for you to run into.
 
 ## The jumping spider
 
 ![A jumping spider in a Santa hat waving from a dancing employee's head, with snow, presents and a Christmas tree](https://raw.githubusercontent.com/Militus1/Hung_to_Dry/main/images/jumping_spider_christmas.png)
 
-Not everything with eight legs is out to get you. The jumping spider roams outside, greets the crew, hunts manticoils and picks tulip snakes off anyone who brings one near. It might even ride on your head for a bit. Be nice to it: rush at it and it will rear up and hiss, hit it and it will tell you off.
+This one's friendly. It hangs about outside, says hello to the crew, hunts manticoils and takes tulip snakes off people. Sometimes it rides around on your head. Don't charge at it, because it will rear up and hiss at you. If you hit it, it remembers for a while.
+
+Look after it and it can join the crew. It can pick up a few tricks, it likes being given things, and it makes itself a place to sleep on the ship.
 
 ## Playing with friends
 
-**Everyone in the lobby needs the mod, on the same version.** If someone joins with a different version, the host and that player both see a warning with the two version numbers. When you join someone else's lobby, the host's gameplay settings replace yours for as long as you are in it, so everyone plays by the same rules. Your own config file is never changed, and your values come back when you leave. Your keys, camera and display settings stay yours.
+If a client is on a different version from the host, the client and the host both get a warning showing the two version numbers. In the host's lobby the client plays by the host's settings. The client's own config file isn't touched, and their keys, camera and display settings stay as they were.
 
 ## Other mods
 
-- **Other mods' bunker spiders** that are built on the game's own bunker spider (such as Boom Variants' Wangerd or Wesley's Infected Bunker Spider) are left as their mod made them. Turn on `BehaviouralOverride` to have them catch and wrap players like this mod's spiders. Their own acid and spikes won't hurt someone they've caught.
-- **Boom Variants' own spiders** (Garnice, Velvet, Palnij and the Kabos) don't catch and wrap players. They run their own spider code from Boom's library instead of the game's bunker spider, so Hung to Dry leaves them as their author made them. Velvet's webs don't hold someone who is already wrapped.
-- **Ships and vehicles:** the jumping spider finds its way around [Wider Ship Mod](https://thunderstore.io/c/lethal-company/p/mborsh/Wider_Ship_Mod/) and [2 Story Ship](https://thunderstore.io/c/lethal-company/p/MelanieMelicious/MelanieMelicious_2_sToRy_ShIp__works_w_Wider_Ship_Mod/), and can ride on the roof of the Company Cruiser.
-- **[Fair AI](https://thunderstore.io/c/lethal-company/p/TheFluff/FairAI/):** its turrets leave wrapped players alone, as the game's own turrets do.
-- **LethalBots is not supported.** Hung to Dry is not compatible with LethalBots (AI bot players), so please don't use the two together.
+- Some mods add bunker spiders built on the game's own one, like Boom Variants' Wangerd or Wesley's Infected Bunker Spider. They behave the way their authors made them unless you turn on `BehaviouralOverride`, and then they wrap people too. Their acid and spikes won't hurt anyone they've caught.
+- Boom Variants' other spiders (Garnice, Velvet, Palnij and the Kabos) run on Boom's own code, so I leave them alone. Velvet's webs don't hold someone who's already wrapped.
+- The jumping spider can get around [Wider Ship Mod](https://thunderstore.io/c/lethal-company/p/mborsh/Wider_Ship_Mod/) and [2 Story Ship](https://thunderstore.io/c/lethal-company/p/MelanieMelicious/MelanieMelicious_2_sToRy_ShIp__works_w_Wider_Ship_Mod/), and ride on top of the Company Cruiser.
+- [Fair AI](https://thunderstore.io/c/lethal-company/p/TheFluff/FairAI/) turrets won't shoot wrapped players, same as the normal turrets.
+- Please don't use it with LethalBots. The two don't work together.
 
-## Requirements
+## What you need
 
-BepInEx, [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/), [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) and [InputUtils](https://thunderstore.io/c/lethal-company/p/Rune580/LethalCompany_InputUtils/) (a mod manager installs them for you). DawnLib is needed for the festive hats, InputUtils for the act-scared key.
+BepInEx, [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/), [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) and [InputUtils](https://thunderstore.io/c/lethal-company/p/Rune580/LethalCompany_InputUtils/). Your mod manager will grab them for you. DawnLib is what the festive hats use.
 
 ## Settings
 
-Everything can be tuned in `BepInEx/config/Militus.HungToDry.cfg` (it appears after the first run). With [LethalConfig](https://thunderstore.io/c/lethal-company/p/AinaVT/LethalConfig/) installed (optional), the main settings are in the in-game menu too.
+The config file is `BepInEx/config/Militus.HungToDry.cfg`, and it shows up after you've run the game once. If you have [LethalConfig](https://thunderstore.io/c/lethal-company/p/AinaVT/LethalConfig/) you can change the main settings from the in-game menu. These are the ones people usually want:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `SecondsHangingBeforeDeath` | 45 | How long a victim lasts in the cocoon |
-| `CutDownSeconds` | 4 | How long you hold the key to free someone |
-| `VenomSeconds` | 8 | Time between the bite and collapsing (0 = wrapped instantly) |
-| `VenomedCutMultiplier` | 3 | How many times longer a venomed player takes to cut a friend down |
-| `KnifeCutMultiplier` | 0.5 | Cutting a friend down with a knife takes this share of the time |
+| `SecondsHangingBeforeDeath` | 45 | How long you last in the cocoon |
+| `CutDownSeconds` | 4 | How long it takes to cut someone free |
+| `VenomSeconds` | 8 | Time between the bite and dropping (0 = wrapped instantly) |
+| `VenomedCutMultiplier` | 3 | How much longer cutting takes if you've been bitten too |
+| `KnifeCutMultiplier` | 0.5 | Cutting with a knife takes this share of the time |
 | `ShovelDigMultiplier` | 0.5 | Digging a buried friend out with a shovel takes this share of the time |
-| `ImmunitySeconds` | 10 | How long a rescued player is left alone by monsters |
-| `EmergencyReleaseKey` | false | Turn on to free yourself with F9 if something goes wrong |
-| `BehaviouralOverride` | false | Other mods' bunker spiders built on the game's own one catch and wrap like ours (see Other mods) |
+| `ImmunitySeconds` | 10 | How long monsters ignore you after a rescue |
+| `EmergencyReleaseKey` | false | Lets you free yourself with F9 if something breaks |
+| `BehaviouralOverride` | false | Other mods' bunker spiders wrap people too (see Other mods) |
 
-[Full list of settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)
+[All the settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)
 
 ## For modders
 
-Want your mod to work with Hung to Dry? Use the public API instead of reaching into the mod's internals.
-[API.md](https://github.com/Militus1/Hung_to_Dry/blob/main/API.md) shows what it offers, with a copy-paste soft-dependency example.
+If you want your mod to work with this one, there's a public API so you don't have to poke at the internals. [API.md](https://github.com/Militus1/Hung_to_Dry/blob/main/API.md) has what's in it and a soft-dependency example you can copy.
 
 ## What's coming next
 
@@ -68,7 +62,7 @@ Planned features, known issues and past releases are on the public [Trello board
 
 ## Found a bug?
 
-[Open an issue on GitHub](https://github.com/Militus1/Hung_to_Dry/issues/new/choose) and include your log (`BepInEx/LogOutput.log` from your r2modman profile folder). Say which version you have and whether you were the host or a client.
+[Open an issue on GitHub](https://github.com/Militus1/Hung_to_Dry/issues/new/choose) and attach your log (`BepInEx/LogOutput.log` in your r2modman profile folder). Tell me your version and whether you were hosting or joining.
 
 ## Credits
 
