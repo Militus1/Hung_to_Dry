@@ -28,6 +28,7 @@ If a client is on a different version from the host, the client and the host bot
 - Boom Variants' other spiders (Garnice, Velvet, Palnij and the Kabos) run on Boom's own code, so I leave them alone. Velvet's webs don't hold someone who's already wrapped.
 - The jumping spider can get around [Wider Ship Mod](https://thunderstore.io/c/lethal-company/p/mborsh/Wider_Ship_Mod/) and [2 Story Ship](https://thunderstore.io/c/lethal-company/p/MelanieMelicious/MelanieMelicious_2_sToRy_ShIp__works_w_Wider_Ship_Mod/), and ride on top of the Company Cruiser.
 - [Fair AI](https://thunderstore.io/c/lethal-company/p/TheFluff/FairAI/) turrets won't shoot wrapped players, same as the normal turrets.
+- Arachnophilia and SpiderPositionFix work alongside this mod. Their spider changes are adjusted so wrapping, hanging and the special spiders still behave.
 - Please don't use it with LethalBots. The two don't work together.
 
 ## What you need
