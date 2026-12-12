@@ -17,14 +17,15 @@ This one is mostly about the jumping spider. Everyone in the lobby needs 1.20.0.
 
 **Bunker spiders**
 - They eat small things that wander into their webs, like a loot bug backing up or a snare flea that missed (`CatchSmallPrey`).
-- There's now a limit on how many webs can pile up in one spot (`NearbyWebLimit`).
+- There's now a limit on how many webs can pile up in one spot (`NearbyWebLimit`). It also stops Arachnophilia's extra webs filling a room.
 
 **Fixes**
 - A spider carrying someone shouldn't get stuck at a closed door or under a shelf any more.
 - The jumping spider lands cleanly instead of floating for a moment first.
 - A cocoon the Bracken lets go of lies flat instead of standing on its end.
 - The jumping spider stays visible while it eats.
-- Plays nicer with SpiderPositionFix.
+- Works better with Arachnophilia: its fake nest bodies now only appear when nobody can see the spot, and a spider carrying a crew member only hangs them on walls close by.
+- SpiderPositionFix no longer makes trapdoor, ceiling and tree spiders crawl or glitch for other players.
 - The Ship Turret and Utility Drone mods leave jumping spiders alone (`ZapModsSpareJumpers`).
 
 **For modders**
