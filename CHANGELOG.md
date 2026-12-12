@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.20.0
+This one is mostly about the jumping spider. Everyone in the lobby needs 1.20.0.
+
+**Jumping spider**
+- You can bring it things now. Once your crew has a spider aboard or has named one, snare fleas, tulip snakes and manticoils you kill leave a body you can carry. Press E on the spider to hand it over (`PreyBodies`). If it's already full, it wraps it up and saves it for later.
+- Giving it treats makes it better at fetching. It learns quicker, then remembers overnight, and in the end brings back up to three things a day (`PetTreatsTeach`).
+- It makes itself a home. On the normal ship it spins a funnel web under the lever desk and brings in leaves and twigs. With Wider Ship or 2 Story Ship it strings a hammock in a corner (`PetHammockAfterMoons`).
+- Crouch and face one and it'll probably climb on your head. Crouch and look down to get it off. Your named one will stay on inside the facility, and stares down a Bracken creeping up behind you. It comes with you through the teleporter too.
+- If you die inside while it's riding you, it stays with your body. If nobody else is in there it drags you towards the main entrance, and it jumps onto whoever picks you up.
+- Pulling the lever while it's still inside gets you a warning. Pull again and you leave it behind. It'll be waiting next time you land there, in a foul mood, until you've made it up with treats (`PetLeftBehindTreats`).
+- Hit it and it holds that against you for a couple of days (`PetGrudgeDays`). You can hold E to say sorry, though not on the same day.
+- Your named one sometimes waits by the ship doors and jumps out at whoever runs in (`JumpingSpiderAmbushChance`). Press X to act scared and it's very pleased with itself. You can rebind the key in the game's controls, and the mod now needs InputUtils for it.
+- The named one jumps through locust swarms and sometimes comes out with a snack.
+- Sideways hops look better, and you get one wave per hello.
+
+**Bunker spiders**
+- They eat small things that wander into their webs, like a loot bug backing up or a snare flea that missed (`CatchSmallPrey`).
+- There's now a limit on how many webs can pile up in one spot (`NearbyWebLimit`).
+
+**Fixes**
+- A spider carrying someone shouldn't get stuck at a closed door or under a shelf any more.
+- The jumping spider lands cleanly instead of floating for a moment first.
+- A cocoon the Bracken lets go of lies flat instead of standing on its end.
+- The jumping spider stays visible while it eats.
+- Plays nicer with SpiderPositionFix.
+- The Ship Turret and Utility Drone mods leave jumping spiders alone (`ZapModsSpareJumpers`).
+
+**For modders**
+- The API now covers the jumping spider too, with events, hopping it off someone and no-landing zones. See [API.md](https://github.com/Militus1/Hung_to_Dry/blob/main/API.md).
+
 ## 1.19.0
 Better hanging spots, a new look for the silk, and a public API for other mods. Everyone in the lobby needs 1.19.0.
 

@@ -115,7 +115,11 @@ namespace SpiderCocoon
             }
         }
 
-        // every game: pressed E on it while it waits; the host decides
+        // every game: at rest, where someone it holds a grudge against can say sorry
+        private static bool CanApologise { get { return (state == State.Aboard && !hidden) || WantsPetting; } }
+        internal static float SorryHold = 1.5f;             // s E is held to apologise
+
+        // every game: pressed E on it (petting it, or held to apologise); the host decides
         private static void PetPressed()
         {
             try
@@ -142,7 +146,9 @@ namespace SpiderCocoon
         // host: petted for what it brought: a happy little dance on the spot, then back out as before
         private static void PetBy(PlayerControllerB by)
         {
-            if (!Net.IsHost || !WantsPetting || Ship == null) return;
+            if (!Net.IsHost || Ship == null) return;
+            if (SpiderGrudge.Against(by)) { if (CanApologise) SpiderGrudge.Apologise(by); return; }     // no petting until it forgives them
+            if (!WantsPetting) return;
             string who = by != null ? by.playerUsername : "Someone";
             if (state == State.Mourn)
             {
@@ -250,7 +256,7 @@ namespace SpiderCocoon
             if (life != null)
             {
                 life.Latched = !air && there; life.Air = air; life.AirT = air ? k : 0f; life.Calm = true; life.Greet = false; life.LandedFor = -1f;
-                life.Dance = SpiderDancing.None; life.Duck = 0f; life.Sad = false; life.Perched = false; life.Holding = false;
+                life.Dance = SpiderDancing.None; life.Duck = 0f; life.Sad = false; life.Perched = false; life.Holding = false; life.Loaf = false;
                 try { life.Tick(); } catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: the stowaway's idle movement stopped (" + e.Message + ")"); }
             }
             if (legs != null)
@@ -335,7 +341,10 @@ namespace SpiderCocoon
             if (door == Vector3.zero || s == null) return false;
             Vector3 outward = door - s.middleOfShipNode.position; outward.y = 0f; outward.Normalize();
             mopeUntil = Time.time + seconds;
-            StartMourn(new[] { state == State.Roam ? prop.transform.position : Ship.TransformPoint(Corner()), FloorAt(door - outward * 1.6f) }, new[] { 0f });
+            Vector3 from = state == State.Roam ? prop.transform.position : Ship.TransformPoint(Corner());
+            if (InHammock) StartMourn(new[] { from, from }, new[] { 0f });                        // he sulks where he lies
+            else if (HasHammock) StartMourn(new[] { from, Ship.TransformPoint(SpiderHammock.Foot), Ship.TransformPoint(SpiderHammock.Nest) }, new[] { 0f, HammockHop });
+            else StartMourn(new[] { from, FloorAt(door - outward * 1.6f) }, new[] { 0f });
             return true;
         }
 
@@ -347,7 +356,7 @@ namespace SpiderCocoon
             Vector3 here = prop.transform.position, home = Ship.TransformPoint(Corner());
             if (fav == null || fav.isPlayerDead || !fav.isInHangarShipRoom) { SetPath(State.Fetch, new[] { here, home }, new[] { 0f }); return; }
             Vector3 to = fav.transform.position - here; to.y = 0f;
-            Vector3 meet = to.magnitude > 1.1f ? FloorAt(fav.transform.position - to.normalized * 0.9f) : here;
+            Vector3 meet = to.magnitude > 1.1f ? FloorAt(fav.transform.position - to.normalized * 0.9f) : Grounded(here);
             SetPath(State.Fetch, new[] { here, meet, meet + Vector3.up * 0.001f, home }, new[] { 0f, -SpiderFavourite.CheerFor, 0f });
             greet = true; greetUntil = Time.time + SpiderFavourite.CheerFor + 4f; greetReady = Time.time + 20f;
         }
@@ -358,7 +367,7 @@ namespace SpiderCocoon
 
         // ---- the way through the doorway: the ship's floor, the catwalk outside the doors, and over the back railing to the ground ----
         // (world positions; false if the doors cannot be found)
-        private static bool Route(out Vector3 doorIn, out Vector3 catwalk, out Vector3 ground, out Vector3 rail, out float railTop)
+        internal static bool Route(out Vector3 doorIn, out Vector3 catwalk, out Vector3 ground, out Vector3 rail, out float railTop)
         {
             doorIn = catwalk = ground = rail = Vector3.zero; railTop = 0f;
             Vector3 door = DoorOutside(); StartOfRound s = StartOfRound.Instance;
@@ -386,7 +395,7 @@ namespace SpiderCocoon
         }
 
         // how high a hop from 'from' to 'to' must go to clear the railing (its sine arc, as Draw flies it)
-        private static float ArcOver(Vector3 from, Vector3 to, Vector3 rail, float railTop)
+        internal static float ArcOver(Vector3 from, Vector3 to, Vector3 rail, float railTop)
         {
             Vector2 f = new Vector2(from.x, from.z), t = new Vector2(to.x, to.z), r = new Vector2(rail.x, rail.z);
             float len = (t - f).magnitude; if (len < 0.1f) return 0.8f;
@@ -423,7 +432,7 @@ namespace SpiderCocoon
         // Host: walk from under the desk to a spot on the ship's floor, call pickedUp() there, then walk back. False if it cannot go now.
         internal static bool Fetch(Vector3 worldSpot, Action pickedUp)
         {
-            if (!Net.IsHost || (state != State.Aboard && state != State.Roam) || hidden || dance != SpiderDancing.None || Ship == null || pickedUp == null) return false;
+            if (!Net.IsHost || (state != State.Aboard && state != State.Roam) || (state == State.Roam && roamKind == RoamFeast) || hidden || dance != SpiderDancing.None || Ship == null || pickedUp == null) return false;   // (not away from a meal)
             StartOfRound s = StartOfRound.Instance;
             if (s == null || s.shipIsLeaving) return false;
             Vector3 spot = Floor(worldSpot, s.collidersAndRoomMaskAndDefault), corner = Ship.TransformPoint(Corner());
@@ -446,8 +455,24 @@ namespace SpiderCocoon
         private static float spinTo, spin, nextSpin, nextPerch;        // its heading on the wall, about the normal (host picks, all turn)
         internal static string LastPerch = "none";
 
+        // every game: the named one holds a grudge (JumpingSpiderGrudge.cs): it sulks at its spot, drooped, and does not wander,
+        // dance or greet
+        private static bool Sulking { get { return SpiderPet.Named && SpiderGrudge.Any; } }
+        internal static float SulkTurn = 70f;                // how far it turns its back on someone it is cross with
+        private static PlayerControllerB CrossNear(float range)
+        {
+            PlayerControllerB best = null; float bd = range;
+            foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+            {
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead || !SpiderGrudge.Against(p)) continue;
+                float d = Vector3.Distance(p.transform.position, prop.transform.position);
+                if (d < bd) { bd = d; best = p; }
+            }
+            return best;
+        }
+
         // host: may it go up the wall now
-        private static bool PerchFree { get { return Net.IsHost && state == State.Aboard && !hidden && Ship != null && dance == SpiderDancing.None && fetchDone == null && JumpingSpiderAI.WallsOn; } }
+        private static bool PerchFree { get { return Net.IsHost && state == State.Aboard && !hidden && Ship != null && dance == SpiderDancing.None && fetchDone == null && !Sulking && JumpingSpiderAI.WallsOn; } }
 
         internal static string PerchAboard(bool ceiling) { return PerchAboard(ceiling, false); }
         internal static string TestShipSpot(bool ceiling) { string r = PerchAboard(ceiling, true); return r.StartsWith("found") ? r : null; }
@@ -533,7 +558,7 @@ namespace SpiderCocoon
             {
                 StartOfRound s = StartOfRound.Instance;
                 return Net.IsHost && state == State.Aboard && !hidden && prop != null && Ship != null && s != null && s.inShipPhase && !s.shipIsLeaving
-                    && !s.firingPlayersCutsceneRunning && dance == SpiderDancing.None && fetchDone == null && !greet;
+                    && !s.firingPlayersCutsceneRunning && dance == SpiderDancing.None && fetchDone == null && !greet && !Sulking;
             }
         }
 
@@ -559,7 +584,7 @@ namespace SpiderCocoon
             {
                 foreach (PlayerControllerB p in s.allPlayerScripts)
                 {
-                    if (p == null || !p.isPlayerControlled || p.isPlayerDead || !p.isInHangarShipRoom) continue;
+                    if (p == null || !p.isPlayerControlled || p.isPlayerDead || !p.isInHangarShipRoom || SpiderGrudge.Against(p)) continue;
                     Vector3 at = ShipWalk.PeekSpot(corner, p.transform);
                     if (at != Vector3.zero) { who = p; spot = at; break; }
                 }
@@ -652,6 +677,14 @@ namespace SpiderCocoon
             return true;
         }
 
+        // the named one, aboard on somebody's head who is gone: back to its corner
+        internal static bool BackToCorner(JumpingSpiderAI spider, Vector3 from)
+        {
+            if (!PetCanBoard() || !spider.CanStow) return false;
+            Board(spider, new[] { from + Vector3.up, Ship.TransformPoint(Corner()) }, "left their head", null, false, new[] { 0.4f });
+            return true;
+        }
+
         // a roaming spider by the open doors
         private static readonly Dictionary<int, float> Rolled = new Dictionary<int, float>();
         internal static void ForgetRolls() { Rolled.Clear(); }          // a new moon: last moon's jumpers are gone
@@ -730,7 +763,9 @@ namespace SpiderCocoon
         private static void SetPath(State s, Vector3[] world, float[] legArcs = null)
         {
             Transform ship = Ship;
+            LeaveNest(ship, ref world, ref legArcs);
             if (s == State.Fetch || s == State.Mourn || s == State.Roam || s == State.Perch) RoundThings(ref world, ref legArcs);
+            DenDoor(ship, ref world, ref legArcs);   // (after it: the two legs through the mouth are not to be routed round anything)
             points = world.Length;
             pts = new Vector3[world.Length];
             for (int k = 0; k < world.Length; k++) pts[k] = ship.InverseTransformPoint(world[k]);
@@ -810,8 +845,13 @@ namespace SpiderCocoon
                 if (Net.IsHost && g.NetworkObject != null && g.NetworkObject.IsSpawned) RoundManager.Instance.DespawnEnemyOnServer(g.NetworkObject);
             }
             try { SpiderFavourite.Tick(StartOfRound.Instance); } catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: favourite tick failed (" + e.Message + ")"); }
+            try { MealTick(); } catch (Exception e) { meal = null; Plugin.Log.LogWarning("Jumping Spider: the gift tick failed (" + e.Message + ")"); }
             try { SpiderFetch.Tick(); } catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: fetching tick failed (" + e.Message + ")"); }
             try { SpiderPet.Tick(StartOfRound.Instance); } catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: named stowaway tick failed (" + e.Message + ")"); }
+            if (Net.IsHost && StartOfRound.Instance != null)
+            {
+                try { HammockTick(StartOfRound.Instance); SpiderHammock.Send(); } catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: hammock tick failed (" + e.Message + ")"); }
+            }
             if (Net.IsHost) StowWeather.StormTick(StartOfRound.Instance);
             if (Net.IsHost && StartOfRound.Instance != null) FiringTick(StartOfRound.Instance);   // a storm: the one that got off runs back; one at the doorway turns back
             if (state == State.None)
@@ -841,10 +881,15 @@ namespace SpiderCocoon
 
             if (state == State.Aboard)
             {
-                TickDance();
+                if (Sulking)
+                {
+                    if (dance != SpiderDancing.None) { dance = SpiderDancing.None; nextSend = 0f; }
+                    greetUntil = 0f;
+                }
+                else TickDance();
                 if (dance != SpiderDancing.None) greetUntil = 0f;
                 bool want = Time.time < greetUntil;
-                if (!want && !hidden && dance == SpiderDancing.None && Time.time >= greetReady && prop != null && (SpiderFavourite.Near(prop.transform.position, 6f) != null || Near(3.5f) != null)) { greetUntil = Time.time + 7f; greetReady = Time.time + 45f; want = true; }
+                if (!want && !hidden && !Sulking && dance == SpiderDancing.None && Time.time >= greetReady && prop != null && (SpiderFavourite.Near(prop.transform.position, 6f) != null || Near(3.5f) != null)) { greetUntil = Time.time + 7f; greetReady = Time.time + 45f; want = true; }
                 if (want != greet) { greet = want; nextSend = 0f; }
 
                 // a new moon (not the Company, where nothing lives): once the ship has landed it walks to the doorway and waits there
@@ -880,7 +925,8 @@ namespace SpiderCocoon
             if (state == State.Aboard && SpiderFetch.OnProp) SpiderFetch.DropHere(DropSpot());     // carried in (running back as the ship left): put down by its spot
             if (state == State.Fetch)
             {
-                if (greet && !entrance && arcs.Length > 1 && arcs[1] < 0f && Time.time - since >= LegTime(0) + LegTime(1)) { greet = false; greetUntil = 0f; nextSend = 0f; }   // cheered: done greeting, it walks home (a big entrance times its own greeting: EntranceTick)
+                int cheer = pts.Length > 1 && AtDenMouth(pts[1]) ? 2 : 1;                                             // (one later when he steps out of the den first)
+                if (greet && !entrance && arcs.Length > cheer && arcs[cheer] < 0f && Time.time - since >= LegTime(0) + LegTime(cheer) + (cheer > 1 ? LegTime(1) : 0f)) { greet = false; greetUntil = 0f; nextSend = 0f; }   // cheered: done greeting, it walks home (a big entrance times its own greeting: EntranceTick)
                 if (fetchDone != null && Time.time - since >= UntilStand())
                 {
                     Action got = fetchDone; fetchDone = null;
@@ -935,7 +981,7 @@ namespace SpiderCocoon
             PlayerControllerB best = null; float bd = DanceReach;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                if (!SpiderDancing.Dancing(p) || !p.isInHangarShipRoom) continue;
+                if (!SpiderDancing.Dancing(p) || !p.isInHangarShipRoom || SpiderGrudge.Against(p)) continue;
                 float d = Vector3.Distance(p.transform.position, at);
                 if (d < bd) { bd = d; best = p; }
             }
@@ -947,7 +993,7 @@ namespace SpiderCocoon
             PlayerControllerB best = null; float bd = range;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead || prop == null) continue;
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead || prop == null || SpiderGrudge.Against(p)) continue;
                 float d = Vector3.Distance(p.transform.position, prop.transform.position);
                 if (d < bd) { bd = d; best = p; }
             }
@@ -1088,7 +1134,7 @@ namespace SpiderCocoon
                     if (p != null) look = ship.InverseTransformPoint(p.transform.position) - prop.transform.localPosition;
                 }
                 // off round the ship, stopped: peeking at the one it went to see (or looking at whoever is near); a nap: settled low, still
-                if (state == State.Roam && arcs[leg] < 0f && roamKind != RoamNap && roamKind != RoamWindow)
+                if (state == State.Roam && arcs[leg] < 0f && roamKind != RoamNap && roamKind != RoamWindow && roamKind != RoamFeast)
                 {
                     StartOfRound sr = StartOfRound.Instance;
                     PlayerControllerB p = roamKind == RoamPeek && sr != null && roamWho < sr.allPlayerScripts.Length ? sr.allPlayerScripts[roamWho] : Near(roamKind == RoamLookout ? LookoutSee : 6f);   // at the upstairs edge it watches the crew further off
@@ -1126,12 +1172,29 @@ namespace SpiderCocoon
                 // in its corner: facing into the room, turning (within reason) to whoever is nearest
                 Vector3 mid = ship.InverseTransformPoint(StartOfRound.Instance.middleOfShipNode.position);
                 look = mid - spot; look.y = 0f;
-                PlayerControllerB p = SpiderFavourite.Near(prop.transform.position, 6f) ?? Near(4.5f);     // its favourite first
+                PlayerControllerB cross = Sulking ? CrossNear(8f) : null;
+                PlayerControllerB p = cross ?? SpiderFavourite.Near(prop.transform.position, 6f) ?? Near(4.5f);     // sulking first, then its favourite
                 if (p != null)
                 {
                     Vector3 to = ship.InverseTransformPoint(p.transform.position) - spot; to.y = 0f;
-                    look = Vector3.RotateTowards(look.normalized, to.normalized, Turn * Mathf.Deg2Rad, 0f);
+                    bool away = cross != null;          // turns its back on someone it is cross with
+                    if (away) to = -to;
+                    look = Vector3.RotateTowards(look.normalized, to.normalized, (away && !Denned ? SulkTurn : Turn) * Mathf.Deg2Rad, 0f);   // (no big turns in the den: his rear would go through it)
                 }
+            }
+            // up in the hammock he faces into the room; spinning it, he faces the corner (JumpingSpiderHammock.cs)
+            bool abed = !hopping && SpiderHammock.IsNest(prop.transform.localPosition);
+            if (abed)
+            {
+                PlayerControllerB wronged = Sulking ? CrossNear(8f) : null;
+                look = wronged != null ? prop.transform.localPosition - ship.InverseTransformPoint(wronged.transform.position) : SpiderHammock.Out;
+            }
+            else if (state == State.Roam && roamKind == RoamSpin && leg >= 0 && arcs[leg] < 0f) look = -SpiderHammock.Out;
+            // at the den's mouth he turns round and backs in (JumpingSpiderHammock.cs)
+            if (SpiderHammock.Den && leg >= 0 && pts.Length > 1 && AtDenMouth(pts[leg]))
+            {
+                if (arcs[leg] < 0f) look = Vector3.left;                                                   // turning round
+                else if ((pts[leg + 1] - cornerAt).sqrMagnitude < 0.01f) look = pts[leg] - cornerAt;      // backing in, rear first
             }
             look.y = 0f;
             // settling in: smaller and lower as it goes under, back to itself on the way out
@@ -1145,7 +1208,8 @@ namespace SpiderCocoon
                 else if (startsUnder && leg == 0) under = 1f - into;
             }
             prop.transform.localScale = Vector3.one * Mathf.Lerp(1f, Size, under);
-            bool napping = state == State.Roam && roamKind == RoamNap && leg >= 0 && arcs[leg] < 0f;
+            bool napping = abed || (state == State.Roam && roamKind == RoamNap && leg >= 0 && arcs[leg] < 0f && !AtDenMouth(pts[leg]));
+            bool chewing = Chewing(leg) && SpiderFetch.OnProp;   // eating a gift (JumpingSpiderGift.cs)
             if (life != null) life.Duck = napping ? Duck : Duck * under;
             if (look.sqrMagnitude > 0.001f)
             {
@@ -1170,17 +1234,22 @@ namespace SpiderCocoon
 
             if (life != null)
             {
-                life.Perched = wallW > 0.5f; life.TrunkRadius = 30f; life.Sad = state == State.Mourn;
-                life.Air = hopping; life.AirT = hopping ? airT : 0f; life.Calm = true; life.Greet = !hopping && greet; life.LandedFor = -1f;
+                life.Perched = wallW > 0.5f; life.TrunkRadius = 30f; life.Sad = state == State.Mourn || ((state == State.Aboard || abed) && Sulking);
+                bool joy = Joyful(leg);
+                bool loaf = (abed || (Denned && dance == SpiderDancing.None)) && !chewing && !joy;
+                life.Eating = chewing; life.Joy = joy;
+                life.Air = hopping; life.AirT = hopping ? airT : 0f; life.Calm = true;
+                life.Greet = !hopping && !loaf && greet; life.Loaf = loaf; life.LandedFor = -1f;
                 life.Dance = state == State.Aboard || state == State.Visit ? dance : SpiderDancing.None; life.DanceFor = Time.time - danceFrom; life.Room = DanceRoom;
                 try { life.Tick(); } catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: the stowaway's idle movement stopped (" + e.Message + ")"); }
             }
             if (legs != null)
             {
+                Vector3 food; if (FoodAt(out food)) legs.Food = legs.ModelPoint(food);
                 legs.FlatFloor = state == State.Perch || outside ? (float?)null : state == State.Aboard ? SpotY : !hopping ? prop.transform.localPosition.y : (float?)null;   // under the desk, or walking: the floor it is on (side rooms and other floors are not all at the desk's height)
                 try { legs.Tick(); } catch (Exception e) { legs = null; Plugin.Log.LogWarning("Jumping Spider: the stowaway's legs stopped (" + e.Message + ")"); }
             }
-            if (life != null) life.Holding = SpiderFetch.OnProp;
+            if (life != null) life.Holding = SpiderFetch.OnProp && !chewing;
             SpiderFetch.Place();
             // back in orbit: it dissolves back in
             JumperModel.SetDissolve(skin, revealFrom > 0f ? Mathf.Clamp01((Time.time - revealFrom) / CloakIn) : 1f);
@@ -1269,12 +1338,25 @@ namespace SpiderCocoon
         {
             if (scan == null) return;
             scan.headerText = SpiderPet.Named ? SpiderPet.Name : "Jumping Spider";
-            scan.subText = !SpiderPet.Named ? "Stowaway" : SpiderFavourite.Has && SpiderFavourite.Who.Length > 0 ? "Favourite: " + SpiderFavourite.Who : "The crew's jumping spider";
+            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            bool cross = SpiderPet.Named && SpiderGrudge.Against(me);   // this game's own player hit it
+            if (cross) scan.subText = "Cross with you";
+            else if (!SpiderPet.Named) scan.subText = "Stowaway";
+            else if (SpiderFavourite.Has && SpiderFavourite.Who.Length > 0) scan.subText = "Favourite: " + SpiderFavourite.Who;
+            else scan.subText = "The crew's jumping spider";
             if (trigger != null)
             {
-                bool pet = WantsPetting;
-                trigger.interactable = pet || (CanName && state == State.Aboard);
-                trigger.hoverTip = pet ? (state == State.Mourn ? "Comfort " : "Pet ") + SpiderPet.Name + " : [E]" : SpiderPet.Named ? "Rename " + SpiderPet.Name + " : [E]" : "Name the spider : [E]";
+                bool pet = WantsPetting, sorry = cross && CanApologise;
+                PlayerControllerB holder = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                string gift = holder != null && CanEat ? SpiderGift.GiftOf(holder.currentlyHeldObjectServer) : null;
+                trigger.interactable = gift != null || sorry || (!cross && pet) || (!pet && CanName && state == State.Aboard);
+                trigger.holdInteraction = gift == null && sorry; trigger.timeToHold = SorryHold;
+                if (gift != null) trigger.hoverTip = "Give the " + gift + " to " + (SpiderPet.Named ? SpiderPet.Name : "the spider") + " : [E]";
+                else if (sorry) trigger.hoverTip = "Apologise to " + SpiderPet.Name + " : [Hold E]";
+                else if (pet) trigger.hoverTip = (state == State.Mourn ? "Comfort " : "Pet ") + SpiderPet.Name + " : [E]";
+                else if (SpiderPet.Named) trigger.hoverTip = "Rename " + SpiderPet.Name + " : [E]";
+                else trigger.hoverTip = "Name the spider : [E]";
+                trigger.disabledHoverTip = cross && !sorry && gift == null ? SpiderPet.Name + " is cross with you" : "";
             }
         }
 
@@ -1295,7 +1377,7 @@ namespace SpiderCocoon
                 t.oneHandedItemAllowed = true; t.twoHandedItemAllowed = true;
                 t.onInteract = new InteractEvent(); t.onInteractEarly = new InteractEvent(); t.onInteractEarlyOtherClients = new InteractEvent();
                 t.onStopInteract = new InteractEvent(); t.onCancelAnimation = new InteractEvent(); t.holdingInteractEvent = new InteractEventFloat();
-                t.onInteract.AddListener(p => { if (WantsPetting) PetPressed(); else SpiderPet.BeginNaming(); });
+                t.onInteract.AddListener(p => { if (SpiderGift.Offer(p)) return; if (WantsPetting || SpiderGrudge.Against(p)) PetPressed(); else SpiderPet.BeginNaming(); });
                 trigger = t;
             }
             catch (Exception e) { trigger = null; Plugin.Log.LogWarning("Jumping Spider: no name prompt on the stowaway (" + e.Message + ")"); }
@@ -1320,7 +1402,7 @@ namespace SpiderCocoon
     {
         private static void Postfix()
         {
-            try { Stowaway.ForgetRolls(); StowWeather.ForgetWalks(); JumpingSpiderAI.ForgetSnakes(); }
+            try { Stowaway.ForgetRolls(); StowWeather.ForgetWalks(); JumpingSpiderAI.ForgetSnakes(); SpiderGift.NewMoon(); }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: tidying for the new moon failed (" + e.Message + ")"); }
         }
     }

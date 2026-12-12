@@ -46,6 +46,7 @@ namespace SpiderCocoon
             if (s != seenFor) { seenFor = s; Reset(); }                   // another game session: nothing carries over until told or loaded
             LocalTick();
             if (!Net.IsHost) return;
+            SpiderLeftBehind.Tick(s);
             if (loadedFor != s && s.inShipPhase && GameNetworkManager.Instance != null && s.localPlayerController != null) { if (Load(s)) loadedFor = s; }
             if (!roams) { leavingSince = 0f; return; }
             if (roaming == null) { Forget(Name + " was left behind."); return; }      // despawned without dying
@@ -65,6 +66,7 @@ namespace SpiderCocoon
         {
             if (!Named || spider == null) return;
             roaming = spider; roams = true; PetId = spider.NetworkObjectId; leavingSince = 0f;
+            SpiderGift.GoingOut(spider);                        // as hungry as it was aboard (JumpingSpiderGift.cs)
             Label();
             Stowaway.SendSoon();
             Plugin.Dbg("Jumping Spider: " + Name + " is out on the moon.");
@@ -87,12 +89,13 @@ namespace SpiderCocoon
             if (Named) Net.Chat(news);
             Name = ""; roaming = null; roams = false; PetId = None;
             SpiderFavourite.Forget(); SpiderFavourite.Send();      // its favourite goes with it
+            SpiderHammock.Reset();
             Unlabel();
             Stowaway.SendNow();
         }
 
         // fired, or a save started afresh
-        internal static void Reset() { Name = ""; roaming = null; roams = false; PetId = None; labelled = None; SpiderFavourite.Forget(); }
+        internal static void Reset() { Name = ""; roaming = null; roams = false; PetId = None; labelled = None; SpiderFavourite.Forget(); SpiderGift.ForgetAppetite(); SpiderHammock.Reset(); }
 
         internal static void Rename(string want, string who)
         {
@@ -135,7 +138,8 @@ namespace SpiderCocoon
                 if (!SpiderPetStore.Present) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (DawnLib is not installed)."); return; }
                 if (!Plugin.JumpingSpiderStowaway.Value) { Plugin.Dbg("Jumping Spider: stowaways are switched off, the saved stowaway is left as it was."); return; }   // it was not loaded, so saving now would wipe it
                 bool aboard = Named && Stowaway.Taken;
-                if (!SpiderPetStore.Write(Name, aboard, Named ? SpiderFavourite.Blob() : "")) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (no DawnLib save storage yet)."); return; }
+                SpiderHammock.CountMoons(s, Named && (Stowaway.Taken || Roamer != null));   // (the save can come before this frame's tick)
+                if (!SpiderPetStore.Write(Name, aboard, Named ? SpiderFavourite.Blob() : "", Named ? SpiderHammock.Blob() : "")) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (no DawnLib save storage yet)."); return; }
                 if (Named) Plugin.Dbg("Jumping Spider: saved " + Name + (aboard ? " (aboard)" : " (not aboard)") + " for " + g.currentSaveFileName + ".");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the stowaway's name was not saved (" + e.Message + ")"); }
@@ -151,12 +155,15 @@ namespace SpiderCocoon
                 string n; bool aboard;
                 if (!SpiderPetStore.Read(out n, out aboard)) return false;   // DawnLib's storage is not up yet
                 Plugin.Dbg("Jumping Spider: the save " + g.currentSaveFileName + " has " + (string.IsNullOrEmpty(n) ? "no named stowaway" : n + (aboard ? " aboard" : " (not aboard)")) + ".");
-                if (string.IsNullOrEmpty(n) || !aboard || !Plugin.JumpingSpiderStowaway.Value) return true;
+                if (string.IsNullOrEmpty(n) || !Plugin.JumpingSpiderStowaway.Value) return true;
+                string pets; bool havePets = SpiderPetStore.ReadPets(out pets);
+                if (!aboard && !(havePets && pets.Contains("\nleft\t") && !pets.Contains("\nleft\t\t"))) return true;   // not aboard, and not waiting on a moon
                 Name = Clean(n);
                 if (!Named) return true;
-                string pets; if (SpiderPetStore.ReadPets(out pets)) SpiderFavourite.FromBlob(pets);
-                Stowaway.PutAboard();
-                Plugin.Dbg("Jumping Spider: " + Name + " is aboard (from the save).");
+                if (havePets) SpiderFavourite.FromBlob(pets);
+                string hammock; if (SpiderPetStore.ReadHammock(out hammock)) SpiderHammock.FromBlob(hammock);
+                if (aboard) Stowaway.PutAboard();
+                Plugin.Dbg("Jumping Spider: " + Name + (aboard ? " is aboard" : " is waiting on " + SpiderLeftBehind.Moon) + " (from the save).");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the stowaway's name was not loaded (" + e.Message + ")"); }
             return true;
@@ -353,14 +360,14 @@ namespace SpiderCocoon
         internal static bool Present { get { if (present < 0) present = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid) ? 1 : 0; return present == 1; } }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        internal static bool Write(string name, bool aboard, string pets)
+        internal static bool Write(string name, bool aboard, string pets, string hammock)
         {
             global::Dawn.PersistentDataContainer c = global::Dawn.DawnLib.GetCurrentContract();
             if (c == null) return false;
             using (new global::Dawn.PersistentDataContainer.EditContext(c))   // one write to disk for both
             {
-                if (string.IsNullOrEmpty(name)) { c.Remove(KeyName); c.Remove(KeyAboard); c.Remove(KeyPets); }
-                else { c.Set(KeyName, name); c.Set(KeyAboard, aboard); c.Set(KeyPets, pets ?? ""); }
+                if (string.IsNullOrEmpty(name)) { c.Remove(KeyName); c.Remove(KeyAboard); c.Remove(KeyPets); c.Remove(KeyHammock); }
+                else { c.Set(KeyName, name); c.Set(KeyAboard, aboard); c.Set(KeyPets, pets ?? ""); c.Set(KeyHammock, hammock ?? ""); }
             }
             return true;
         }
@@ -388,6 +395,17 @@ namespace SpiderCocoon
             return true;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static bool ReadHammock(out string hammock)
+        {
+            hammock = "";
+            global::Dawn.PersistentDataContainer c = global::Dawn.DawnLib.GetCurrentContract();
+            if (c == null) return false;
+            string h; if (c.TryGet(KeyHammock, out h) && h != null) hammock = h;
+            return true;
+        }
+
+        private static global::Dawn.NamespacedKey KeyHammock { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_hammock"); } }
         private static global::Dawn.NamespacedKey KeyPets { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_pets"); } }
         private static global::Dawn.NamespacedKey KeyName { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_name"); } }
         private static global::Dawn.NamespacedKey KeyAboard { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_aboard"); } }

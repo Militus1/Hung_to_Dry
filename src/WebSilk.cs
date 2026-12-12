@@ -30,7 +30,7 @@ namespace SpiderCocoon
             l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        private static Material Gauze(Material src)
+        internal static Material Gauze(Material src)
         {
             if (gauze != null) return gauze;
             if (!IsGameSilk(src)) src = gauzeSource;

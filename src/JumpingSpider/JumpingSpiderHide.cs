@@ -287,10 +287,10 @@ namespace SpiderCocoon
         // Every game, from LateUpdate: the fade.
         private void HideDraw()
         {
-            float shown = mood == Mood.Hidden ? 1f - Mathf.Clamp01((Time.time - moodAt) / Mathf.Max(0.05f, Stowaway.CloakOut))
+            float shown = mood == Mood.Hidden || mood == Mood.Lurk ? 1f - Mathf.Clamp01((Time.time - moodAt) / Mathf.Max(0.05f, Stowaway.CloakOut))
                         : mood == Mood.Unhide ? Mathf.Clamp01((Time.time - moodAt) / Mathf.Max(0.05f, Stowaway.CloakIn)) : 1f;
             if (isEnemyDead) shown = 1f;
-            if (life != null) life.Duck = !isEnemyDead && (mood == Mood.Hidden || mood == Mood.Unhide) ? 0.1f : 0f;   // keeps low while hidden
+            if (life != null) life.Duck = !isEnemyDead && (mood == Mood.Hidden || mood == Mood.Unhide || (mood == Mood.Guard && GuardIsHiding)) ? 0.1f : 0f;   // keeps low while hidden
             if (shown >= 1f && hideShown >= 1f) return;
             if (hideSkin == null && model != null) hideSkin = model.GetComponentInChildren<SkinnedMeshRenderer>();
             if (hideSkin == null) return;

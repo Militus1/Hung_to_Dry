@@ -174,6 +174,7 @@ namespace SpiderCocoon
 
         internal bool Avoiding(PlayerControllerB p)
         {
+            if (SpiderPet.Is(this) && SpiderGrudge.Against(p)) return true;      // the named one and someone who hit it (JumpingSpiderGrudge.cs)
             float until; return p != null && avoidUntil.TryGetValue(p.playerClientId, out until) && Time.time < until;
         }
 
@@ -185,8 +186,9 @@ namespace SpiderCocoon
         {
             avoiding = false;
             bool followed = false;
-            if (StartOfRound.Instance == null || isEnemyDead || stowed || SpiderPet.Is(this)) return;
-            if (lungedAt.Count == 0 && avoidUntil.Count == 0) return;
+            if (StartOfRound.Instance == null || isEnemyDead || stowed) return;
+            bool pet = SpiderPet.Is(this);                              // the named one only avoids those it holds a grudge against
+            if (pet ? !SpiderGrudge.Any : lungedAt.Count == 0 && avoidUntil.Count == 0) return;
             bool free = mood == Mood.Calm || mood == Mood.Greet || mood == Mood.Landed || mood == Mood.Threat;
             Vector3 me = transform.position;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
@@ -208,7 +210,7 @@ namespace SpiderCocoon
                 if (watching == p) watching = null;
                 ignored = p; ignoreSince = Time.time;
                 followed = true;
-                if (followFor >= FollowFor && agent != null && agent.enabled && agent.isOnNavMesh && !InFlight)
+                if (!pet && followFor >= FollowFor && agent != null && agent.enabled && agent.isOnNavMesh && !InFlight)
                 {
                     followFor = 0f;
                     LastThreat = p.playerUsername + " kept following it: up high";

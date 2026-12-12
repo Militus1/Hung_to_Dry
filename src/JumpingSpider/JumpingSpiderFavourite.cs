@@ -43,7 +43,7 @@ namespace SpiderCocoon
             bool counts = SpiderPet.Named && Enabled;
             foreach (PlayerControllerB p in s.allPlayerScripts)
             {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead || SpiderGrudge.Against(p)) continue;
                 int n = 0;
                 if (counts) { string k = KeyOf(p); if (Has && k == Key) n = int.MaxValue; else Count.TryGetValue(k, out n); }
                 float d = Vector3.Distance(p.transform.position, from);
@@ -74,14 +74,14 @@ namespace SpiderCocoon
 
         internal static string KeyOf(PlayerControllerB p) { return p == null ? "" : p.playerSteamId != 0 ? "s" + p.playerSteamId : "n" + p.playerUsername; }
 
-        // every game: the favourite's player, alive or dead (null if they are not in this game)
+        // every game: the favourite's player, alive or dead (null if they are not in this game, or it holds a grudge against them)
         internal static PlayerControllerB Player
         {
             get
             {
                 if (!Has || StartOfRound.Instance == null) return null;
                 foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
-                    if (p != null && (p.isPlayerControlled || p.isPlayerDead) && KeyOf(p) == Key) return p;
+                    if (p != null && (p.isPlayerControlled || p.isPlayerDead) && KeyOf(p) == Key) return SpiderGrudge.Against(p) ? null : p;
                 return null;
             }
         }
@@ -110,7 +110,7 @@ namespace SpiderCocoon
         // ---- host ----
         internal static void Petted(PlayerControllerB p, bool comfort)
         {
-            if (!Net.IsHost || !Enabled || p == null || (comfort && ComfortCounts != null && !ComfortCounts.Value)) return;
+            if (!Net.IsHost || !Enabled || p == null || SpiderGrudge.Against(p) || (comfort && ComfortCounts != null && !ComfortCounts.Value)) return;
             string k = KeyOf(p);
             int n; Count.TryGetValue(k, out n); Count[k] = ++n; Names[k] = p.playerUsername;
             int best; Count.TryGetValue(Key, out best);
@@ -126,9 +126,10 @@ namespace SpiderCocoon
         internal static void Tick(StartOfRound s)
         {
             if (!Net.IsHost || s == null) return;
-            if (Time.time >= nextSend && Has) { nextSend = Time.time + 5f; Send(); }       // for anyone who joined since
+            if (Time.time >= nextSend && (Has || SpiderGrudge.Any)) { nextSend = Time.time + 5f; Send(); }       // for anyone who joined since
             if (Time.time < nextTick) return;
             nextTick = Time.time + 0.25f;
+            SpiderGrudge.Tick(s);
             if (!Has || !SpiderPet.Named) { diedToday = mourned = false; return; }
             PlayerControllerB f = Player;
             Vector3 body;
@@ -219,20 +220,25 @@ namespace SpiderCocoon
         private static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
 
         // every game: the stowaway figure's E prompt and the creature's greeting are worked out from these
-        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); diedToday = mourned = false; }
+        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); SpiderGrudge.Clear(); SpiderLeftBehind.Clear(); diedToday = mourned = false; SpiderFetch.Treats = 0; }
 
         // ---- the save (host; DawnLib, beside the name) ----
-        // Save format: first line "fav<TAB>key", then one line per crewmate "key<TAB>pets<TAB>name". Tabs and newlines are taken out
-        // of keys and names so the split can't break. Change it only in a way FromBlob can still read old saves.
+        // Save format: first line "fav<TAB>key", then one line per crewmate "key<TAB>pets<TAB>name" (and the grudge lines, JumpingSpiderGrudge.cs). Tabs and newlines are taken out
+        // of keys and names so the split can't break. Also "treats<TAB>count" and "knows<TAB>1" for its fetch lesson
+        // (two fields, so older versions skip them). Change it only in a way FromBlob can still read old saves.
         internal static string Blob()
         {
             var b = new StringBuilder();
             b.Append("fav\t").Append(Key).Append('\n');
+            b.Append("treats\t").Append(SpiderFetch.Treats).Append('\n');
+            if (SpiderFetch.KeepsLesson) b.Append("knows\t1\n");
             foreach (KeyValuePair<string, int> kv in Count)
             {
                 string n; Names.TryGetValue(kv.Key, out n);
                 b.Append(kv.Key.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(kv.Value).Append('\t').Append((n ?? "").Replace('\t', ' ').Replace('\n', ' ')).Append('\n');
             }
+            SpiderGrudge.Save(b);
+            if (SpiderLeftBehind.Waiting || SpiderGrudge.Furious) b.Append("left\t").Append(SpiderLeftBehind.Moon).Append('\t').Append(SpiderLeftBehind.Treats).Append('\t').Append(SpiderLeftBehind.Craving).Append('\n');
             return b.ToString();
         }
 
@@ -241,13 +247,19 @@ namespace SpiderCocoon
             Forget();
             if (string.IsNullOrEmpty(blob)) return;
             string fav = "";
+            bool knows = false;
             foreach (string line in blob.Split('\n'))
             {
                 string[] w = line.Split('\t');
                 if (w.Length >= 2 && w[0] == "fav") { fav = w[1]; continue; }
+                if (w.Length == 2 && w[0] == "treats") { int.TryParse(w[1], out SpiderFetch.Treats); continue; }
+                if (w.Length == 2 && w[0] == "knows") { knows = true; continue; }
+                if (SpiderGrudge.Load(w)) continue;
+                if (w.Length >= 3 && w[0] == "left") { SpiderLeftBehind.Moon = w[1]; int.TryParse(w[2], out SpiderLeftBehind.Treats); if (w.Length > 3) SpiderLeftBehind.Craving = w[3]; continue; }
                 int n;
                 if (w.Length >= 3 && w[0].Length > 0 && int.TryParse(w[1], out n) && n > 0) { Count[w[0]] = n; Names[w[0]] = w[2]; }
             }
+            if (knows) SpiderFetch.Recall();                    // (after the count, which says how long the lesson is)
             if (fav.Length > 0 && Count.ContainsKey(fav)) { Key = fav; Who = Names[fav]; }
             Plugin.Dbg("Jumping Spider: " + Count.Count + " crewmate(s) have petted " + SpiderPet.Name + "; favourite " + (Who.Length > 0 ? Who + " (" + Count[Key] + ")" : "none") + ".");
             Send();
@@ -260,9 +272,9 @@ namespace SpiderCocoon
             {
                 var nm = Unity.Netcode.NetworkManager.Singleton;
                 if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2 || nm.CustomMessagingManager == null) return;
-                using (var w = new Unity.Netcode.FastBufferWriter(256, Unity.Collections.Allocator.Temp))
+                using (var w = new Unity.Netcode.FastBufferWriter(256, Unity.Collections.Allocator.Temp, 4096))
                 {
-                    w.WriteValueSafe(Key); w.WriteValueSafe(Who);
+                    w.WriteValueSafe(Key); w.WriteValueSafe(Who); w.WriteValueSafe(SpiderGrudge.Keys());
                     nm.CustomMessagingManager.SendNamedMessageToAll(Name, w);
                 }
             }
@@ -274,8 +286,8 @@ namespace SpiderCocoon
             try
             {
                 if (Net.IsHost) return;
-                string k, w; reader.ReadValueSafe(out k); reader.ReadValueSafe(out w);
-                Key = k ?? ""; Who = w ?? "";
+                string k, w, cross; reader.ReadValueSafe(out k); reader.ReadValueSafe(out w); reader.ReadValueSafe(out cross);
+                Key = k ?? ""; Who = w ?? ""; SpiderGrudge.SetKeys(cross);
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: favourite message failed (" + e.Message + ")"); }
         }

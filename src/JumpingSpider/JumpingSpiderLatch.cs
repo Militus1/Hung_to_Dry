@@ -2,6 +2,8 @@
 // while, turning and tipping with their head and doing no harm. Then it jumps off: at a manticoil if there is one to catch, otherwise to
 // a spot by an outdoor AI node. A hit, the ship, the facility or a stun make it get off at once. The host decides; every game places it on
 // its own drawn copy of the player.
+// A player crouching in front of it invites it up: it is much likelier to come, and the named one stays longer (longest on its favourite).
+// Crouching and looking down while it rides tells it to hop off.
 using GameNetcodeStuff;
 using UnityEngine;
 using UnityEngine.AI;
@@ -15,6 +17,11 @@ namespace SpiderCocoon
         internal static float LatchSeconds = 12f, LatchRest = 180f;  // the longest ride (it stays half to all of it); rest before the next
         internal static float LatchUp = -0.08f, LatchBack = 0.38f;   // where its feet-level origin sits from the head: up and back, metres
         private const float ReadySeconds = 0.6f;
+        internal static float InviteChance = 0.8f, InviteRange = 4f, InviteHold = 1f;   // crouch this close, facing it, this long: it may hop on
+        internal static float InviteStay = 2.5f, InviteStayFavourite = 4f;              // the named one, invited: its ride is this many times longer
+        internal static float LeanPitch = 40f, LeanHold = 0.6f;                         // crouched, looking down this far (degrees), this long: off it hops
+        private PlayerControllerB asker; private float askedAt;    // host: who is crouching in front of it, and since when (below 0: answered)
+        private bool invited, leanReady; private float leanSince;  // host: this ride was asked for; the rider has looked up since it landed
 
         private float latchReadyAt, latchLen; private bool dislodged;
         private float airAt = -99f, hunker;    // when the player it rides was last in the air (host); how far it leans and presses down (each game)
@@ -61,19 +68,51 @@ namespace SpiderCocoon
             return false;
         }
 
-        // host, as a greeting ends: perhaps hop on
+        // host, as a greeting ends (or someone crouches for it): perhaps hop on
         private bool MaybeLatch(PlayerControllerB p)
         {
-            if (!Plugin.JumpingSpiderLatch.Value || Time.time < latchReadyAt || !Fair(p) || Ridden(p) || held.Count > 0 || UnityEngine.Random.value >= LatchChance) return false;
+            if (!Plugin.JumpingSpiderLatch.Value || Time.time < latchReadyAt || !Fair(p) || Ridden(p) || held.Count > 0 || UnityEngine.Random.value >= (Inviting(p) ? InviteChance : LatchChance)) return false;
             return BeginLatch(p);
+        }
+
+        // crouched close by, facing it, and in front of it
+        private bool Inviting(PlayerControllerB p)
+        {
+            if (!p.isCrouching) return false;
+            Vector3 to = transform.position - p.transform.position;
+            if (Mathf.Abs(to.y) > 1.5f) return false;
+            to.y = 0f;
+            return to.magnitude < InviteRange && Vector3.Angle(p.transform.forward, to) < 60f && Vector3.Angle(transform.forward, -to) < 90f;
+        }
+
+        // host, while calm or greeting: someone crouching in front of it asks it up. One answer for each time they crouch.
+        private bool LookForInvite()
+        {
+            PlayerControllerB p = mood == Mood.Greet ? victim : Nearest(InviteRange);
+            if (p == null || !Fair(p) || !Inviting(p) || Avoiding(p)) { asker = null; return false; }
+            if (p != asker) { asker = p; askedAt = Time.time; return false; }
+            if (askedAt < 0f || Time.time - askedAt < InviteHold) return false;
+            askedAt = -1f;
+            bool up = MaybeLatch(p);
+            Plugin.Dbg("Jumping Spider: " + p.playerUsername + " crouches for it" + (up ? "." : "; it stays down."));
+            return up;
+        }
+
+        // host, riding: crouched and looking down (once they have looked up since it landed, so asking it up does not throw it off)
+        private bool LeanedOff(PlayerControllerB p)
+        {
+            bool lean = p.isCrouching && p.gameplayCamera != null && p.gameplayCamera.transform.forward.y < -Mathf.Sin(LeanPitch * Mathf.Deg2Rad);
+            if (!lean) { leanReady = true; leanSince = Time.time; return false; }
+            return leanReady && Time.time - leanSince >= LeanHold;
         }
 
         private bool BeginLatch(PlayerControllerB p)
         {
-            if (agent == null || !agent.enabled || !agent.isOnNavMesh || Ridden(p) || p.inVehicleAnimation) return false;   // not on someone sitting in a cruiser
+            if (agent == null || !agent.enabled || !agent.isOnNavMesh || Ridden(p) || Avoiding(p) || p.inVehicleAnimation) return false;   // not on someone sitting in a cruiser
             if (Vector3.Distance(p.transform.position, transform.position) > LeapReach + 1f || !Clear(p)) return false;
             victim = p; watching = p; looking = null; hopping = false; dislodged = false; riderOutside = p.transform.position;
             riderLast = p.transform.position; riderVel = Vector3.zero; airAt = -99f;
+            invited = Inviting(p); stareAt = null; beamed = false; beamingAt = -99f;
             agent.ResetPath(); agent.speed = 0f; agent.velocity = Vector3.zero; moveTowardsDestination = false;
             SetMood(Mood.Ready);
             return true;
@@ -97,9 +136,12 @@ namespace SpiderCocoon
         // the end of the hop up
         private void Mounted()
         {
-            if (Fair(victim) && !dislodged)
+            if (guardFor != null && !GuardMounted()) return;
+            if ((Fair(victim) || StaysOnInside(victim)) && !dislodged)
             {
                 latchLen = LatchSeconds * UnityEngine.Random.Range(0.5f, 1f);
+                if (invited && SpiderPet.Is(this)) latchLen *= SpiderFavourite.Player == victim ? InviteStayFavourite : InviteStay;
+                leanReady = false;
                 watching = null;
                 SetMood(Mood.Latch);
                 Plugin.Dbg("Jumping Spider: is riding on " + victim.playerUsername + " for " + latchLen.ToString("0") + " s.");
@@ -112,22 +154,40 @@ namespace SpiderCocoon
             PlayerControllerB p = victim;
             if (Outdoors(p)) riderOutside = p.transform.position;
             if (p != null && p.isPlayerControlled && !p.isPlayerDead && Time.deltaTime > 0f) { riderVel = Vector3.Lerp(riderVel, (p.transform.position - riderLast) / Time.deltaTime, 0.3f); riderLast = p.transform.position; }
-            bool air = p != null && p.isPlayerControlled && !p.isPlayerDead && Outdoors(p) && Airborne(p);
+            bool air = !beamed && p != null && p.isPlayerControlled && !p.isPlayerDead && Outdoors(p) && Airborne(p);   // beamed aboard: the host's copy of them may hang off the ship
             if (air) airAt = Time.time;
             // braced on a flying jetpack: if the player dies up there the game blows the jetpack up that same moment, before it can jump
             // (on the host's own player). So while flying it shrugs off a blast, and leaps clear just after (below).
             if (air && JetOn(p)) blastSafeUntil = Mathf.Max(blastSafeUntil, Time.time + 0.5f);
+            if (p != null && p.isPlayerControlled && !p.isPlayerDead) { TrackBeam(p); WatchBack(p); }   // (JumpingSpiderRiding.cs)
+            // the named one's rider died in the facility: it stays with the body (JumpingSpiderGuard.cs)
+            if (p != null && p.isPlayerDead && p == rodeInside) { StartGuard(p); return; }
+            if (p != null && !p.isPlayerDead) rodeInside = StaysOnInside(p) ? p : null;
             // Flying: it holds on tight and waits till they land, unless the jetpack looks about to blow (or they died up there)
             if (p != null && p.isPlayerDead && Time.time - airAt < 0.6f) { Bail("the player died in the air"); return; }
             if (air) { string danger = JetDanger(p); if (danger != null) Bail(danger); return; }
             if (Time.time - airAt < 0.7f && p != null && p.isPlayerControlled && !p.isPlayerDead) return;   // just landed: a moment to steady itself
-            if (p == null || !p.isPlayerControlled || p.isPlayerDead) GetOff("the player is gone");
+            if (p == null || !p.isPlayerControlled || p.isPlayerDead)
+            {
+                if (!(beamed && Stowaway.BackToCorner(this, riderOutside))) GetOff("the player is gone");
+            }
             else if (p.inVehicleAnimation) RiderInCar(p);                     // sat down in a cruiser: up on its roof (JumpingSpiderCruiser.cs)
             else if (Cocoon.IsCocooned(p)) GetOff("the player is wrapped");
+            else if (StaysOnInside(p))
+            {
+                if (StartOfRound.Instance.shipIsLeaving) { SpiderLeftBehind.Leave(); GetOff("the ship is leaving"); }
+                else InsideRide();
+            }
+            else if (beamed)
+            {
+                if (!StartOfRound.Instance.shipIsLeaving && !LeanedOff(p)) HoldOn();
+                else if (!Stowaway.TryRideIn(this, p)) GetOff("they leaned forward, or the ship is leaving");
+            }
             else if (p.isInHangarShipRoom && !p.isInsideFactory && Stowaway.TryRideIn(this, p)) return;
             else if (p.isInsideFactory || p.isInHangarShipRoom) GetOff("the player went inside");
             else if (stunNormalizedTimer > 0f) GetOff("it was stunned");
             else if (dislodged) GetOff("it was hit");
+            else if (LeanedOff(p)) GetOff("they leaned forward");
             else if (Time.time - moodAt >= latchLen) JumpOff();
         }
 
@@ -236,12 +296,13 @@ namespace SpiderCocoon
         private void LatchDraw()
         {
             ChuteDraw();
-            if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !Outdoors(victim)) { if (legs != null) legs.LatchGrip = false; return; }
+            if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !(Outdoors(victim) || SpiderPet.Is(this))) { stareW = 0f; if (legs != null) legs.LatchGrip = false; return; }
             hunker = Mathf.MoveTowards(hunker, JetOn(victim) ? 1f : 0f, Time.deltaTime * 2.5f);
             Vector3 at; Quaternion rot; Seat(victim, out at, out rot, hunker);
+            Swivel(ref at, ref rot);
             transform.SetPositionAndRotation(at, rot);
             if (IsOwner) serverPosition = at;
-            if (legs != null) legs.LatchGrip = GripPoints(victim, legs.LatchFeet, hunker);
+            if (legs != null) legs.LatchGrip = stareW < 0.5f && GripPoints(victim, legs.LatchFeet, hunker);   // swivelled: the feet hug in its own terms
         }
 
         // Where each foot grips the player (world), taken from their own bones so the feet follow their animation: the front pair on the
@@ -251,6 +312,7 @@ namespace SpiderCocoon
         // arm.L_upper / arm.R_upper about 0.35 m out at shoulder height.) Metres; live with the kit: 'set JumpingSpiderAI.GripHelmetUp 0.3'.
         internal static float GripHelmet = 0.17f, GripHelmetUp = 0.22f, GripNeck = 0.19f, GripShoulderUp = 0.1f;
         internal static float GripTankBack = 0.34f, GripTankDown = 0.32f, GripTankSide = 0.12f;   // the tank's face, from the chest bone (spine.003)
+        internal static float CrouchSide = 0.3f, CrouchUp = 0.05f, CrouchBack = 0.2f, CrouchNeck = 0.42f;   // the two front pairs, on a crouched rider's own screen
         internal static bool GripPoints(PlayerControllerB p, Vector3[] into, float hunker = 0f)
         {
             if (p == null || p.thisPlayerModel == null || into == null || into.Length < 8) return false;
@@ -265,11 +327,14 @@ namespace SpiderCocoon
             if (head == null || chest == null || armL == null || armR == null) return false;
             Vector3 right = p.transform.right, fwd = p.transform.forward, up = p.transform.up;
             float hug = 1f - HunkerGrip * hunker;   // flying: the feet in tight
+            // crouched, the two front pairs hang across the rider's own view: on their screen they hold on wider and further back
+            bool lowView = p.isCrouching && p == GameNetworkManager.Instance.localPlayerController;
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f; int o = s * 4;
-                into[o] = head.position + right * (side * GripHelmet * hug) + up * GripHelmetUp * hug;
-                into[o + 1] = head.position + right * (side * GripNeck * hug) + up * 0.02f - fwd * 0.04f;
+                into[o] = lowView ? head.position + right * (side * CrouchSide) + up * CrouchUp - fwd * CrouchBack
+                                  : head.position + right * (side * GripHelmet * hug) + up * GripHelmetUp * hug;
+                into[o + 1] = head.position + right * (side * (lowView ? CrouchNeck : GripNeck * hug)) + up * 0.02f - fwd * 0.04f;
                 into[o + 2] = (s == 0 ? armL : armR).position + up * GripShoulderUp;
                 into[o + 3] = chest.position + right * (side * GripTankSide) - fwd * GripTankBack - up * GripTankDown;
             }

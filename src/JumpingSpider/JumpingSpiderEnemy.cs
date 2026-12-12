@@ -175,10 +175,10 @@ namespace SpiderCocoon
             // on every frame for the host, which drags the spider down to the ground
             // dead and limp: the game must not drag the enemy about on the other games (the body is not under it any more, but it is put
             // under the body when it lies still)
-            inSpecialAnimation = isEnemyDead ? rag != null : (InFlight || mood == Mood.Latch || mood == Mood.Perch);
+            inSpecialAnimation = isEnemyDead ? rag != null : (InFlight || mood == Mood.Latch || Posed);
             base.Update();
             AttackUpdate();
-            if (InFlight || mood == Mood.Latch || mood == Mood.Perch) return;      // the leap or the ride places and turns it; the other games draw the arc themselves
+            if (InFlight || mood == Mood.Latch || Posed) return;      // the leap or the ride places and turns it; the other games draw the arc themselves
             if (agent != null) agent.updateRotation = false;
             if (isEnemyDead || !IsOwner || StartOfRound.Instance == null) return;
             Vector3 want = Vector3.zero;
@@ -186,6 +186,7 @@ namespace SpiderCocoon
             else if (mood == Mood.Ready && victim != null) want = victim.transform.position - transform.position;
             else if ((mood == Mood.Coil || (mood == Mood.Stalk && agent != null && agent.velocity.sqrMagnitude < 0.3f)) && prey != null) want = PreyAt(prey) - transform.position;
             else if (mood == Mood.Eat) want = Vector3.zero;
+            else if (mood == Mood.Guard) want = GuardFacing();
             else if (mood == Mood.Jam && jamBox != null) want = jamBox.transform.position - transform.position;
             else if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) want = watching.transform.position - transform.position;
             else if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) want = agent.velocity;
@@ -254,13 +255,28 @@ namespace SpiderCocoon
             }
             if (stance != null && !isEnemyDead)
             {
-                try { stance.Tick(); }
+                try { float t; float? touchdown = Touchdown(out t); stance.Tick(touchdown, t); }
                 catch (Exception e) { stance.Rest(); stance = null; Plugin.Log.LogWarning("Jumping Spider: the stance stopped (" + e.Message + ")"); }
             }
             CarryDraw();
             if (mapDot != null && SpiderPet.Is(this) != dotFriendly) { dotFriendly = !dotFriendly; EnemyDots.Tint(mapDot, dotFriendly); }   // the named pet shows green
             if (!isEnemyDead) TrackBody();
             else if (rag != null && rag.Frozen && !rooted) { rooted = true; transform.position = rag.RestSpot; }
+        }
+
+        // Every frame, for the stance: a leap on to the ground (not on to a trunk, wall or head), or the landing just after one. Returns how
+        // far below the landing spot the visible ground is (0 if there is none close by, as for a leap up at a player), and how far along it is.
+        private float? Touchdown(out float t)
+        {
+            t = 1f;
+            if (mood != Mood.Landed)
+            {
+                if (mood != Mood.Hop && mood != Mood.Air && mood != Mood.Drop && mood != Mood.Pounce) return null;
+                t = Mathf.Clamp01((Time.time - moodAt) / leapDur);
+            }
+            RaycastHit g;
+            bool hit = Physics.Raycast(leapTo + Vector3.up * 0.3f, Vector3.down, out g, 1.3f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            return hit ? g.point.y - leapTo.y : 0f;
         }
 
         // ---- limp when dead (JumpingSpiderRagdoll.cs) ----
@@ -292,6 +308,7 @@ namespace SpiderCocoon
         {
             if (rag != null && model != null) Destroy(model);       // no longer hung on the enemy, so it would stay behind
             ChuteGone();
+            LetBodyGo();
             try { SpiderFetch.LetGo(this, "gone"); } catch (Exception) { }
             base.OnDestroy();
         }
@@ -333,8 +350,9 @@ namespace SpiderCocoon
             if (playerWhoHit != null) { hitFrom = playerWhoHit.transform.position; hitKnown = true; }
             base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
             if (isEnemyDead) return;
+            if (SpiderPet.Is(this) && enemyHP > force) SpiderGrudge.Start(playerWhoHit);     // the named one remembers who, if it lives (JumpingSpiderGrudge.cs)
             if (mood == Mood.Latch || mood == Mood.Mount) dislodged = true;
-            if (mood == Mood.Perch && IsOwner) ComeDown("hit");
+            if (Posed && IsOwner && !AmbushTakesHit()) ComeDown("hit");
             NoDancingAfterHit();
             if (IsOwner) FetchHit();
             Provoke();

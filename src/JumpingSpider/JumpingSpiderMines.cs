@@ -53,7 +53,7 @@ namespace SpiderCocoon
             }
             if (mood == Mood.Latch)
             {
-                if (victim == null || !Danger(victim.transform.position, MineDanger, out mine, out what, out safe)) return false;
+                if (victim == null || victim.isInsideFactory || !Danger(victim.transform.position, MineDanger, out mine, out what, out safe)) return false;
                 Vector3 away = victim.transform.position - mine; away.y = 0f;
                 if (away.sqrMagnitude < 0.25f) { away = -victim.transform.forward; away.y = 0f; }
                 Vector3 land = BelowRider(victim.transform.position + away.normalized * Mathf.Max(MineSafe, safe - Flat(victim.transform.position, mine)));

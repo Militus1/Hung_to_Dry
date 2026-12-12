@@ -17,13 +17,13 @@ namespace HungToDry
     /// 3. Put Update, OnDestroy and other per-frame or teardown logic on your own MonoBehaviour, never on your BaseUnityPlugin class
     ///    (Thunderstore Code of Conduct rule 3-B: the plugin's GameObject can be destroyed after loading).
     /// </summary>
-    public static class HungToDryAPI
+    public static partial class HungToDryAPI
     {
         /// <summary>Hung to Dry's BepInEx GUID, for [BepInDependency(..., SoftDependency)] and Chainloader checks.</summary>
         public const string PluginGuid = "Militus.HungToDry";
 
-        /// <summary>Goes up by one whenever something is added to this API. 1 = the first version.</summary>
-        public const int ApiVersion = 1;
+        /// <summary>Goes up by one whenever something is added to this API. 1 = the first version, 2 = added Jumper.</summary>
+        public const int ApiVersion = 2;
 
         // ---------------- Queries (true on every player's game) ----------------
 
@@ -104,6 +104,7 @@ namespace HungToDry
 
         internal static void Tick()
         {
+            Jumper.Tick();
             Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
             if (nm == null || !nm.IsListening) { seen.Clear(); return; } // out of a lobby: nothing carries over
 
@@ -147,12 +148,22 @@ namespace HungToDry
         }
 
         // One listener that throws must not stop the others, or our own frame.
-        private static void Raise(Action<PlayerControllerB> ev, PlayerControllerB p, string name)
+        private static void Raise<T1, T2>(Action<T1, T2> ev, T1 a, T2 b, string name)
         {
             if (ev == null) return;
             foreach (Delegate d in ev.GetInvocationList())
             {
-                try { ((Action<PlayerControllerB>)d)(p); }
+                try { ((Action<T1, T2>)d)(a, b); }
+                catch (Exception e) { Plugin.Log.LogWarning("A listener of HungToDryAPI." + name + " threw: " + e); }
+            }
+        }
+
+        private static void Raise<T>(Action<T> ev, T arg, string name)
+        {
+            if (ev == null) return;
+            foreach (Delegate d in ev.GetInvocationList())
+            {
+                try { ((Action<T>)d)(arg); }
                 catch (Exception e) { Plugin.Log.LogWarning("A listener of HungToDryAPI." + name + " threw: " + e); }
             }
         }

@@ -544,6 +544,32 @@ namespace SpiderCocoon
             return m;
         }
 
+        // not a hat: the locust the jumper holds in its mouth (JumpingSpiderLocusts.cs). Metres, +z its head, about 0.26 long.
+        private static Mesh locustMesh;
+        internal static Mesh Locust()
+        {
+            if (locustMesh != null) return locustMesh;
+            var b = new Builder();
+            Action<int, Vector3, Vector3, float, float> Limb = (colour, from, to, r0, r1) => b.Tube(colour, t => Vector3.Lerp(from, to, t), t => Mathf.Lerp(r0, r1, t), 3, 6, true);
+            b.Tube(ElfGreen, t => new Vector3(0f, 0f, Mathf.Lerp(-0.10f, 0.06f, t)), t => 0.008f + 0.022f * Mathf.Sin(Mathf.PI * (0.15f + 0.75f * t)), 10, 10, true);
+            b.Sphere(ElfGreen, new Vector3(0f, 0.008f, 0.082f), 0.026f, 7, 10);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                b.Sphere(Black, new Vector3(s * 0.02f, 0.018f, 0.092f), 0.009f, 5, 8);
+                Limb(Antler, new Vector3(s * 0.01f, 0.025f, 0.10f), new Vector3(s * 0.045f, 0.075f, 0.15f), 0.003f, 0.0015f);      // feelers
+                // a folded wing along its back
+                b.TwoSided(Antler, new Vector3(s * 0.006f, 0.032f, 0.045f), new Vector3(s * 0.04f, 0.02f, -0.05f), new Vector3(s * 0.008f, 0.03f, -0.135f), new Vector3(s * 0.3f, 1f, 0f).normalized);
+                // the big jumping legs, knees up, and two small pairs
+                Vector3 knee = new Vector3(s * 0.065f, 0.055f, -0.075f);
+                Limb(Holly, new Vector3(s * 0.02f, 0f, -0.01f), knee, 0.01f, 0.005f);
+                Limb(Holly, knee, new Vector3(s * 0.07f, -0.04f, -0.13f), 0.004f, 0.003f);
+                Limb(Holly, new Vector3(s * 0.018f, -0.012f, 0.045f), new Vector3(s * 0.055f, -0.045f, 0.075f), 0.004f, 0.0025f);
+                Limb(Holly, new Vector3(s * 0.018f, -0.014f, 0.02f), new Vector3(s * 0.065f, -0.048f, 0.02f), 0.004f, 0.0025f);
+            }
+            locustMesh = b.Done("HungToDry_locust");
+            return locustMesh;
+        }
+
         // ---- materials (shared by every hat: one palette picture) ----
         private static Material solid, fadeMat; private static bool solidFailed, fadeFailed;
         internal static Material Solid()

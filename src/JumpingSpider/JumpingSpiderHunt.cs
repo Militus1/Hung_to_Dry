@@ -16,6 +16,7 @@ namespace SpiderCocoon
 
         // the prey: a manticoil (DoublewingAI) or a snare flea (CentipedeAI); see Catchable
         private EnemyAI prey; private float huntAt, preyHighFor, nextPreyLook; private bool pouncing, caught;
+        private float eatFor = EatSeconds;      // shorter for a locust (JumpingSpiderLocusts.cs)
 
         // its appetite (host): 0 = full, 100 = starving. It hunts manticoils from HungryAt; a catch fills it up.
         internal static float HungryAt = 50f, BirdFills = 55f, SnakeFills = 20f, FleaFills = 35f;
@@ -44,7 +45,7 @@ namespace SpiderCocoon
         // not up on a ceiling and not on somebody's head (outdoors the game kills a flea the moment it grabs a player anyway).
         private bool Catchable(EnemyAI e)
         {
-            if (e == null || e.isEnemyDead || e.isOutside != isOutside) return false;
+            if (e == null || e.isEnemyDead || e.isOutside != isOutside || ApiLeftAlone.Contains(e)) return false;
             CentipedeAI flea = e as CentipedeAI;
             if (flea != null) { if (flea.clingingToCeiling || flea.clingingToPlayer != null) return false; }
             else if (!(e is DoublewingAI)) return false;
@@ -141,6 +142,7 @@ namespace SpiderCocoon
             Feed(prey is CentipedeAI ? FleaFills : BirdFills);
             var one = new System.Collections.Generic.List<EnemyAI> { prey };
             Grab(one, EatSeconds + LandTime + (1f - t) * leapDur);
+            SpiderGift.OurCatch(prey);                                  // (its own catch leaves no body)
             try { prey.HitEnemyOnLocalClient(10, Vector3.zero, null, true); if (!prey.isEnemyDead) prey.KillEnemyOnOwnerClient(false); }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the catch went wrong: " + e.Message); }
             Plugin.Dbg("Jumping Spider: catches the " + PreyName(prey) + ".");
@@ -150,13 +152,13 @@ namespace SpiderCocoon
         private void AfterPounce()
         {
             pouncing = false; nextMove = Time.time + 0.8f;
-            if (caught) { SetMood(Mood.Eat); Plugin.Dbg("Jumping Spider: eats."); }
+            if (caught) { eatFor = EatSeconds; SetMood(Mood.Eat); Plugin.Dbg("Jumping Spider: eats."); }
             else { prey = null; huntAt = Time.time + 20f; SetMood(Mood.Calm); Plugin.Dbg("Jumping Spider: missed it."); }
         }
 
         private void EatUpdate()
         {
-            if (Time.time - moodAt < EatSeconds) return;
+            if (Time.time - moodAt < eatFor) return;
             // with an appetite only a moment to digest (hunger holds it back); without, the long rest
             prey = null; huntAt = Time.time + (Plugin.JumpingSpiderHunger.Value ? UnityEngine.Random.Range(15f, 30f) : UnityEngine.Random.Range(HuntRestMin, HuntRestMax)); nextMove = 0f;
             SetMood(Mood.Calm);

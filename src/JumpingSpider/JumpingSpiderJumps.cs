@@ -67,7 +67,14 @@ namespace SpiderCocoon
         internal int JumpsLeft { get { return jumpAt < 0 ? 0 : jumps.Count - jumpAt; } }
         internal static string LastJumps = "none";
 
-        private static bool AvoidAt(Vector3 p) { try { return AvoidLanding != null && AvoidLanding(p); } catch (Exception) { return false; } }
+        // a spot is avoided if any API no-landing zone or our own AvoidLanding test says so (a test that throws counts as "fine")
+        private static bool AvoidAt(Vector3 p)
+        {
+            if (HungToDry.HungToDryAPI.Jumper.NoLanding(p)) return true;
+            if (AvoidLanding == null) return false;
+            try { return AvoidLanding(p); }
+            catch (Exception) { return false; }
+        }
 
         // Host: start (or replace) a queue. False if it cannot start now (not the host, dead, aboard the ship, busy with something that is
         // not roaming or perching). It starts at once; done(spider, true) after the last leg lands, done(spider, false) if it is cut short.

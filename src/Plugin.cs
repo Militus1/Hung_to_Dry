@@ -21,10 +21,11 @@ namespace SpiderCocoon
     [BepInDependency("ainavt.lc.lethalconfig", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("evaisa.lethallib", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(DawnGuid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(SpiderCower.InputUtilsGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.19.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.20.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -121,11 +122,14 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> MuffleVoices;
         internal static ConfigEntry<bool> CobwebSilk;
         internal static ConfigEntry<bool> SmoothJoinerSpider;
+        internal static ConfigEntry<bool> BunkerSpiderSmallPrey; // indoor bunker spiders catch loot bugs and snare fleas in their webs (SmallPrey.cs)
         internal static ConfigEntry<bool> BehaviouralOverride;   // other mods' SandSpiderAI spiders (Wangerd, Wesley's Infected) get all our spider behaviour
         internal static ConfigEntry<float> MuffleCutoff;
         internal static ConfigEntry<float> MuffleResonance;
         internal static ConfigEntry<bool> ShowAdvancedInMenu;
         internal static ConfigEntry<float> CeilingWebChance;
+        internal static ConfigEntry<int> NearbyWebLimit;
+        internal static ConfigEntry<float> NearbyWebMeters;
         internal static ConfigEntry<float> WebMinSpacing;
         internal static ConfigEntry<float> WrapExtraRolls;
         internal static ConfigEntry<bool> VerboseLogs;
@@ -194,6 +198,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<int> JumpingSpiderChance;
         internal static ConfigEntry<int> JumpingSpiderRarity;
         internal static ConfigEntry<bool> JumpingSpiderPrey;
+        internal static ConfigEntry<bool> ZapModsSpareJumpers;         // Ship Turret / Utility Drone mods: their stunners leave jumping spiders alone (ZapModsCompat.cs)
         internal static ConfigEntry<bool> JumpingSpiderLatch;
         internal static ConfigEntry<bool> JumpingSpiderTrees;
         internal static ConfigEntry<bool> JumpingSpiderWalls;
@@ -202,6 +207,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<float> JumpingSpiderHungerPerMinute;
         internal static ConfigEntry<float> JumpingSpiderSnakeDelay;
         internal static ConfigEntry<bool> JumpingSpiderStowaway;
+        internal static ConfigEntry<float> JumpingSpiderAmbushChance;
         internal static ConfigEntry<bool> JumpingSpiderRagdoll;
         internal static ConfigEntry<float> VenomedCutMultiplier;
         internal static ConfigEntry<float> KnifeCutMultiplier;
@@ -356,6 +362,12 @@ namespace SpiderCocoon
             CeilingWebChance = Config.Bind(
                 "Webs", "CeilingWebChance", 40f,
                 new ConfigDescription("Advanced. Percent chance that, each time a patrolling spider lays a web, it ALSO hangs a strand from the ceiling down to the floor a few metres away (across where you walk). Only spiders indoors with a ceiling above them do this. 0 = off, the game's own webs only.", new AcceptableValueRange<float>(0f, 100f)));
+            NearbyWebLimit = Config.Bind(
+                "Webs", "NearbyWebLimit", 10,
+                new ConfigDescription("At most this many spider webs within NearbyWebMeters of each other: a spider skips a new web where there are already this many nearby, counting every spider's webs. Stops a room filling up when another mod raises how many webs spiders lay. 0 = no limit.", new AcceptableValueRange<int>(0, 100)));
+            NearbyWebMeters = Config.Bind(
+                "Webs", "NearbyWebMeters", 10f,
+                new ConfigDescription("Advanced. How far around a new web NearbyWebLimit counts, in metres.", new AcceptableValueRange<float>(2f, 50f)));
             ShowAdvancedInMenu = Config.Bind(
                 "General", "ShowAdvancedInMenu", false,
                 "The in-game LethalConfig menu hides the advanced and testing settings so it stays short. Set this to true to show every setting there (restart the game to apply). Every setting is always in this file either way.");
@@ -368,6 +380,9 @@ namespace SpiderCocoon
             SmoothJoinerSpider = Config.Bind(
                 "Spider", "SmoothJoinerSpider", true,
                 "Advanced. On a joining player's game, the spider's body is moved smoothly towards the positions the host sends, instead of jumping from one to the next (the jumps made its legs jitter). Host unaffected.");
+            BunkerSpiderSmallPrey = Config.Bind(
+                "Spider", "CatchSmallPrey", true,
+                "Bunker spiders inside the facility go after small creatures that walk into their webs (the web holds them while the spider comes), and eat them: a loot bug backing away while it stares at somebody, a snare flea that has dropped from the ceiling and missed, or a low-flying tulip snake if a mod spawns them indoors. Only the host's setting matters.");
             BehaviouralOverride = Config.Bind(
                 "Spider", "BehaviouralOverride", false,
                 "Other mods' bunker spider variants that are built on the game's own bunker spider (for example Boom Variants' Wangerd and Wesley's Enemy Variants' Infected Bunker Spider) act like this mod's spiders: they wrap players in cocoons, hang them, ambush from ceilings and burrows and so on, while keeping their own looks and extras. Off: they are left exactly as their mod made them. Spiders with their own code (such as Boom Variants' Garnice, Velvet, Palnij and Kabos) are never changed. This mod's own spiders are always the game's bunker spider either way. Only the host's setting matters. Best changed between rounds.");
@@ -501,6 +516,9 @@ namespace SpiderCocoon
             TrapdoorStunLetsGo = Config.Bind(
                 "Trapdoor", "TrapdoorStunLetsGo", true,
                 "Advanced. Stunning a trapdoor spider that is holding someone at its lid, or a stalking spider that has grabbed someone (zap gun, stun grenade), makes it let go, the same as hitting it with a weapon does.");
+            ZapModsSpareJumpers = Config.Bind(
+                "Jumping", "ZapModsSpareJumpers", true,
+                "With the Ship Turret or Utility Drone mods: the roof turret (auto-fire, manual shots, spotlight) and the drone's zap gun (pilot's aim, lock-on, autopilot guard) never target jumping spiders, the named stowaway included. Off: they can be stunned like any other monster.");
             ShovelDigMultiplier = Config.Bind(
                 "Rescue", "ShovelDigMultiplier", 0.5f,
                 new ConfigDescription("Digging a buried friend out with a shovel in your hand takes this share of the normal time (0.5 = half as long). 1 = a shovel makes no difference.",
@@ -580,6 +598,9 @@ namespace SpiderCocoon
             JumpingSpiderSnakeDelay = Config.Bind(
                 "Jumping", "JumpingSpiderSnakeDelay", 15f,
                 new ConfigDescription("How many seconds a tulip snake has to have been on a player before a jumping spider will take it off. Only the host's setting matters.", new AcceptableValueRange<float>(0f, 60f)));
+            JumpingSpiderAmbushChance = Config.Bind(
+                "Jumping", "JumpingSpiderAmbushChance", 0.33f,
+                new ConfigDescription("How likely it is, each day, that your named jumping spider hides above the ship's doors and drops in front of someone walking in (0 to 1). Only the host's setting matters.", new AcceptableValueRange<float>(0f, 1f)));
             JumpingSpiderStowaway = Config.Bind(
                 "Jumping", "JumpingSpiderStowaway", true,
                 "The jumping spider can now cloak itself to get where it wants to go. Only the host's setting matters.");
@@ -589,7 +610,10 @@ namespace SpiderCocoon
             FestiveHats.Bind(Config);
             SpiderFetch.Bind(Config);
             SpiderFavourite.Bind(Config);
+            SpiderGift.Bind(Config);
             SpiderFavourite.BindFired(Config);
+            SpiderHammock.Bind(Config);
+            SpiderGrudge.Bind(Config);
             SpiderThreat.Bind(Config);
             FixManticoilDeath = Config.Bind(
                 "Manticoil", "FixManticoilDeath", true,
@@ -935,6 +959,8 @@ namespace SpiderCocoon
             {
                 try { JumpingSpiderEntity.Register(); }
                 catch (Exception e) { Log.LogError("Jumping Spider enemy: registration failed: " + e); }
+                try { SpiderGift.Register(); }
+                catch (Exception e) { Log.LogError("Jumping Spider gift: the prey bodies could not be registered: " + e); }
             }
             AdvancedHider.Apply(Config);
             try
@@ -981,6 +1007,7 @@ namespace SpiderCocoon
                 Log.LogWarning("Landmine patch failed: " + e.Message);
             }
             ProximityMinePatch.Apply(harmony);
+            SpiderCower.Init();
             try
             {
                 // Turrets and spike traps look for the real body, which is hidden (but still there) while wrapped.
@@ -1232,6 +1259,7 @@ namespace SpiderCocoon
             try { Cocoon.TickStruggle(); } catch (Exception e) { TickErr("Cocoon.TickStruggle", e); }
             try { Stowaway.Tick(); } catch (Exception e) { TickErr("Stowaway.Tick", e); }
             try { SpiderDancing.Tick(); } catch (Exception e) { TickErr("SpiderDancing.Tick", e); }
+            try { SpiderCower.Tick(); } catch (Exception e) { TickErr("SpiderCower.Tick", e); }
             try { TrapdoorGrip.TickLocal(); } catch (Exception e) { TickErr("TrapdoorGrip.TickLocal", e); }
         }
 
@@ -1242,6 +1270,7 @@ namespace SpiderCocoon
             try { Cocoon.UpdateRescue(); } catch (Exception e) { TickErr("Cocoon.UpdateRescue", e); }
             try { BrackenThief.ArmPose(); } catch (Exception e) { TickErr("BrackenThief.ArmPose", e); }
             try { Stowaway.Draw(); } catch (Exception e) { TickErr("Stowaway.Draw", e); }
+            try { SpiderHammock.Draw(); } catch (Exception e) { TickErr("SpiderHammock.Draw", e); }
         }
     }
 
@@ -1536,6 +1565,23 @@ namespace SpiderCocoon
         private static readonly Dictionary<int, CocoonState> Active = new Dictionary<int, CocoonState>();
         private static readonly Dictionary<int, float> ImmuneUntil = new Dictionary<int, float>();
         internal static Dictionary<int, CocoonState> ActiveStates { get { return Active; } }
+
+        // True while any wrapped player belongs to this spider.
+        internal static bool HasCocoonFor(SandSpiderAI spider)
+        {
+            foreach (CocoonState cs in Active.Values) if (cs.Spider == spider) return true;
+            return false;
+        }
+
+        // True while this spider is carrying (or wrapping) a wrapped player's body: another mod must not make it let go.
+        internal static bool HoldsPlayerBody(SandSpiderAI spider)
+        {
+            if (spider == null || spider.currentlyHeldBody == null) return false;
+            foreach (CocoonState cs in Active.Values)
+                if (cs.Spider == spider && cs.Player != null && cs.Player.deadBody != null
+                    && spider.currentlyHeldBody == (object)cs.Player.deadBody) return true;
+            return false;
+        }
 
         // the cocoon still exists, living (Active) or dead but kept until opened (Dormants, DeadStayHanging).
         internal static bool StillThere(CocoonState st)
@@ -2906,6 +2952,12 @@ namespace SpiderCocoon
                             + " spooling=" + spider.spoolingPlayerBody
                             + " spooled=" + spider.spooledPlayerBody
                             + " wrapRoutineSet=" + (spider.turnBodyIntoWebCoroutine != null)
+                            + " agentOn=" + (spider.agent != null && spider.agent.enabled)
+                            + " agentSpeed=" + (spider.agent != null ? spider.agent.speed.ToString("0.00") : "-")
+                            + " onWall=" + spider.onWall
+                            + " lookingForWall=" + spider.lookingForWallPosition
+                            + " wallInLOS=" + spider.gotWallPositionInLOS
+                            + " home=" + (spider.homeNode != null ? Vector3.Distance(spider.transform.position, spider.homeNode.position).ToString("0.0") + "m" : "-")
                             + " holdingTheirBody=" + (spider.currentlyHeldBody == (object)s.Player.deadBody)
                             + " stunTimer=" + spider.stunNormalizedTimer);
                     }
@@ -4406,15 +4458,20 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoodName, JumpingSpiderAI.OnMood);
                 mm.RegisterNamedMessageHandler(JumperRagdoll.Name, JumperRagdoll.OnMessage);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.GrabName, JumpingSpiderAI.OnGrab);
+                mm.RegisterNamedMessageHandler(JumpingSpiderAI.LocustName, JumpingSpiderAI.OnLocust);
                 mm.RegisterNamedMessageHandler(Stowaway.Name, Stowaway.OnMessage);
                 mm.RegisterNamedMessageHandler(HatWear.Name, HatWear.OnMessage);
                 mm.RegisterNamedMessageHandler(SpiderFetch.Name, SpiderFetch.OnMessage);
+                mm.RegisterNamedMessageHandler(SpiderGift.Name, SpiderGift.OnMessage);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.StudyName, JumpingSpiderAI.OnStudy);
                 mm.RegisterNamedMessageHandler(Stowaway.PetName, Stowaway.OnPet);
                 mm.RegisterNamedMessageHandler(SpiderFavourite.Name, SpiderFavourite.OnMessage);
                 mm.RegisterNamedMessageHandler(SpiderPet.RenameName, SpiderPet.OnRename);
+                mm.RegisterNamedMessageHandler(SpiderHammock.Name, SpiderHammock.OnMessage);
                 mm.RegisterNamedMessageHandler(SpiderDancing.DancerName, SpiderDancing.OnDancer);
+                mm.RegisterNamedMessageHandler(SpiderCower.Name, SpiderCower.OnMessage);
                 mm.RegisterNamedMessageHandler(VersionCheck.Name, VersionCheck.OnMessage);
+                mm.RegisterNamedMessageHandler(SmallPrey.EatingName, SmallPrey.OnEating);
                 mm.RegisterNamedMessageHandler(ReleaseName, OnRelease);
                 mm.RegisterNamedMessageHandler(StealRequestName, OnStealRequest);
                 mm.RegisterNamedMessageHandler(StealName, OnSteal);
@@ -4432,6 +4489,7 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(DepthSync.Name, DepthSync.OnMessage);
                 mm.RegisterNamedMessageHandler(SpiderWeb.Name, SpiderWeb.OnMessage);
                 mm.RegisterNamedMessageHandler(HangSync.Name, HangSync.OnMessage);
+                mm.RegisterNamedMessageHandler(HangSync.DecorName, HangSync.OnDecor);
                 mm.RegisterNamedMessageHandler(TreeHangPlan.Name, TreeHangPlan.OnMessage);
                 mm.RegisterNamedMessageHandler(TrapdoorGrip.Name, TrapdoorGrip.OnMessage);
                 mm.RegisterNamedMessageHandler(TrapdoorBurrow.PlaceName, TrapdoorBurrow.OnPlace);
@@ -4781,7 +4839,9 @@ namespace SpiderCocoon
                 if (cur == null || cur.NetworkObjectId != netId) return;
                 bool bug = s.BugThief != null;
                 if (brackenDropped) s.BrackenDropped = true;
+                FlowermanAI bracken = s.Thief;
                 BrackenThief.ReleaseCarry(s, s.Player != null ? s.Player.deadBody : null);
+                if (bracken != null) BrackenThief.LayDown(s, bracken);
                 Plugin.Log.LogInfo((bug ? "Loot bug" : "Bracken") + " put player " + victimId + "'s cocoon down (every game).");
                 if (cur.IsOwner) SendRestFor(victimId);
             }
@@ -4813,12 +4873,13 @@ namespace SpiderCocoon
                     DeadBodyInfo body = s.Player != null ? s.Player.deadBody : null;
                     if (!LooseOnFloor(s, body)) { SendingRest.Remove(victimId); yield break; }
                     Vector3 pos = body.bodyParts[6].position;
+                    float heading = BrackenThief.LyingHeading(body);
                     Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                     if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) { SendingRest.Remove(victimId); yield break; }
-                    using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+                    using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(20, Unity.Collections.Allocator.Temp))
                     {
                         w.WriteByteSafe((byte)victimId);
-                        w.WriteValueSafe(pos.x); w.WriteValueSafe(pos.y); w.WriteValueSafe(pos.z);
+                        w.WriteValueSafe(pos.x); w.WriteValueSafe(pos.y); w.WriteValueSafe(pos.z); w.WriteValueSafe(heading);
                         if (nm.IsServer) nm.CustomMessagingManager.SendNamedMessageToAll(RestName, w);
                         else nm.CustomMessagingManager.SendNamedMessage(RestRequestName, Unity.Netcode.NetworkManager.ServerClientId, w);
                     }
@@ -4842,15 +4903,15 @@ namespace SpiderCocoon
             {
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 if (nm == null || !nm.IsServer) return;
-                byte v; float x, y, z;
-                reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z);
+                byte v; float x, y, z, heading;
+                reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z); reader.ReadValueSafe(out heading);
                 if (!RestPlausible(v, new Vector3(x, y, z))) { Plugin.Log.LogWarning("Dropped cocoon position from client " + senderClientId + " for player " + v + " ignored (not a real spot, or too far from where the body is)."); return; }
-                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+                using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(20, Unity.Collections.Allocator.Temp))
                 {
-                    w.WriteByteSafe(v); w.WriteValueSafe(x); w.WriteValueSafe(y); w.WriteValueSafe(z);
+                    w.WriteByteSafe(v); w.WriteValueSafe(x); w.WriteValueSafe(y); w.WriteValueSafe(z); w.WriteValueSafe(heading);
                     nm.CustomMessagingManager.SendNamedMessageToAll(RestName, w);
                 }
-                ApplyRest(v, new Vector3(x, y, z)); // the host does not receive its own broadcast
+                ApplyRest(v, new Vector3(x, y, z), heading); // the host does not receive its own broadcast
             }
             catch (Exception e) { Plugin.Log.LogError("Dropped cocoon position request failed: " + e); }
         }
@@ -4860,9 +4921,9 @@ namespace SpiderCocoon
             try
             {
                 if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never take it from a joiner
-                byte v; float x, y, z;
-                reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z);
-                ApplyRest(v, new Vector3(x, y, z));
+                byte v; float x, y, z, heading;
+                reader.ReadByteSafe(out v); reader.ReadValueSafe(out x); reader.ReadValueSafe(out y); reader.ReadValueSafe(out z); reader.ReadValueSafe(out heading);
+                ApplyRest(v, new Vector3(x, y, z), heading);
             }
             catch (Exception e) { Plugin.Log.LogError("Dropped cocoon position message failed: " + e); }
         }
@@ -4881,7 +4942,7 @@ namespace SpiderCocoon
             return (pos - body.bodyParts[6].position).sqrMagnitude <= RestMaxMove * RestMaxMove;
         }
 
-        private static void ApplyRest(int victimId, Vector3 pos)
+        private static void ApplyRest(int victimId, Vector3 pos, float heading)
         {
             if (!Net.Finite(pos)) return;
             if (SendingRest.Contains(victimId)) return; // our own position coming back
@@ -4889,6 +4950,7 @@ namespace SpiderCocoon
             if (!Cocoon.ActiveStates.TryGetValue(victimId, out s)) return;
             DeadBodyInfo body = s.Player != null ? s.Player.deadBody : null;
             if (!LooseOnFloor(s, body)) return;
+            BrackenThief.TurnLying(body, heading);
             Vector3 delta = pos - body.bodyParts[6].position;
             if (delta.magnitude < 0.3f) return; // already close enough: leave the physics alone
             foreach (Rigidbody rb in body.bodyParts)
@@ -5621,6 +5683,7 @@ namespace SpiderCocoon
                 Plugin.Log.LogInfo("Bracken has put player " + id + "'s cocoon down.");
                 s.BrackenDropped = true;
                 ReleaseCarry(s, s.Player != null ? s.Player.deadBody : null);
+                LayDown(s, b);
                 if (b.IsOwner)
                 {
                     // Two of the game's own drops (stunned while carrying; looked at close to its lair) happen on the owner's
@@ -5628,6 +5691,127 @@ namespace SpiderCocoon
                     CocoonNet.SendThiefDrop(id, b.NetworkObjectId, true);
                     CocoonNet.SendRestFor(id);
                 }
+            }
+        }
+
+        // A ragdoll let go from the Bracken's shoulder lands feet first and props itself up in the floor, so it is not dropped:
+        // it is laid down straight on the floor and held there (kinematic; a new holder frees the parts again). Every game does
+        // this to its own copy, along the Bracken's facing.
+        internal static void LayDown(CocoonState s, FlowermanAI b)
+        {
+            DeadBodyInfo body = s.Player != null ? s.Player.deadBody : null;
+            if (body != null) CocoonRunner.Run(LayDownRoutine(body, b.transform.forward));
+        }
+
+        private const float LayDownHalfLength = 1.1f;  // how far each end needs from the pelvis to stay out of a wall
+        private const float LayDownHeight = 0.22f;     // the lying cocoon's middle above the floor
+        private const float LayDownSeconds = 0.35f;
+        private static readonly float[] LayDownTurns = { 0f, 90f, 45f, -45f };
+
+        // A laid-down cocoon (held still) points the same way on every game: the thief's owner sends its compass heading,
+        // head from feet, with the position. NaN for a loose body.
+        internal static float LyingHeading(DeadBodyInfo body)
+        {
+            if (body.bodyParts.Length <= 6 || !body.bodyParts[6].isKinematic) return float.NaN;
+            Vector3 along = body.bodyParts[0].position - (body.bodyParts[3].position + body.bodyParts[4].position) * 0.5f;
+            return Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg;
+        }
+
+        internal static void TurnLying(DeadBodyInfo body, float heading)
+        {
+            float mine = LyingHeading(body);
+            if (float.IsNaN(mine) || float.IsNaN(heading) || float.IsInfinity(heading)) return;
+            float turn = Mathf.DeltaAngle(mine, heading);
+            if (Mathf.Abs(turn) < 5f) return;
+            Transform pelvis = body.bodyParts[6].transform; // the other parts are its children, so they turn with it
+            pelvis.RotateAround(pelvis.position, Vector3.up, turn);
+        }
+
+        private static System.Collections.IEnumerator LayDownRoutine(DeadBodyInfo body, Vector3 facing)
+        {
+            // The game frees the carried limb on the next frame (DeadBodyInfo.LateUpdate): take over after that.
+            yield return null;
+            yield return new WaitForFixedUpdate();
+            Transform[] parts;
+            Vector3[] toPos;
+            Quaternion[] toRot;
+            if (!PlanLayDown(body, facing, out parts, out toPos, out toRot)) yield break;
+            Vector3[] fromPos = new Vector3[parts.Length];
+            Quaternion[] fromRot = new Quaternion[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                fromPos[i] = parts[i].position;
+                fromRot[i] = parts[i].rotation;
+                parts[i].GetComponent<Rigidbody>().isKinematic = true;
+            }
+            for (float t = 0f; body != null && body.attachedTo == null; )
+            {
+                t = Mathf.Min(1f, t + Time.deltaTime / LayDownSeconds);
+                for (int i = 0; i < parts.Length; i++) // parents first: the limbs are nested
+                    parts[i].SetPositionAndRotation(Vector3.Lerp(fromPos[i], toPos[i], t * t), Quaternion.Slerp(fromRot[i], toRot[i], t));
+                if (t >= 1f) yield break;
+                yield return null;
+            }
+        }
+
+        // Where each part goes: the game's own ragdoll as it is built (standing straight), turned onto its back on the floor.
+        private static bool PlanLayDown(DeadBodyInfo body, Vector3 facing, out Transform[] parts, out Vector3[] pos, out Quaternion[] rot)
+        {
+            parts = null; pos = null; rot = null;
+            try
+            {
+                if (body == null || body.attachedTo != null || body.bodyParts == null || body.bodyParts.Length <= 6) return false;
+                DeadBodyInfo built = StartOfRound.Instance.playerRagdolls[0].GetComponent<DeadBodyInfo>();
+                if (built == null || built.bodyParts == null || built.bodyParts.Length != body.bodyParts.Length) return false;
+                Vector3 pivot = body.bodyParts[6].position;
+                int walls = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+                RaycastHit hit;
+                if (!Physics.Raycast(pivot, Vector3.down, out hit, 25f, walls, QueryTriggerInteraction.Ignore)) return false;
+                Vector3 middle = hit.point + Vector3.up * LayDownHeight;
+
+                // The first direction that keeps both ends out of the walls (the Bracken's facing if none does).
+                Vector3 flat = Vector3.ProjectOnPlane(facing, Vector3.up).normalized;
+                Vector3 along = flat;
+                foreach (float turn in LayDownTurns)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, turn, 0f) * flat;
+                    if (Physics.Raycast(middle, dir, LayDownHalfLength, walls, QueryTriggerInteraction.Ignore)
+                        || Physics.Raycast(middle, -dir, LayDownHalfLength, walls, QueryTriggerInteraction.Ignore)) continue;
+                    along = dir;
+                    break;
+                }
+
+                Transform root = built.bodyParts[6].transform;
+                Vector3 feet = (built.bodyParts[3].transform.position + built.bodyParts[4].transform.position) * 0.5f;
+                Vector3 up = (built.bodyParts[0].transform.position - feet).normalized;
+                Quaternion lay = Quaternion.LookRotation(Vector3.up, along)
+                    * Quaternion.Inverse(Quaternion.LookRotation(Vector3.ProjectOnPlane(root.forward, up), up));
+
+                int n = body.bodyParts.Length;
+                int[] order = new int[n];
+                int[] depth = new int[n];
+                for (int i = 0; i < n; i++)
+                {
+                    order[i] = i;
+                    for (Transform t = body.bodyParts[i].transform; t.parent != null; t = t.parent) depth[i]++;
+                }
+                Array.Sort(depth, order);
+                parts = new Transform[n];
+                pos = new Vector3[n];
+                rot = new Quaternion[n];
+                for (int k = 0; k < n; k++)
+                {
+                    Transform rest = built.bodyParts[order[k]].transform;
+                    parts[k] = body.bodyParts[order[k]].transform;
+                    pos[k] = middle + lay * (rest.position - root.position);
+                    rot[k] = lay * rest.rotation;
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("Could not lay the dropped cocoon flat: " + e.Message);
+                return false;
             }
         }
 
@@ -11291,12 +11475,12 @@ namespace SpiderCocoon
             if (cs.Tree) return PickTree(s, cs);
             if (s.allAINodes == null || s.allAINodes.Length == 0) return false;
             Vector3 here = s.transform.position;
-            for (int tries = 0; tries < 12; tries++)
+            for (int tries = 0; tries < 72; tries++) // first 60 tries: within 20 m of here (cheap distance checks); the last 12: the old 50 m range
             {
                 GameObject n = s.allAINodes[UnityEngine.Random.Range(0, s.allAINodes.Length)];
                 if (n == null) continue;
                 float d = Vector3.Distance(n.transform.position, here);
-                if (d < 6f || d > 50f) continue;
+                if (d < 6f || d > (tries < 60 ? 20f : 50f)) continue;
                 if (GoalAbove(n.transform.position) < 0.5f) continue;
                 if (s.SetDestinationToPosition(n.transform.position, true))
                 {
@@ -11924,9 +12108,13 @@ namespace SpiderCocoon
                 s.meshContainerTarget = s.meshContainerPosition;
             // Walking to a tree outdoors: the visible body has no path of its own (the game's path for it fails on slopes and
             // it falls behind, then jumps to the tree). It simply follows the real spider, a little faster so it keeps up.
-            if (cs != null && (cs.Tree || cs.Roam) && (cs.M == Mode.Walk || cs.M == Mode.Stalk || cs.M == Mode.Web) && s.meshContainer != null)
+            // Not while it climbs a wall to hang a victim: the body has to leave the real spider there (pinned, it never got off the floor).
+            bool hanging = s.currentlyHeldBody != null && s.lookingForWallPosition && s.gotWallPositionInLOS;
+            if (cs != null && !hanging && (cs.Tree || cs.Roam) && (cs.M == Mode.Walk || cs.M == Mode.Stalk || cs.M == Mode.Web) && s.meshContainer != null)
             {
                 s.meshContainerTarget = s.transform.position;
+                // At a closed door the body reaches ahead, as the game's own does, or it never touches the door to open it.
+                if (!s.isOutside && SpiderPositionFixCompat.HeldUp(s)) s.meshContainerTarget += s.agent.desiredVelocity.normalized * 2f;
                 if (s.spiderSpeed > 0.01f)
                 {
                     // The body must always be faster than the real spider (also during a web-alert burst of speed), otherwise it
@@ -12454,6 +12642,64 @@ namespace SpiderCocoon
         }
     }
 
+    // Area cap: every web, whoever lays it (the game, our ceiling strands, other mods such as Arachnophilia), goes through
+    // SpawnWebTrapServerRpc. Skip it when there are already NearbyWebLimit webs around the new web's middle.
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.SpawnWebTrapServerRpc))]
+    internal static class NearbyWebLimitPatch
+    {
+        private static bool Prefix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition)
+        {
+            if (PlainSpider.Is(__instance)) return true;
+            try
+            {
+                int cap = Plugin.NearbyWebLimit.Value;
+                if (cap <= 0 || RoundManager.Instance == null) return true;
+                float r = Plugin.NearbyWebMeters.Value;
+                float r2 = r * r;
+                Vector3 mid = (startPosition + endPosition) * 0.5f;
+                int n = 0;
+                foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
+                {
+                    SandSpiderAI s = e as SandSpiderAI;
+                    if (s == null || s.webTraps == null) continue;
+                    foreach (SandSpiderWebTrap w in s.webTraps)
+                    {
+                        if (w == null || w.centerOfWeb == null) continue;
+                        if ((w.centerOfWeb.position - mid).sqrMagnitude > r2) continue;
+                        if (++n >= cap)
+                        {
+                            Plugin.Dbg("Spider web: skipped, already " + n + " webs within " + r.ToString("0") + " m.");
+                            return false;
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return true;
+        }
+    }
+
+    // A patrolling spider that holds a body (Arachnophilia hands it a decoration body and puts it back on patrol) only goes
+    // off to wrap and hang it once it has laid more webs than its limit (SandSpiderAI.DoAIInterval). With more webs allowed,
+    // or NearbyWebLimit stopping new ones, that never happens and it carries the body for ever. Send it to hang the body now.
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.DoAIInterval))]
+    internal static class HeldBodyPatrolPatch
+    {
+        private static void Postfix(SandSpiderAI __instance)
+        {
+            if (PlainSpider.Is(__instance)) return;
+            try
+            {
+                SandSpiderAI s = __instance;
+                if (!s.IsOwner || s.isEnemyDead || s.currentBehaviourStateIndex != 0 || s.currentlyHeldBody == null || s.spoolingPlayerBody) return;
+                if (Spiderling.Is(s) || Trapdoor.Applies(s) || Ceiling.Ambushing(s)) return;
+                s.SwitchToBehaviourState(1);
+                Plugin.Log.LogInfo("Spider: patrolling with a body in its legs; it goes to wrap and hang it.");
+            }
+            catch (Exception) { }
+        }
+    }
+
     // ...and must not lay webs that give its spot away.
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.AttemptPlaceWebTrap))]
     internal static class TrapdoorNoWebPatch
@@ -12519,7 +12765,20 @@ namespace SpiderCocoon
                 float height = Plugin.HangHeightAboveGround.Value;
                 DeadBodyInfo held = ___currentlyHeldBody;
                 if (height <= 0f || held == null || held.bodyParts == null || held.bodyParts.Length <= 6 || __instance.hangBodyPhysicsPrefab == null) return true;
-                if (!HangHeight.Plan(__instance, held, height, out Vector3 top, out Vector3 spot, out float floorY, out float ceilY)) return true;
+                // A decoration body (not a player's) on a game that does not own the spider: hang it where the owner did.
+                bool decor = !HangHeight.IsPlayersBody(held);
+                Vector3 top, spot;
+                float floorY, ceilY;
+                if (!(decor && !__instance.IsOwner && HangSync.TakeDecor(__instance, out top, out spot, out floorY, out ceilY)))
+                {
+                    if (!HangHeight.Plan(__instance, held, height, out top, out spot, out floorY, out ceilY)) return true;
+                    // Only the owner picks a free place beside another cocoon (every game choosing for itself put them apart).
+                    if (decor && __instance.IsOwner)
+                    {
+                        HangHeight.Spread(held, ref top, ref spot, floorY);
+                        HangSync.SendDecor(__instance, top, spot, floorY, ceilY);
+                    }
+                }
 
                 SetLineRendererPoints line = UnityEngine.Object.Instantiate(__instance.hangBodyPhysicsPrefab, top, Quaternion.identity,
                     RoundManager.Instance.mapPropsContainer.transform).GetComponent<SetLineRendererPoints>();
@@ -12626,7 +12885,7 @@ namespace SpiderCocoon
                     && prey != null && !prey.isPlayerDead
                     && !___watchFromDistance
                     && __instance.stunNormalizedTimer <= 0f
-                    && ___timeSinceHittingPlayer >= 0.5f
+                    && ___timeSinceHittingPlayer >= ArachnophiliaCompat.BitePause
                     && __instance.spiderSpeed > 1f;
 
                 float maxExtra = Mathf.Max(0f, Plugin.ChaseBoostMaxPercent.Value) / 100f;
@@ -12717,18 +12976,23 @@ namespace SpiderCocoon
 
     // More webs, placed more often, over a wider area around where the spider started.
     // The spider's patrolling is worked out on the host, so only the host's settings matter.
+    // Runs after other mods' Start patches. If one of them already set its own web count (the game's is 6 to 8),
+    // leave theirs alone instead of multiplying it again.
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.Start))]
     internal static class SpiderWebCountPatch
     {
+        [HarmonyPriority(Priority.Last)]
         private static void Postfix(SandSpiderAI __instance)
         {
             if (PlainSpider.Is(__instance)) return;
             try
             {
                 float m = Plugin.WebCountMultiplier.Value;
+                int n = __instance.maxWebTrapsToPlace;
+                if (n < 6 || n > 8) return;
                 if (m > 0f && Mathf.Abs(m - 1f) > 0.01f)
                 {
-                    __instance.maxWebTrapsToPlace = Mathf.Max(1, Mathf.RoundToInt(__instance.maxWebTrapsToPlace * m));
+                    __instance.maxWebTrapsToPlace = Mathf.Max(1, Mathf.RoundToInt(n * m));
                 }
             }
             catch (Exception e)
@@ -12862,7 +13126,10 @@ namespace SpiderCocoon
     // DebugLogging only: while the local player is wrapped in a cocoon (and for 6 s after), write down every sound
     // that starts or stops playing anywhere in the game, and every one-shot sound, with where it comes from.
     // Extra rolls while a victim is being wrapped. The game's wrap animation turns the body for about the first 2 s of its 4 s and then
-    // holds it still. We keep turning it round the same axis for the rest of the wrap, ending on a whole number of turns.
+    // holds it still. We keep turning it for the rest of the wrap, ending on a whole number of turns.
+    // The body is rolled round its own length, held flat and stiff: only the hips are placed by the game, so loose head and legs
+    // (their turning speed is capped) lagged behind the roll, and the length is not quite on the hips' turning axis. Both made
+    // the cocoon swing off the horizontal while it rolled.
     internal static class WrapSpin
     {
         private sealed class St
@@ -12870,13 +13137,15 @@ namespace SpiderCocoon
             public DeadBodyInfo Body; public float T0;
             public Quaternion Last; public bool Have; public Vector3 Sum, Axis;
             public float TStop = -1f, StillFor, Extra;
+            public Vector3 Length, Flat;                                       // the body's length in the hips' frame; the level direction it is held to
+            public readonly List<Rigidbody> Stiffened = new List<Rigidbody>();  // the parts we took off physics, to give back
         }
         private static readonly Dictionary<int, St> BySpider = new Dictionary<int, St>();
         private static readonly Dictionary<DeadBodyInfo, St> ByBody = new Dictionary<DeadBodyInfo, St>();
 
         internal static void Begin(SandSpiderAI s)
         {
-            if (s == null || Plugin.WrapExtraRolls.Value <= 0.01f) return;
+            if (s == null) return;
             int id = s.GetInstanceID();
             if (BySpider.ContainsKey(id)) return;
             CocoonRunner.Run(Drive(s, id));
@@ -12895,8 +13164,16 @@ namespace SpiderCocoon
                 DeadBodyInfo b = s.currentlyHeldBody;
                 Transform mt = s.mouthTarget;
                 if (b == null || mt == null) break;
-                if (st.Body != b) { if (st.Body != null) ByBody.Remove(st.Body); st.Body = b; ByBody[b] = st; }
+                if (st.Body != b)
+                {
+                    if (st.Body != null) { ByBody.Remove(st.Body); Loosen(st); }
+                    st.Body = b;
+                    ByBody[b] = st;
+                }
                 float el = Time.time - st.T0, dt = Mathf.Max(Time.deltaTime, 0.001f);
+                // wrapped, or the wrap broken off (the body no longer held at the mouth): it hangs by physics again
+                if (el >= total || b.attachedLimb == null || b.attachedTo != mt) Loosen(st);
+                else if (el >= 0.3f) Stiffen(st, b);            // after the game has swung the body to the mouth
                 if (st.Have)
                 {
                     Quaternion d = mt.rotation * Quaternion.Inverse(st.Last);
@@ -12912,14 +13189,15 @@ namespace SpiderCocoon
                 }
                 st.Last = mt.rotation; st.Have = true;
                 if (st.TStop < 0f && el > 2.4f) st.TStop = el;
-                if (st.TStop >= 0f && el < total)
+                if (st.TStop >= 0f && el < total && Plugin.WrapExtraRolls.Value > 0.01f)
                 {
                     float u = Mathf.Clamp01((el - st.TStop) / Mathf.Max(0.3f, total - st.TStop));
                     u = u * u * (3f - 2f * u);
                     st.Extra = 360f * Plugin.WrapExtraRolls.Value * u;
                     if (st.Axis == Vector3.zero)
                     {
-                        st.Axis = st.Sum.sqrMagnitude > 0.01f ? st.Sum.normalized : mt.up;
+                        if (st.Flat != Vector3.zero) st.Axis = Vector3.Dot(st.Sum, st.Flat) < 0f ? -st.Flat : st.Flat;   // its own length, turning the way the game turned it
+                        else st.Axis = st.Sum.sqrMagnitude > 0.01f ? st.Sum.normalized : mt.up;
                         Plugin.Log.LogInfo("Wrap spin: the animation stopped rolling at " + st.TStop.ToString("0.0") + " s; adding " + Plugin.WrapExtraRolls.Value.ToString("0.#") + " extra rolls round " + st.Axis.ToString("0.00") + ".");
                     }
                 }
@@ -12927,19 +13205,68 @@ namespace SpiderCocoon
                 yield return null;
             }
             if (st.Body != null) ByBody.Remove(st.Body);
+            Loosen(st);                                         // a wrap cut short gets its physics back too
             BySpider.Remove(id);
+        }
+
+        // Every frame of the wrap: hold the whole body in one piece, and note which way its length runs.
+        private static void Stiffen(St st, DeadBodyInfo b)
+        {
+            Rigidbody limb = b.attachedLimb;
+            if (limb == null || b.attachedTo == null || b.bodyParts == null) return;
+            foreach (Rigidbody r in b.bodyParts)
+                if (r != null && r != limb && !r.isKinematic) { r.isKinematic = true; st.Stiffened.Add(r); }
+            if (st.Length != Vector3.zero || b.bodyParts.Length <= 4) return;
+            Straighten(b);                                      // stiff and straight: a crooked body still swings its ends as it rolls
+            // bodyParts: 0 the head, 3 and 4 the shins
+            Vector3 len = b.bodyParts[0].transform.position - (b.bodyParts[3].transform.position + b.bodyParts[4].transform.position) * 0.5f;
+            Vector3 flat = new Vector3(len.x, 0f, len.z);
+            if (flat.magnitude < len.magnitude * 0.5f) return;  // standing more than lying: nothing level to hold it to
+            st.Length = Quaternion.Inverse(limb.transform.rotation) * len.normalized;
+            st.Flat = flat.normalized;
+        }
+
+        // Puts every bone back as the game's ragdoll is made (the shape the web mesh was drawn on). The hips are left as they are.
+        private static void Straighten(DeadBodyInfo b)
+        {
+            List<GameObject> made = StartOfRound.Instance.playerRagdolls;
+            if (made == null || made.Count == 0 || made[0] == null) return;
+            Straighten(made[0].transform, b.transform);
+        }
+
+        private static void Straighten(Transform rest, Transform bone)
+        {
+            foreach (Transform child in rest)
+            {
+                Transform t = bone.Find(child.name);
+                if (t == null) continue;
+                t.localPosition = child.localPosition;
+                t.localRotation = child.localRotation;
+                Straighten(child, t);
+            }
+        }
+
+        private static void Loosen(St st)
+        {
+            foreach (Rigidbody r in st.Stiffened) if (r != null) r.isKinematic = false;
+            st.Stiffened.Clear();
+            st.Length = Vector3.zero;
         }
 
         internal static void Apply(DeadBodyInfo body)
         {
             if (ByBody.Count == 0) return;
             St st;
-            if (!ByBody.TryGetValue(body, out st) || st.Extra <= 0.01f || st.Axis == Vector3.zero) return;
-            Rigidbody l = body.attachedLimb;
-            if (l == null || body.attachedTo == null) return;
-            Quaternion q = Quaternion.AngleAxis(st.Extra, st.Axis) * body.attachedTo.rotation;
-            l.rotation = q;
-            l.transform.rotation = q;
+            if (!ByBody.TryGetValue(body, out st)) return;
+            bool extra = st.Extra > 0.01f && st.Axis != Vector3.zero;
+            bool level = st.Length != Vector3.zero;
+            Rigidbody limb = body.attachedLimb;
+            if ((!extra && !level) || limb == null || body.attachedTo == null) return;
+            Quaternion q = body.attachedTo.rotation;
+            if (level) q = Quaternion.FromToRotation(q * st.Length, st.Flat) * q;   // keep the game's roll, drop its swing
+            if (extra) q = Quaternion.AngleAxis(st.Extra, st.Axis) * q;
+            limb.rotation = q;
+            limb.transform.rotation = q;
         }
     }
 
@@ -13096,6 +13423,82 @@ namespace SpiderCocoon
                 catch (Exception e) { Plugin.Log.LogWarning("Hang sync: could not send: " + e.Message); yield break; }
                 yield return new WaitForSeconds(0.2f);
             }
+        }
+
+        // Decoration bodies are hung once and never tracked as cocoons, so the owner sends their hang point in one message.
+        // It is sent just before the game's own hang message, so the other games have it by the time they hang the body.
+        internal const string DecorName = "HungToDry.DecorHang";
+        private const float DecorKeepSeconds = 10f;
+        private sealed class Decor { public Vector3 Top, Spot; public float FloorY, CeilY, Stamp; }
+        private static readonly Dictionary<ulong, Decor> Decors = new Dictionary<ulong, Decor>();
+
+        internal static void SendDecor(SandSpiderAI sp, Vector3 top, Vector3 spot, float floorY, float ceilY)
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null || sp.NetworkObject == null || !sp.NetworkObject.IsSpawned) return;
+                Decor d = new Decor { Top = top, Spot = spot, FloorY = floorY, CeilY = ceilY };
+                if (nm.IsServer) RelayDecor(nm, sp.NetworkObject.NetworkObjectId, d, nm.LocalClientId);
+                else using (Unity.Netcode.FastBufferWriter w = WriteDecor(sp.NetworkObject.NetworkObjectId, d))
+                    nm.CustomMessagingManager.SendNamedMessage(DecorName, Unity.Netcode.NetworkManager.ServerClientId, w);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Hang sync: could not send a decoration's place: " + e.Message); }
+        }
+
+        private static Unity.Netcode.FastBufferWriter WriteDecor(ulong id, Decor d)
+        {
+            Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(64, Unity.Collections.Allocator.Temp);
+            w.WriteValueSafe(id);
+            w.WriteValueSafe(d.Top.x); w.WriteValueSafe(d.Top.y); w.WriteValueSafe(d.Top.z);
+            w.WriteValueSafe(d.Spot.x); w.WriteValueSafe(d.Spot.y); w.WriteValueSafe(d.Spot.z);
+            w.WriteValueSafe(d.FloorY); w.WriteValueSafe(d.CeilY);
+            return w;
+        }
+
+        // Host: to every other player (not back to the sender).
+        private static void RelayDecor(Unity.Netcode.NetworkManager nm, ulong id, Decor d, ulong from)
+        {
+            foreach (ulong client in nm.ConnectedClientsIds)
+            {
+                if (client == from || client == nm.LocalClientId) continue;
+                using (Unity.Netcode.FastBufferWriter w = WriteDecor(id, d)) nm.CustomMessagingManager.SendNamedMessage(DecorName, client, w);
+            }
+        }
+
+        internal static void OnDecor(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                ulong id; float tx, ty, tz, sx, sy, sz; Decor d = new Decor();
+                reader.ReadValueSafe(out id);
+                reader.ReadValueSafe(out tx); reader.ReadValueSafe(out ty); reader.ReadValueSafe(out tz);
+                reader.ReadValueSafe(out sx); reader.ReadValueSafe(out sy); reader.ReadValueSafe(out sz);
+                reader.ReadValueSafe(out d.FloorY); reader.ReadValueSafe(out d.CeilY);
+                d.Top = new Vector3(tx, ty, tz); d.Spot = new Vector3(sx, sy, sz); d.Stamp = Time.time;
+                SandSpiderAI sp = Net.Find<SandSpiderAI>(id);
+                if (sp == null) return;
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm != null && nm.IsServer)
+                {
+                    if (sp.OwnerClientId != sender) return; // only the spider's owner says where it hung something
+                    RelayDecor(nm, id, d, sender);
+                }
+                if (!sp.IsOwner) Decors[id] = d;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Hang sync: bad decoration message: " + e.Message); }
+        }
+
+        internal static bool TakeDecor(SandSpiderAI sp, out Vector3 top, out Vector3 spot, out float floorY, out float ceilY)
+        {
+            top = spot = Vector3.zero; floorY = ceilY = 0f;
+            Decor d;
+            if (sp.NetworkObject == null || !Decors.TryGetValue(sp.NetworkObject.NetworkObjectId, out d)) return false;
+            Decors.Remove(sp.NetworkObject.NetworkObjectId);
+            if (Time.time - d.Stamp > DecorKeepSeconds) return false;
+            top = d.Top; spot = d.Spot; floorY = d.FloorY; ceilY = d.CeilY;
+            Plugin.Log.LogInfo("Hang sync: hung a decoration where the spider's owner did (" + spot.ToString("F1") + ").");
+            return true;
         }
 
         private sealed class Follow { public Vector3 Latest; public float Stamp; public bool Running; }
@@ -15282,6 +15685,31 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
             public bool Swapped;
             public Material[] Originals;
             public Material[] Faded;
+            public List<KeyValuePair<Renderer, FadeState>> Parts; // the fangs and any other solid pieces outside the main body mesh
+        }
+
+        // The body mesh is not the whole spider: the fangs (and on some models other rigid pieces) are separate renderers under the
+        // mesh container. Found once per spider; held bodies and items are left out.
+        private static List<KeyValuePair<Renderer, FadeState>> PartsOf(SandSpiderAI s, FadeState st, Renderer body)
+        {
+            if (st.Parts != null) return st.Parts;
+            st.Parts = new List<KeyValuePair<Renderer, FadeState>>();
+            if (s.meshContainer == null) return st.Parts;
+            foreach (Renderer r in s.meshContainer.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || r == body || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+                if (r.GetComponentInParent<DeadBodyInfo>() != null || r.GetComponentInParent<GrabbableObject>() != null) continue;
+                st.Parts.Add(new KeyValuePair<Renderer, FadeState>(r, new FadeState()));
+            }
+            Plugin.Dbg("Spider fade: " + st.Parts.Count + " extra part(s) fade with the body.");
+            return st.Parts;
+        }
+
+        private static void ApplyAll(SandSpiderAI s, FadeState st, Renderer body, float opacity)
+        {
+            Apply(st, body, opacity);
+            foreach (KeyValuePair<Renderer, FadeState> part in PartsOf(s, st, body))
+                if (part.Key != null) Apply(part.Value, part.Key, opacity);
         }
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SandSpiderAI, FadeState> States
@@ -15292,9 +15720,11 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
 
         // One of the see-through materials is no longer valid (destroyed, or built from a destroyed donor):
         // put the spider's own materials back and start again, looking for fresh donors.
-        private static void ResetFade(FadeState st, SkinnedMeshRenderer r)
+        private static void ResetFade(FadeState st, Renderer r)
         {
             try { if (st.Originals != null && r != null) r.sharedMaterials = st.Originals; } catch (Exception) { }
+            if (st.Parts != null) foreach (KeyValuePair<Renderer, FadeState> part in st.Parts) if (part.Key != null) ResetFade(part.Value, part.Key);
+            st.Parts = null;
             st.Originals = null; st.Faded = null; st.Swapped = false;
             donor = null; dissolveDonor = null;
         }
@@ -15478,7 +15908,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
             return donor;
         }
 
-        private static void Apply(FadeState st, SkinnedMeshRenderer r, float opacity)
+        private static void Apply(FadeState st, Renderer r, float opacity)
         {
             if (opacity >= 0.995f)
             {
@@ -15559,7 +15989,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
 
                 FadeState st = States.GetOrCreateValue(__instance);
                 float forced = Ceiling.ForcedOpacity(__instance);
-                if (forced >= 0f) { st.Opacity = forced; Apply(st, body, forced); return; }
+                if (forced >= 0f) { st.Opacity = forced; ApplyAll(__instance, st, body, forced); return; }
 
                 // "Waiting": motionless for a moment, and not chasing, carrying or wrapping anyone.
                 // The game only works out averageVelocity on the spider's owner, so on a joiner's game it stays zero and a
@@ -15580,6 +16010,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
                     && __instance.currentBehaviourStateIndex != 2
                     && ___currentlyHeldBody == null
                     && !___spoolingPlayerBody
+                    && !SmallPrey.Eating(__instance)                          // stays in view over its meal
                     && (__instance.IsOwner ? moving <= 0.001f : remoteStill);
                 st.StillFor = still ? st.StillFor + Time.deltaTime : 0f;
 
@@ -15597,7 +16028,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
                 if (perSecond < 0.05f) perSecond = 0.05f;
                 float step = (target < st.Opacity ? perSecond : perSecond * 4f) * Time.deltaTime;
                 st.Opacity = Mathf.MoveTowards(st.Opacity, target, step);
-                Apply(st, body, st.Opacity);
+                ApplyAll(__instance, st, body, st.Opacity);
             }
             catch (Exception e)
             {

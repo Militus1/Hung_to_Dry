@@ -42,7 +42,11 @@ namespace SpiderCocoon
         internal float PerchW, TrunkRadius;                       // on a trunk: the feet round the bark
         internal float LatchW;                                     // riding on a head
         internal Vector3[] LatchFeet = new Vector3[8]; internal bool LatchGrip;   // set by the spider while riding: where each foot grips the player (world; left legs 0-3)
+        internal float EatW; internal Vector3 Food;                // eating (set by SpiderLife and the stowaway): the front feet hold the food (model space)
+        internal static float FoodSide = 0.2f, FoodUnder = 0.04f;
+        internal Vector3 ModelPoint(Vector3 world) { return model.InverseTransformPoint(world); }
         internal float SadW;                                      // set by SpiderLife: sad, the front legs drawn in under it
+        internal float LoafW;                                     // set by SpiderLife: loafing, every leg folded in close and still
         internal float TellW, AirW;                               // rearing up before a leap, and in the air
         internal float ThreatW, ThreatBeat;                       // set by SpiderLife: the threat display (JumpingSpiderThreat.cs), and its sway
         internal static float ThreatSide = 0.98f, ThreatHigh = 1.9f, ThreatAhead = 0.6f;   // where each raised front foot is held (model units)
@@ -208,7 +212,7 @@ namespace SpiderCocoon
             foreach (Leg l in legs)
             {
                 // a waving front leg is off the ground: keep its planted spot under it for when it comes down
-                if ((Waving(l) && Wave > 0.05f) || (l.Front && (TellW > 0.05f || ThreatW > 0.05f)) || AirW > 0.05f || LatchW > 0.05f || PerchW > 0.05f || (DanceW > 0.05f && (l.Front || (DanceKind == SpiderDancing.Jam && l.N == 3)))) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
+                if ((Waving(l) && Wave > 0.05f) || (l.Front && (TellW > 0.05f || ThreatW > 0.05f || EatW > 0.05f)) || AirW > 0.05f || LatchW > 0.05f || PerchW > 0.05f || (DanceW > 0.05f && (l.Front || (DanceKind == SpiderDancing.Jam && l.N == 3)))) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
                 if (l.T >= 0f)
                 {
                     l.T += dt / l.Dur;
@@ -270,17 +274,24 @@ namespace SpiderCocoon
                 float x = l.N == 1 ? 0.60f : l.N == 2 ? 1.02f : l.N == 3 ? 1.06f : 0.52f;
                 float y = l.N == 1 ? 0.78f : l.N == 2 ? 0.58f : l.N == 3 ? 0.52f : 0.34f;
                 float z = l.N == 1 ? 1.50f : l.N == 2 ? 0.72f : l.N == 3 ? -0.48f : -1.22f;
-                // sideways (JumpingSpiderSideways.cs): the legs on the side it goes reach out that way to grab, the others push in under it,
+                // sideways (JumpingSpiderSideways.cs): the legs on the side it left stretch out behind from the push, the others tuck in under it,
                 // fanned front to back as when it stands
                 float across = Mathf.Abs(AirDir.x);
                 if (across > 0.05f)
                 {
-                    bool lead = Mathf.Sign(l.Toe.x) == Mathf.Sign(AirDir.x);
-                    float sx = lead ? 1.30f : 0.50f, sy = lead ? 0.66f : 0.36f;
+                    bool stretched = Mathf.Sign(l.Toe.x) != Mathf.Sign(AirDir.x);
+                    float sx = stretched ? 1.30f : 0.50f, sy = stretched ? 0.66f : 0.36f;
                     float sz = l.N == 1 ? 0.95f : l.N == 2 ? 0.38f : l.N == 3 ? -0.30f : -0.85f;
                     x = Mathf.Lerp(x, sx, across); y = Mathf.Lerp(y, sy, across); z = Mathf.Lerp(z, sz, across);
                 }
                 foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * x, y, z), AirW);
+            }
+            if (EatW > 0f && l.Front)
+            {
+                // holding its food: a front foot each side of it, shifting a little as it turns the food over
+                float side = Mathf.Sign(l.Toe.x);
+                Vector3 grip = Food + new Vector3(side * FoodSide, -FoodUnder + 0.03f * Mathf.Sin(Time.time * 9f + side), 0f);
+                foot = Vector3.Lerp(foot, grip, EatW);
             }
             if (SadW > 0f && l.Front) foot = Vector3.Lerp(foot, new Vector3(l.Toe.x * 0.45f, foot.y, l.Toe.z * 0.6f), SadW);
             if (LatchW > 0f)
@@ -291,7 +302,7 @@ namespace SpiderCocoon
                 float z = l.N == 1 ? 0.62f : l.N == 2 ? 0.36f : l.N == 3 ? -0.12f : -0.46f;
                 Vector3 hug = new Vector3(Mathf.Sign(l.Toe.x) * x, y, z);
                 if (LatchGrip) hug = model.InverseTransformPoint(LatchFeet[(l.Left ? 0 : 4) + l.N - 1]);   // on the player's own body
-                foot = Vector3.Lerp(foot, hug, LatchW);
+                foot = Vector3.Lerp(foot, hug, l.Front ? LatchW * (1f - ThreatW) : LatchW);   // front legs free for a threat display
             }
             if (PerchW > 0f)
             {
@@ -315,6 +326,7 @@ namespace SpiderCocoon
                 }
                 foot = Vector3.Lerp(foot, grip, PerchW);
             }
+            if (LoafW > 0f) foot = Vector3.Lerp(foot, new Vector3(l.Toe.x * 0.34f, 0.06f, l.Toe.z * 0.5f), LoafW);
             // hip: swing sideways towards the foot
             Vector3 a = l.Toe - l.Hip; a.y = 0f; Vector3 b = foot - l.Hip; b.y = 0f;
             float yaw = Mathf.Clamp(Vector3.SignedAngle(a, b, Vector3.up), -MaxYaw, MaxYaw);
@@ -332,8 +344,9 @@ namespace SpiderCocoon
             // A knee bends upwards. A raised, waving front leg points up itself, so 'upwards' no longer says which way the knee goes and it
             // went in through the head: while waving, the knee is bent out to the leg's own side instead.
             Vector3 pole = Vector3.up;
-            float raised = Mathf.Max(danceUp, Mathf.Max(Waving(l) ? Wave : 0f, l.Front ? Mathf.Max(Mathf.Max(TellW, ThreatW), AirW) : 0f));
+            float raised = Mathf.Max(Mathf.Max(danceUp, l.Front ? EatW : 0f), Mathf.Max(Waving(l) ? Wave : 0f, l.Front ? Mathf.Max(Mathf.Max(TellW, ThreatW), AirW) : 0f));
             if (raised > 0f) pole = Vector3.Slerp(Vector3.up, new Vector3(Mathf.Sign(l.Toe.x), 0.05f, l.N == 3 ? -0.35f : 0.35f).normalized, Mathf.Clamp01(raised * 1.6f));
+            if (LoafW > 0f) pole = Vector3.Slerp(pole, new Vector3(Mathf.Sign(l.Toe.x), 0.15f, l.N <= 2 ? 0.6f : -0.6f).normalized, LoafW);   // loafing: knees laid out flat, not stuck up
             if (LatchW > 0f) pole = Vector3.Slerp(pole, new Vector3(Mathf.Sign(l.Toe.x), 1f, 0f).normalized, 0.5f * LatchW);   // riding: knees arched up and out round the head
             Vector3 axis = Vector3.Cross(dir, pole); if (axis.sqrMagnitude < 0.0001f) axis = Vector3.Cross(dir, Vector3.forward);
             axis.Normalize();

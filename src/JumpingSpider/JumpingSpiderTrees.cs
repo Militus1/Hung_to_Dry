@@ -435,8 +435,8 @@ namespace SpiderCocoon
         private void PerchDraw()
         {
             if (isEnemyDead) return;
-            if (mood == Mood.Perch || mood == Mood.Climb) SpinTick();
-            if (mood == Mood.Perch) transform.SetPositionAndRotation(leapTo, PerchRot());
+            if (Posed || mood == Mood.Climb) SpinTick();
+            if (Posed) transform.SetPositionAndRotation(leapTo, PerchRot());
             else if (OnBark) transform.rotation = PerchRot();
             else if (mood == Mood.Climb) transform.rotation = Quaternion.Slerp(transform.rotation, PerchRot(), Mathf.Clamp01((Time.time - moodAt) / leapDur - 0.4f) * 1.7f);
         }

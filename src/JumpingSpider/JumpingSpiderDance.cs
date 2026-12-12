@@ -100,7 +100,7 @@ namespace SpiderCocoon
             PlayerControllerB best = null; float bd = DanceRange;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                if (!SpiderDancing.Dancing(p) || !Fair(p)) continue;
+                if (!SpiderDancing.Dancing(p) || !Fair(p) || Avoiding(p)) continue;
                 Vector3 to = p.transform.position - transform.position;
                 if (Mathf.Abs(to.y) > 3f) continue;
                 to.y = 0f; float d = to.magnitude;

@@ -33,6 +33,8 @@
     <Reference Include="$(BepInExCore)\..\plugins\AinaVT-LethalConfig\LethalConfig\LethalConfig.dll" Private="false" />
     <!-- LethalLib: the jumping spider is registered as an enemy of its own through it (optional at run time) -->
     <Reference Include="$(BepInExCore)\..\plugins\Evaisa-LethalLib\LethalLib\LethalLib.dll" Private="false" />
+    <!-- InputUtils: the rebindable key to act scared (optional at run time) -->
+    <Reference Include="$(BepInExCore)\..\plugins\Rune580-LethalCompany_InputUtils\LethalCompanyInputUtils\LethalCompanyInputUtils.dll" Private="false" />
     <!-- DawnLib: the festive hats and the per-save stowaway memory go through it (optional at run time) -->
     <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.dll" Private="false" />
     <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.interfaces.dll" Private="false" />

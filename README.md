@@ -37,7 +37,7 @@ Not everything with eight legs is out to get you. The jumping spider roams outsi
 
 ## Requirements
 
-BepInEx, [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/) and [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) (a mod manager installs them for you). DawnLib is needed for the festive hats.
+BepInEx, [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/), [DawnLib](https://thunderstore.io/c/lethal-company/p/TeamXiaolan/DawnLib/) and [InputUtils](https://thunderstore.io/c/lethal-company/p/Rune580/LethalCompany_InputUtils/) (a mod manager installs them for you). DawnLib is needed for the festive hats, InputUtils for the act-scared key.
 
 ## Settings
 

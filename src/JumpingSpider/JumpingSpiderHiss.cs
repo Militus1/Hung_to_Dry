@@ -92,7 +92,7 @@ namespace SpiderCocoon
         // every game, from AttackDraw: the display has just begun here
         private void HissDraw()
         {
-            if (mood == Mood.Threat) { if (!hissedThisDisplay && !isEnemyDead) { hissedThisDisplay = true; SpiderHiss.Play(creatureVoice); } }
+            if (mood == Mood.Threat || mood == Mood.Boo) { if (!hissedThisDisplay && !isEnemyDead) { hissedThisDisplay = true; SpiderHiss.Play(creatureVoice); } }
             else hissedThisDisplay = false;
         }
     }

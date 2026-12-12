@@ -406,6 +406,20 @@ namespace SpiderCocoon
             return s >= 0 && g >= 0 && Search(s, g) != null;
         }
 
+        // every floor spot (world) it can get to, and whether this one is still one of them (JumpingSpiderHammock.cs)
+        internal static IEnumerable<Vector3> FloorSpots()
+        {
+            if (!Ready()) yield break;
+            foreach (Node n in nodes) if (!n.off) yield return Ship.TransformPoint(n.p);
+        }
+
+        internal static bool Stands(Vector3 at)
+        {
+            if (!Ready()) return false;
+            Vector3 p = Ship.InverseTransformPoint(at);
+            return nodes.Exists(n => !n.off && (n.p - p).sqrMagnitude < 0.12f);
+        }
+
         // a random floor spot (world) that it can walk to from 'from'; out of sight of the middle of the ship if 'tucked' (a side room,
         // another floor), with a wall close by if 'byWall'. Zero if none found.
         internal static Vector3 Spot(Vector3 from, bool tucked, bool byWall, float minAway)

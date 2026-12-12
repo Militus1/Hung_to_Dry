@@ -27,6 +27,7 @@ namespace SpiderCocoon
         private sealed class Home
         {
             public Transform Checked;   // the home spot last looked at
+            public float FirstSeen = -1f; // when this spider was first looked at (about when it spawned)
         }
 
         private static readonly List<Room> Rooms = new List<Room>();
@@ -37,6 +38,7 @@ namespace SpiderCocoon
         private const float DropProbe = 2.5f;     // how far out from the spot it looks for one
         private const float RehomeMeters = 60f;   // how far (straight line) a spider looks for a better home
         private const float RehomePath = 90f;     // and how far it will walk to get there
+        private const float FreshSeconds = 60f, FreshRehomeMeters = 25f, FreshRehomePath = 40f; // a spider that has only just appeared stays near where it spawned
 
         internal static bool CeilingLimit { get { return Plugin.HangMaxCeilingMeters.Value > 0f; } }
         internal static bool Active { get { return CeilingLimit || Plugin.AvoidBadNestRooms.Value; } }
@@ -191,11 +193,14 @@ namespace SpiderCocoon
             if (s.currentBehaviourStateIndex == 2) return; // chasing: no need to decide now
             Home h = Homes.GetOrCreateValue(s);
             if (h.Checked == s.homeNode) return;
+            if (h.FirstSeen < 0f) h.FirstSeen = Time.time;
+            Plugin.Log.LogInfo("Spider nest: home spot at " + s.homeNode.position.ToString("F1") + ", spider at " + s.transform.position.ToString("F1") + " (" + Vector3.Distance(s.homeNode.position, s.transform.position).ToString("0") + " m away).");
             h.Checked = s.homeNode;
             string why = WhyBad(s.homeNode);
             if (why == null) return;
             float len;
-            Transform good = FindGood(s, s.homeNode.position, RehomeMeters, RehomePath, false, out len);
+            bool fresh = Time.time - h.FirstSeen < FreshSeconds;
+            Transform good = FindGood(s, s.homeNode.position, fresh ? FreshRehomeMeters : RehomeMeters, fresh ? FreshRehomePath : RehomePath, false, out len);
             if (good == null)
             {
                 Plugin.Log.LogInfo("Nest rooms: this spider's home is no good (" + why + ") but there is no better room within reach, so it stays.");

@@ -48,7 +48,16 @@ namespace SpiderCocoon
         private static bool Applies(SandSpiderAI s)
         {
             return s != null && !s.isEnemyDead && !PlainSpider.Is(s) && !Spiderling.Is(s) && s.currentlyHeldBody != null
-                && NestRooms.Active && !Cocoon.SpiderOutdoors(s);
+                && NestRooms.Active && !Cocoon.SpiderOutdoors(s) && IsPlayersBody(s.currentlyHeldBody);
+        }
+
+        // Only a player's body needs a good spot (someone has to reach it to cut it down). Another mod's decoration body
+        // (Arachnophilia's nest bodies) is hung where the game hangs it, without the long carry.
+        internal static bool IsPlayersBody(DeadBodyInfo b)
+        {
+            foreach (GameNetcodeStuff.PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+                if (p != null && p.deadBody == b) return true;
+            return false;
         }
 
         // Taking a victim to a spot it chose (NestRooms leaves its home alone meanwhile).
@@ -236,6 +245,46 @@ namespace SpiderCocoon
             return true;
         }
 
+        // Decoration bodies (another mod's, not a player's) are hung wherever the spider happens to stand, which at the nest is the
+        // same spot every time. If a cocoon already hangs within the spacing of this one, move the hang point sideways to the nearest
+        // free place in the same room (clear line from here, floor under it, and room above). Player cocoons are never moved: the
+        // caller (SpiderHangPatch) only asks for decoration bodies.
+        private static readonly float[] SpreadRings = { 3.2f, 4.2f, 5.2f };
+
+        internal static void Spread(DeadBodyInfo held, ref Vector3 top, ref Vector3 spot, float floorY)
+        {
+            DeadBodyInfo[] bodies = Object.FindObjectsOfType<DeadBodyInfo>();
+            int hungN = 0; float nearest = float.PositiveInfinity;
+            foreach (DeadBodyInfo b in bodies)
+            {
+                if (b == null || b == held || b.bodyParts == null || b.bodyParts.Length == 0) continue;
+                if (b.attachedTo != null) hungN++;
+                Vector3 bp = b.bodyParts[0].transform.position;
+                nearest = Mathf.Min(nearest, Vector2.Distance(new Vector2(bp.x, bp.z), new Vector2(spot.x, spot.z)));
+            }
+            Plugin.Log.LogInfo("Hang spacing check: " + bodies.Length + " bodies in the level, " + hungN + " hung, nearest " + (float.IsInfinity(nearest) ? "-" : nearest.ToString("0.0") + " m") + ".");
+            if (HangWallReachPatch.Free(spot, bodies, held)) return;
+            int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+            float drop = top.y - spot.y;
+            foreach (float r in SpreadRings)
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * 45f * Mathf.Deg2Rad;
+                    Vector3 p = spot + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                    if (Physics.Linecast(spot, p, mask, QueryTriggerInteraction.Ignore)) continue;           // a wall in between
+                    NavMeshHit nav;
+                    if (!NavMesh.SamplePosition(new Vector3(p.x, floorY, p.z), out nav, 0.8f, NavMesh.AllAreas) || Mathf.Abs(nav.position.y - floorY) > 0.6f) continue;
+                    if (!HangWallReachPatch.Free(p, bodies, held)) continue;
+                    RaycastHit up;
+                    Vector3 t = Physics.Raycast(p, Vector3.up, out up, drop + 2f, mask, QueryTriggerInteraction.Ignore) ? up.point : p + Vector3.up * drop;
+                    if (t.y - p.y < 0.4f) continue;
+                    top = t;
+                    spot = p;
+                    Plugin.Log.LogInfo("Hang: a cocoon already hangs here, so this one hangs " + r.ToString("0.0") + " m to the side.");
+                    return;
+                }
+        }
+
         // The game's hang rope has a fixed length: a top further up than that pulls the cocoon up to a rope's length under it.
         // Keep the top within reach of the rope, then check where the cocoon settles and correct the top (as the tree hang does).
         internal static void FitRope(SetLineRendererPoints line, Vector3 spot, float floorY, float ceilY)
@@ -300,6 +349,104 @@ namespace SpiderCocoon
         {
             try { HangHeight.Interval(__instance); }
             catch (System.Exception e) { Plugin.Log.LogError("HangEarlyLimitPatch failed: " + e); }
+        }
+    }
+
+    // The game looks for a hang wall up to 10 m away. Other mods can stretch that (Arachnophilia makes it 100 m), and the spider then
+    // carries its wrapped victim to a far wall our hang rules never planned for. While it carries a wrapped body, a wall further than
+    // MaxWallMeters counts as no wall (in the game's own range this changes nothing). Last, after every other patch on the search.
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.GetWallPositionForSpiderMesh))]
+    internal static class HangWallReachPatch
+    {
+        private const float MaxWallMeters = 12f;
+        private static bool logged;
+
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(SandSpiderAI __instance, ref bool __result)
+        {
+            try
+            {
+                SandSpiderAI s = __instance;
+                if (!__result || PlainSpider.Is(s) || s.currentlyHeldBody == null || !s.spooledPlayerBody) return;
+                float d = UnityEngine.Vector3.Distance(s.transform.position, s.wallPosition);
+                if (d > MaxWallMeters)
+                {
+                    __result = false;
+                    if (!logged) { logged = true; Plugin.Log.LogInfo("Spider: skipped a hang wall " + d.ToString("0") + " m away (another mod widened the wall search); it looks for a nearer one."); }
+                    return;
+                }
+                Spread(s);
+                FootOnFloor(s);
+            }
+            catch (System.Exception) { }
+        }
+
+        // The foot of the climb is whatever lies straight under the wall spot, and that can be the top of a storage shelf or a crate.
+        // The climb only starts once the body is within 0.7 m of it, so the spider then stood below it until the stuck check hung its
+        // victim. Step out from the wall to the first floor it can walk to; if there is none, keep the game's spot.
+        private static void FootOnFloor(SandSpiderAI s)
+        {
+            NavMeshHit nav;
+            if (!s.agent.enabled || NavMesh.SamplePosition(s.floorPosition, out nav, 0.7f, NavMesh.AllAreas)) return;
+            NavMeshPath path = new NavMeshPath();
+            for (float far = 0.5f; far <= 3f; far += 0.5f)
+            {
+                RaycastHit down;
+                if (!Physics.Raycast(s.wallPosition + s.wallNormal * far, Vector3.down, out down, 7f,
+                    StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
+                if (!NavMesh.SamplePosition(down.point, out nav, 0.7f, NavMesh.AllAreas)) continue;
+                if (!s.agent.CalculatePath(nav.position, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+                Plugin.Log.LogInfo("Spider: something stands under its hang wall, so it climbs from the floor " + far.ToString("0.0") + " m in front of it.");
+                s.floorPosition = nav.position;
+                return;
+            }
+        }
+
+        // The game always picks the wall nearest to where the spider stands, so every body it brings home (Arachnophilia's nest
+        // bodies, or several victims) hangs in one bunch. If a body already hangs within Spacing of the chosen spot, slide the spot
+        // along the wall to the nearest free place that still has wall and floor; if there is none, keep the game's spot.
+        private const float Spacing = 3f;
+        private static readonly float[] Slides = { 3.2f, -3.2f, 5f, -5f, 7f, -7f };
+
+        private static void Spread(SandSpiderAI s)
+        {
+            DeadBodyInfo[] bodies = Object.FindObjectsOfType<DeadBodyInfo>();
+            if (Free(s.wallPosition, bodies, s.currentlyHeldBody)) return;
+            Vector3 along = Vector3.Cross(Vector3.up, s.wallNormal);
+            if (along.sqrMagnitude < 0.01f) return;
+            along.Normalize();
+            int wallMask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+            foreach (float k in Slides)
+            {
+                Vector3 p = s.wallPosition + along * k;
+                // still against a wall: from 1 m out, straight back in
+                RaycastHit hit;
+                if (!Physics.Raycast(p + s.wallNormal * 1f, -s.wallNormal, out hit, 1.5f, wallMask, QueryTriggerInteraction.Ignore)) continue;
+                Vector3 wall = hit.point + s.wallNormal * 0.2f;
+                if (!Free(wall, bodies, s.currentlyHeldBody)) continue;
+                RaycastHit down;
+                if (!Physics.Raycast(wall, Vector3.down, out down, 7f, wallMask, QueryTriggerInteraction.Ignore)) continue;
+                NavMeshHit nav;
+                if (!NavMesh.SamplePosition(down.point, out nav, 1f, NavMesh.AllAreas)) continue;
+                s.wallPosition = wall;
+                s.wallNormal = hit.normal;
+                s.floorPosition = down.point;
+                Plugin.Log.LogInfo("Spider: a body already hangs there; it hangs this one " + Mathf.Abs(k).ToString("0") + " m along the wall.");
+                return;
+            }
+        }
+
+        internal static bool Free(Vector3 at, DeadBodyInfo[] bodies, DeadBodyInfo held)
+        {
+            Vector2 a = new Vector2(at.x, at.z);
+            foreach (DeadBodyInfo b in bodies)
+            {
+                if (b == null || b == held || b.attachedTo == null || b.bodyParts == null || b.bodyParts.Length == 0) continue;
+                Vector3 bp = b.bodyParts[0].transform.position;
+                if (Mathf.Abs(bp.y - at.y) > 8f) continue; // another floor
+                if (Vector2.Distance(a, new Vector2(bp.x, bp.z)) < Spacing) return false;
+            }
+            return true;
         }
     }
 

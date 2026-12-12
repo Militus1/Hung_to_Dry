@@ -62,7 +62,7 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.Awake))]
     internal static class FairAICompatStartPatch
     {
-        private static void Prefix() { FairAICompat.Apply(); }
+        private static void Prefix() { FairAICompat.Apply(); SpiderPositionFixCompat.Apply(); ArachnophiliaCompat.Apply(); ArachnophiliaCompat.RoundEnd(); }
     }
 
     // Only turrets kill with gunshots (a Nutcracker's shotgun only damages, see WrappedNoShotPatch). The game's turret is already

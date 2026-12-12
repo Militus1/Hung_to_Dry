@@ -1,6 +1,6 @@
 # Hung to Dry: all settings
 
-The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after the first time you run the game with the mod. Everyone in the lobby should use the same settings (they are not synced from the host).
+The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after the first time you run the game with the mod. In someone else's lobby, the host's gameplay settings replace yours while you're there, and your own file isn't changed. Your keys, testing, camera and display settings stay yours.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -404,3 +404,30 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `AvoidBadNestRooms` | true | A spider will not make its nest, or hang a victim, in a room with catwalks or drops (such as the big catwalk rooms of the Facility; other interiors are checked by their layout) or in a room that is mostly taller than `HangMaxCeilingMeters`. It picks the nearest good room instead; if there is none close by it stays where it is. Only the host's setting matters. |
 | `HangDoorwayMeters` | 5 | A spider will not hang a victim closer than this many metres to a doorway, so the crew has to step into the room to cut them down. If there is no such spot close by it hangs them where it is. 0 = off (0 to 15). Only the host's setting matters. |
 | `CobwebSilk` | true | The spiders' silk lines (hang ropes, the web a spider shoots at you, tree-hang strands, the jumping spider's parachute lines) look like thick, gauzy cobweb, and a hang rope fans out into a few strands where it meets the ceiling. Off: the game's own thin squiggly silk thread. Only changes how they look, on your own game; new lines only. |
+
+## Added in 1.20.0
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PreyBodies` | true | Once your crew has a jumping spider aboard or has named one, the snare fleas, tulip snakes and manticoils you kill leave a small body you can carry (worth nothing). Hold one and press E on the spider to give it. If it isn't hungry it wraps it up and saves it. With SellBodiesFixed installed, its bodies are used instead, so its settings decide what they sell for. |
+| `PetTreatsTeach` | true | Treats given to the named spider make it learn fetching faster, for as long as it lives: after 1 it needs two thirds of the watching, after 3 a third (and it remembers overnight), after 6 a sixth (and brings one more piece a day), after 10 none at all (and two more a day). Only the host's setting matters. |
+| `PetHammockAfterMoons` | 3 | After this many moons with the crew the named spider has finished its home: a funnel web under the lever desk, or a hammock in a corner with Wider Ship or 2 Story Ship (0 = never, up to 30). Only the host's setting matters. |
+| `PetGrudgeDays` | 2 | A crewmate who hits the named spider is in its bad books for this many days, counting the day of the hit (0 = off). |
+| `PetLeftBehindTreats` | 5 | A named spider left behind in the facility waits on that moon and is furious with the whole crew when you land there again. This many treats win it round (0 = it isn't angry). |
+| `JumpingSpiderAmbushChance` | 0.33 | How likely it is, each day, that your named spider waits by the ship's doors to pretend to pounce on someone running in (0 to 1). Only the host's setting matters. |
+| `ZapModsSpareJumpers` | true | The Ship Turret and Utility Drone mods never target jumping spiders. Off: they can be stunned like any other monster. |
+
+### Spider (`[Spider]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CatchSmallPrey` | true | Bunker spiders inside the facility eat small creatures that walk into their webs: a loot bug walking backwards, a snare flea that dropped and missed, or a low-flying tulip snake if a mod spawns them indoors. Only the host's setting matters. |
+
+### Webs (`[Webs]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NearbyWebLimit` | 10 | At most this many webs close together, counting every spider's (0 = no limit, up to 100). Stops a room filling up when another mod raises how many webs spiders lay. |
+| `NearbyWebMeters` | 10 | Advanced. How far around a new web `NearbyWebLimit` counts, in metres (2 to 50). |
