@@ -10,7 +10,7 @@
 >   The plugin's GameObject can be destroyed after loading (Thunderstore Code of Conduct, rule 3-B).
 
 Hung to Dry has a small public API so other mods can react to cocoons without reaching into its private code.
-Everything is in one class, `HungToDry.HungToDryAPI`, in `HungToDry.dll`. These names are kept stable: later versions
+Everything is in one class, `HungToDry.HungToDryAPI`, in `HungToDry.dll`. The jumping spider part is the nested class `HungToDryAPI.Jumper` (see below). These names are kept stable: later versions
 only add to them, and `HungToDryAPI.ApiVersion` goes up by one when they do.
 
 Hung to Dry's BepInEx GUID is `Militus.HungToDry`.
@@ -51,6 +51,76 @@ These are raised on every player's game, on Unity's main thread. Each one passes
 | `OnCocoonDied` | a wrapped player died in their cocoon |
 
 If your handler throws, Hung to Dry logs it and carries on with the other listeners.
+
+## The jumping spider: `HungToDryAPI.Jumper`
+
+The jumping spider ("jumper") has its own nested class, `HungToDryAPI.Jumper`. A jumper is an `EnemyAI`, so every call takes
+or gives an `EnemyAI`. The **pet** is the stowaway the crew has named (Bob, by default). Out on a moon it is a jumper like
+any other. Aboard the ship it is not an enemy: it has a name and a position but no `EnemyAI`.
+
+**Which side does it run on?** Queries and events work on every player's game. Requests (`HopOff`, `LeaveAlone`) work on the
+**host only** and return `false` on a joiner's game. `AddNoLandingZone` is stored on any game but only has an effect on the host.
+
+### Queries (every player's game)
+
+| Call | Gives |
+|---|---|
+| `Jumper.IsJumper(enemy)` | true if the enemy is a jumping spider |
+| `Jumper.GetAll()` | a new list of every jumper enemy right now, dead ones included |
+| `Jumper.GetActivity(jumper)` | a `JumperActivity` (see below); `Idle` for anything that is not a jumper |
+| `Jumper.GetRiddenPlayer(jumper)` | the player whose head this jumper is riding, or `null` |
+| `Jumper.IsBeingRidden(player)` | true if a jumper rides this player: a wild one, or the pet leaving the airlock with them |
+| `Jumper.GetRider(player)` | the jumper enemy riding this player, or `null` (also `null` for the pet's airlock ride after the crew is fired) |
+| `Jumper.PetName` | the pet's name, or `""` when the crew has no named jumper |
+| `Jumper.IsPet(enemy)` | true if the enemy is the named pet, out on the moon |
+| `Jumper.GetPet()` | the pet's enemy on the moon; `null` when there is no pet or it is aboard the ship |
+| `Jumper.IsPetAboard` | true if the pet is the stowaway aboard the ship (or on its short trips to and from it) |
+| `Jumper.GetPetPosition()` | the pet's position on the moon or aboard, as `Vector3?`; `null` when there is no pet or it is out of sight in stealth |
+| `Jumper.GetFavourite()` | the pet's favourite crew member (alive or dead), or `null` |
+
+`JumperActivity` values: `Idle`, `Greeting`, `Warning` (rearing up before a lunge), `Leaping` (a hop or climb, or just landed),
+`Helping` (going to pull a tulip snake off a player), `Hunting`, `Eating`, `Riding` (on a player's head), `Perched`, `Dancing`,
+`Hiding`, `Threatening`, `Annoyed`, `Dead`. New values are only ever added at the end, so don't assume the list is complete.
+
+### Requests (host only)
+
+| Call | What it does |
+|---|---|
+| `Jumper.HopOff(player)` | a jumper riding this player, or about to hop on, gets off, and stays away for a few minutes. The pet's airlock ride is not affected. Returns `false` on a joiner's game or when no jumper was involved. |
+| `Jumper.LeaveAlone(creature, leave = true)` | jumpers stop hunting this creature (manticoils, snare fleas, and tulip snakes they would pull off a player). Pass `false` to allow it again. A pounce already in the air still lands. Returns `false` on a joiner's game. |
+| `Jumper.AddNoLandingZone(test)` | jumpers will not choose to leap to any spot where `test(Vector3 landingSpot)` returns true. It covers hops, pounces and planned leaps, but not walking in or dropping off a player's head. Called often, so keep it cheap. A test that throws counts as "not here". Kept until removed. |
+| `Jumper.RemoveNoLandingZone(test)` | takes away a test added with `AddNoLandingZone`. Keep the same delegate instance. |
+
+`LeaveAlone` entries are forgotten when the lobby ends, and creatures from earlier moons are dropped on the next call.
+
+### Events (every player's game, Unity's main thread)
+
+They are raised once per change, checked once a frame. A handler that throws is logged, and the other listeners still run.
+
+| Event | Passes | When |
+|---|---|---|
+| `Jumper.OnActivityChanged` | `EnemyAI`, `JumperActivity` | a jumper started doing something else |
+| `Jumper.OnRideStarted` | `PlayerControllerB` | a jumper got on to that player's head |
+| `Jumper.OnRideEnded` | `PlayerControllerB` | the jumper got off that player's head |
+| `Jumper.OnPetNamed` | `string` name | the crew has a pet with this name: newly named, renamed, loaded from the save, or heard of on joining |
+| `Jumper.OnPetLost` | `string` name | the pet is gone: it died or was left behind, or the crew was fired |
+| `Jumper.OnFavouriteChanged` | `PlayerControllerB` | the pet has a new favourite (`null`: none now, or they are not in this game) |
+
+### Example
+
+```csharp
+// Keep this in your soft-dependency support class (see the next section).
+HungToDryAPI.Jumper.OnPetNamed += name => Debug.Log("The crew's jumper is " + name);
+HungToDryAPI.Jumper.OnRideStarted += p => Debug.Log(p.playerUsername + " has a jumper on their head");
+
+// Host only: make jumpers leave my custom enemy alone, and never land inside my no-go box.
+if (HungToDryAPI.Jumper.LeaveAlone(myEnemy)) Debug.Log("jumpers will ignore it");
+HungToDryAPI.Jumper.AddNoLandingZone(at => myBox.bounds.Contains(at));
+
+// Any game: is somebody carrying a jumper right now?
+foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+    if (HungToDryAPI.Jumper.IsBeingRidden(p)) Debug.Log(p.playerUsername + " is being ridden");
+```
 
 ## Using it as a soft dependency
 
