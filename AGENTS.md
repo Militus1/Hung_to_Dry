@@ -7,7 +7,7 @@ This is the source of Hung to Dry, a BepInEx mod for Lethal Company (GUID `Milit
 Read [API.md](API.md) first. Please follow these rules:
 
 - Use the public class `HungToDry.HungToDryAPI` for everything: checking whether a player is wrapped, hung, buried or dormant, finding a cocoon,
-  cutting a player down, listening for cocoon events, and everything about the jumping spider and its pet (`HungToDryAPI.Jumper`). Do not use reflection on Hung to Dry's internal classes and fields
+  cutting a player down, listening for cocoon events, and (through `HungToDryAPI.Jumper` and `HungToDryAPI.Tarantula`) the jumping spider and the tarantula. Do not use reflection on Hung to Dry's internal classes and fields
   (`SpiderCocoon.Cocoon`, `CocoonState`, `CocoonNet` and the rest). They can change in any version. The API will not.
 - Make Hung to Dry a soft dependency (`[BepInDependency("Militus.HungToDry", BepInDependency.DependencyFlags.SoftDependency)]`) and keep
   every use of the API in a separate class that only runs once Hung to Dry is loaded. API.md has a copy-paste example.

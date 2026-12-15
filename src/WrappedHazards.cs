@@ -9,7 +9,7 @@
 // rule as the Old Bird's stomp (OldBirdStompWrapped.cs): what happens at the cocoon counts, what happens at the hidden body
 // does not (Matthew, 6 Dec: otherwise a wrapped player dies without knowing why while they still had time left).
 using System;
-using System.Reflection;
+using System.Collections;
 using BepInEx.Configuration;
 using GameNetcodeStuff;
 using HarmonyLib;
@@ -137,48 +137,26 @@ namespace SpiderCocoon
     // NullReferenceException (seen in joiners' logs from 1.8.2 to 1.16.0). The routine's flags are already set by then, so the
     // error is only noise: swallow that one error, and if it ever came earlier in the routine, clear the "busy wrapping" flags it
     // would have left set (a spider that is "wrapping" cannot bite).
-    [HarmonyPatch]
+    [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.turnBodyIntoWeb))]
     internal static class WrapRoutineQuietPatch
     {
-        private static AccessTools.FieldRef<object, SandSpiderAI> owner;   // the spider the routine belongs to
-        private static MethodInfo moveNext;
-        private static bool looked;
-
-        // the routine's MoveNext, found by Harmony from the coroutine method itself (looked up once: Prepare asks too)
-        private static MethodBase TargetMethod()
+        // runs the game's routine inside our own, so its error can be caught without reaching into the routine by reflection
+        private static IEnumerator Postfix(IEnumerator routine, SandSpiderAI __instance)
         {
-            if (looked) return moveNext;
-            looked = true;
-            MethodInfo routine = AccessTools.Method(typeof(SandSpiderAI), nameof(SandSpiderAI.turnBodyIntoWeb));
-            moveNext = routine != null ? AccessTools.EnumeratorMoveNext(routine) : null;
-            if (moveNext != null)
+            while (true)
             {
-                // "<>4__this" is the C# compiler's own name for the routine's owner; it can't be written as code
-                try { owner = AccessTools.FieldRefAccess<SandSpiderAI>(moveNext.DeclaringType, "<>4__this"); }
-                catch (Exception) { owner = null; }
+                try
+                {
+                    if (!routine.MoveNext()) yield break;
+                }
+                catch (NullReferenceException)
+                {
+                    if (__instance != null && __instance.currentlyHeldBody == null) { __instance.spoolingPlayerBody = false; __instance.turnBodyIntoWebCoroutine = null; }
+                    Plugin.Dbg("The spider's wrap routine ended after its body had already been taken from it (hung up or dropped): the game's error is not logged.");
+                    yield break;
+                }
+                yield return routine.Current;
             }
-            return moveNext;
-        }
-
-        private static bool Prepare()
-        {
-            bool found = TargetMethod() != null;
-            if (!found) Plugin.Log.LogWarning("Could not find the spider's wrap routine; a harmless game error may still show in joiners' logs.");
-            return found;
-        }
-
-        private static Exception Finalizer(Exception __exception, object __instance, ref bool __result)
-        {
-            if (!(__exception is NullReferenceException)) return __exception;
-            try
-            {
-                SandSpiderAI s = owner != null ? owner(__instance) : null;
-                if (s != null && s.currentlyHeldBody == null) { s.spoolingPlayerBody = false; s.turnBodyIntoWebCoroutine = null; }
-                Plugin.Dbg("The spider's wrap routine ended after its body had already been taken from it (hung up or dropped): the game's error is not logged.");
-            }
-            catch (Exception) { }
-            __result = false;   // the routine is over
-            return null;
         }
     }
 

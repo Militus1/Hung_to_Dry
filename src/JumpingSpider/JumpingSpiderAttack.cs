@@ -103,10 +103,10 @@ namespace SpiderCocoon
             return true;
         }
 
-        private int PluckSnakes(PlayerControllerB p)
+        private int PluckSnakes(PlayerControllerB p, bool all = false)     // all: a rescue does not wait the usual delay
         {
             var list = new System.Collections.Generic.List<FlowerSnakeEnemy>();
-            foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies) { FlowerSnakeEnemy f = e as FlowerSnakeEnemy; if (On(f, p) && Ripe(f)) list.Add(f); }
+            foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies) { FlowerSnakeEnemy f = e as FlowerSnakeEnemy; if (On(f, p) && (all ? !ApiLeftAlone.Contains(f) : Ripe(f))) list.Add(f); }
             Feed(SnakeFills * list.Count);
             Grab(list.ConvertAll(x => (EnemyAI)x), HoldFor);   // into the mouth (JumpingSpiderCarry.cs); the bite kills them
             foreach (FlowerSnakeEnemy f in list)
@@ -128,6 +128,7 @@ namespace SpiderCocoon
             TakeFacing(m);                                             // a leap that keeps facing something (JumpingSpiderSideways.cs)
             if (!(m == Mood.Perch || (m == Mood.Climb && carPending))) { carRide = false; car = null; }   // only the roof leap and the perch after it ride a cruiser (JumpingSpiderCruiser.cs)
             carPending = false;
+            if (m != Mood.Mount && m != Mood.Latch) rescueState = 0;           // off their head: no more slow fall (JumpingSpiderRescue.cs)
             mood = m; moodAt = Time.time;
             SendMood();
         }
@@ -154,6 +155,7 @@ namespace SpiderCocoon
                     w.WriteValueSafe(greetWave);
                     w.WriteValueSafe(stareAt != null ? stareAt.NetworkObjectId : 0UL);
                     w.WriteValueSafe(guardFor != null ? (int)guardFor.playerClientId : -1); w.WriteValueSafe(guardFlags); w.WriteValueSafe(guardHiss);
+                    w.WriteValueSafe(rescueState);
                     nm.CustomMessagingManager.SendNamedMessageToAll(MoodName, w);
                 }
             }
@@ -175,11 +177,12 @@ namespace SpiderCocoon
                 bool wave = true; if (reader.Position < reader.Length) reader.ReadValueSafe(out wave);
                 ulong stareId = 0UL; if (reader.Position < reader.Length) reader.ReadValueSafe(out stareId);
                 int body = -1; byte flags = 0, hiss = 0; if (reader.Position < reader.Length) { reader.ReadValueSafe(out body); reader.ReadValueSafe(out flags); reader.ReadValueSafe(out hiss); }
+                byte rescue = 0; if (reader.Position < reader.Length) reader.ReadValueSafe(out rescue);
                 JumpingSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
                 a.perchSpinTo = spin; a.greetWave = wave;
                 a.guardFor = body >= 0 && body < StartOfRound.Instance.allPlayerScripts.Length ? StartOfRound.Instance.allPlayerScripts[body] : null;
-                a.guardFlags = flags; a.guardHiss = hiss;
+                a.guardFlags = flags; a.guardHiss = hiss; a.rescueState = rescue;
                 VehicleController rc = carId != 0UL && ((Mood)m == Mood.Climb || (Mood)m == Mood.Perch) ? Net.Find<VehicleController>(carId, true) : null;
                 a.car = rc; a.carRide = rc != null; a.carTo = cto; a.carN = cnl;
                 a.stareAt = stareId != 0UL ? Net.Find<EnemyAI>(stareId, true) : null;
@@ -384,7 +387,8 @@ namespace SpiderCocoon
             if (stunNormalizedTimer > 0f) { hopping = false; SetMood(Mood.Calm); return; }
             Vector3 to = hopTo - transform.position; to.y = 0f;
             float held = Time.time - moodAt;
-            if (held < AimLeast || (held < AimMost && Vector3.Angle(transform.forward, to) > 8f)) return;
+            bool urgent = rescueFor != null;                                          // chasing someone carried off: no crouching about
+            if (held < (urgent ? RescueCrouch : AimLeast) || (held < (urgent ? RescueCrouch * 2f : AimMost) && Vector3.Angle(transform.forward, to) > 8f)) return;
             leapFrom = transform.position; leapTo = hopTo;
             float len = Vector3.Distance(leapFrom, leapTo);
             leapDur = Mathf.Clamp(len / LeapSpeed, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
@@ -427,15 +431,20 @@ namespace SpiderCocoon
             if (guardFor != null && StartOfRound.Instance.shipIsLeaving) { if (SpiderPet.Is(this)) SpiderLeftBehind.Leave(); EndGuard("the ship is leaving", false); }
             if (RoofUpdate()) return;                                       // sitting on the ship's roof (JumpingSpiderRoof.cs)
             if (AmbushUpdate()) return;                                      // the named one's door ambush (JumpingSpiderAmbush.cs)
+            if (Recalled && MooseUpdate()) return;
             if (Recalled && MineUpdate()) return;                           // running home: it still leaps clear of a mine or a meteor (JumpingSpiderMines.cs)
             if (RecallUpdate()) return;                                     // the crew's named spider, running back to the ship (JumpingSpiderPet.cs)
             FetchGuard();                                                   // busy with something else: it drops what it was fetching (JumpingSpiderFetch.cs)
             GetHungrier();
             if (QuakeUpdate()) return;                                      // an earth leviathan close: it leaps clear (JumpingSpiderHide.cs)
+            if (MooseUpdate()) return;                                      // a moose ramming or charging its way (MooseCompat.cs)
             if (MineUpdate()) return;                                       // a mine beeping close: it leaps clear (JumpingSpiderMines.cs)
             if (GuardUpdate()) return;                                      // guarding its rider's body in the facility (JumpingSpiderGuard.cs)
             if (HideUpdate()) return;                                       // a forest keeper, puma, dog... about: it hides
             if (BugUpdate()) return;                                        // a hoarding bug close: it hops out of its way (JumpingSpiderHide.cs)
+            if (FightUpdate()) return;                                      // squaring up to a tarantula (JumperTarantulaFight.cs)
+            if (RescueUpdate()) return;                                     // someone carried off by tulip snakes (JumpingSpiderRescue.cs)
+            if (PlotUpdate()) return;                                       // looking over a rescue route (JumpingSpiderRescue.cs)
             if (JumpQueueUpdate()) return;                                  // a queue of jumps under way (JumpingSpiderJumps.cs)
             if (ShelterUpdate()) return;                                    // a storm: it shelters under the ship or something else (JumpingSpiderWeather.cs)
             if (FetchUpdate()) return;                                      // the named spider fetching scrap for the crew (JumpingSpiderFetch.cs)
@@ -594,9 +603,11 @@ namespace SpiderCocoon
         private bool AttackInterval()
         {
             if (isEnemyDead) return false;
-            if (Acting || stowed) return true;                              // rearing up, or in the air: nothing else
+            if (Acting || stowed || Plotting) return true;                  // rearing up, or in the air: nothing else
             if (agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
             if (GuardInterval()) return true;
+            if (RescueInterval()) return true;
+            if (FightInterval()) return true;                               // the pet running in to its favourite's rescue (JumperTarantulaFight.cs)
             if (mood == Mood.Threat)                                        // the threat display: it stands its ground (JumpingSpiderThreat.cs)
             {
                 moveTowardsDestination = false; movingTowardsTargetPlayer = false;
@@ -695,7 +706,7 @@ namespace SpiderCocoon
                 transform.position = down;
             }
             if (!stay && (mood == Mood.Latch || Posed || mood == Mood.Climb)) { transform.position = Ground(transform.position, 8f); transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); }
-            highWatch = false;
+            highWatch = false; rescueFor = null; rescueState = 0; plot = null;
             EndGuard("killed", false); LetBodyGo(); rodeInside = null;
             mood = Mood.Calm; moodAt = Time.time; helping = false; hopping = false; pouncing = false; prey = null; dancer = null; jamBox = null;
         }

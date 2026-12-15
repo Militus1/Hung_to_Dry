@@ -2,6 +2,7 @@
 // them first and turns to them in the ship, and scanning it names them. If they die and their body is brought into the ship, it goes
 // and sits by the body, drooped, until the ship is back in orbit and they are alive again; then it runs to them. If the body never
 // comes back it is not sad on the moon (it does not know); back in orbit it waits by the doors for a while, drooped, then cheers up.
+// If they are brought back to life mid-round (a revive mod's defibrillator or the like), the sadness ends there and then.
 // The counts are kept per save (DawnLib, like the name) against each crewmate's Steam account, and go with the spider if it dies.
 // The host decides; the others are told who the favourite is.
 using System;
@@ -58,7 +59,8 @@ namespace SpiderCocoon
         internal static float ComeRange = 40f;      // out on the moon this near the doors: it comes in to the body
         internal static float Clear = 1.0f;         // its middle at least this far (flat) from every part of the body: its front legs reach about that far
         internal static float Settle = 0.35f;       // sitting there, a part of the body this much nearer than that (it was still falling, or was moved): it shifts
-        internal static float CheerFor = 3f;        // back in orbit: how long it stands greeting the favourite
+        internal static float CheerFor = 3f;        // back in orbit (or revived): how long it stands greeting the favourite
+        internal static float ReviveSettle = 1.5f;  // a revive mod may move the player just after marking them alive
 
         internal const string Name = "HungToDry.JumpingSpiderFavourite";
 
@@ -68,7 +70,7 @@ namespace SpiderCocoon
         private static readonly Dictionary<string, int> Count = new Dictionary<string, int>();
         private static readonly Dictionary<string, string> Names = new Dictionary<string, string>();
         // host: today
-        private static bool diedToday, mourned; private static float nextTick, nextSend, nextShift;
+        private static bool diedToday, mourned; private static float nextTick, nextSend, nextShift, backAt;
 
         internal static bool Has { get { return Enabled && Key.Length > 0; } }
 
@@ -137,6 +139,13 @@ namespace SpiderCocoon
             {
                 // on a moon (or leaving it)
                 if (f != null && f.isPlayerDead) diedToday = true;
+                // alive again with the ship still down: revived by a mod (the game's own revive comes after ShipLeave)
+                if (diedToday && s.shipHasLanded && !s.shipIsLeaving && f != null && f.isPlayerControlled && !f.isPlayerDead)
+                {
+                    Revived(s, f);
+                    return;
+                }
+                backAt = 0f;
                 if (!mourned && BodyAt(out body) && !s.shipIsLeaving)
                 {
                     Vector3 spot = BesideBody(body);
@@ -170,6 +179,19 @@ namespace SpiderCocoon
                 return;
             }
             if (mourned && !Stowaway.Mourning) diedToday = mourned = false;
+        }
+
+        // host: the favourite was brought back to life mid-round
+        private static void Revived(StartOfRound s, PlayerControllerB f)
+        {
+            if (backAt <= 0f) backAt = Time.time + ReviveSettle;
+            if (Time.time < backAt || (Stowaway.Mourning && !Stowaway.MournSettled)) return;   // still walking to the body: there first
+            Bounds room = s.shipInnerRoomBounds.bounds;
+            Vector3 at = f.transform.position;
+            bool aboard = room.Contains(new Vector3(at.x, room.center.y, at.z)) && Mathf.Abs(at.y - Stowaway.FloorY) < 3f;
+            if (Stowaway.Mourning) Stowaway.Cheer(aboard ? f : null);
+            diedToday = mourned = false; backAt = 0f;
+            Plugin.Dbg("Jumping Spider: " + f.playerUsername + " is alive again, " + SpiderPet.Name + " is not sad any more" + (aboard ? "." : " (they are not in the ship)."));
         }
 
         // how far (flat) the nearest part of the favourite's body is from 'at' (99 if there is no body)
@@ -220,7 +242,7 @@ namespace SpiderCocoon
         private static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
 
         // every game: the stowaway figure's E prompt and the creature's greeting are worked out from these
-        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); SpiderGrudge.Clear(); SpiderLeftBehind.Clear(); diedToday = mourned = false; SpiderFetch.Treats = 0; }
+        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); SpiderGrudge.Clear(); SpiderLeftBehind.Clear(); diedToday = mourned = false; backAt = 0f; SpiderFetch.Treats = 0; }
 
         // ---- the save (host; DawnLib, beside the name) ----
         // Save format: first line "fav<TAB>key", then one line per crewmate "key<TAB>pets<TAB>name" (and the grudge lines, JumpingSpiderGrudge.cs). Tabs and newlines are taken out

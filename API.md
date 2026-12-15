@@ -10,7 +10,7 @@
 >   The plugin's GameObject can be destroyed after loading (Thunderstore Code of Conduct, rule 3-B).
 
 Hung to Dry has a small public API so other mods can react to cocoons without reaching into its private code.
-Everything is in one class, `HungToDry.HungToDryAPI`, in `HungToDry.dll`. The jumping spider part is the nested class `HungToDryAPI.Jumper` (see below). These names are kept stable: later versions
+Everything is in one class, `HungToDry.HungToDryAPI`, in `HungToDry.dll`. The jumping spider part is the nested class `HungToDryAPI.Jumper` and the tarantula's is `HungToDryAPI.Tarantula` (both below). These names are kept stable: later versions
 only add to them, and `HungToDryAPI.ApiVersion` goes up by one when they do.
 
 Hung to Dry's BepInEx GUID is `Militus.HungToDry`.
@@ -120,6 +120,72 @@ HungToDryAPI.Jumper.AddNoLandingZone(at => myBox.bounds.Contains(at));
 // Any game: is somebody carrying a jumper right now?
 foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
     if (HungToDryAPI.Jumper.IsBeingRidden(p)) Debug.Log(p.playerUsername + " is being ridden");
+```
+
+## The tarantula: `HungToDryAPI.Tarantula`
+
+Added in `ApiVersion` 3. Check `HungToDryAPI.ApiVersion >= 3` before you use it, in a class of its own as shown below.
+
+A tarantula is an `EnemyAI`. Its bite is venom, not web: a bitten player stumbles, collapses, is dragged to the burrow
+and is eaten when the time there runs out. A collapsed player also counts for `IsWrapped` and `OnWrapped` above.
+
+### What you can ask (same answer on every player's game)
+
+| Call | Gives |
+|---|---|
+| `IsTarantula(enemy)` | whether this enemy is a tarantula |
+| `GetAll()` | a new list of every tarantula, dead ones included |
+| `GetActivity(tarantula)` | what it is doing, as a `TarantulaActivity` (below) |
+| `GetHealth(tarantula)`, `FullHealth` | its health now, and an unhurt one's |
+| `GetBurrowPosition(tarantula)` | where its burrow is, or `null` |
+| `GetVictim(tarantula)` | the player in its jaws (dragged or held), or `null` |
+| `GetCaptor(player)` | the tarantula that has them in its jaws, or `null` |
+| `GetVenomState(player)` | `None`, `Stumbling`, `Collapsed`, `HeldAtBurrow`, `LetGo` or `PulledOut` |
+| `GetBurrowSecondsLeft(player)` | seconds before they are eaten, or `-1` when not held |
+| `IsTugOfWar(player)` | whether the last seconds tug of war over their head is on |
+| `GetTugGrip(player)` | `1` = head in its fangs, `0` = torn free, `-1` when there is none |
+| `TerritoryRadius` | how far round a burrow calm big predators keep out, in metres; `0` when switched off |
+| `IsInTerritory(spot)` | whether that spot is inside a live tarantula's territory |
+
+`TarantulaActivity` is one of `Idle`, `Lurking` (at its burrow), `Returning`, `Hunting`, `RearingUp`, `Leaping`,
+`Fetching`, `Dragging`, `Holding`, `Retreating`, `Fighting` (a jumping spider) or `Dead`. New values of either list may
+be added at the end, so give your `switch` a `default`. A player who joins in the middle of a bite is not told about it.
+
+### What you can ask it to do (host only)
+
+These return `false` on a joiner's game.
+
+| Call | Does |
+|---|---|
+| `LetGo(player)` | the tarantula that bit them gives them up and backs off. The venom still has to wear off |
+| `SendHome(tarantula)` | it drops what it is doing and goes home; it can set out again after a little while. `false` while it is dead or fighting |
+| `LeaveAlone(player)` | tarantulas do not see, chase or pounce on them. `LeaveAlone(player, false)` allows it again. Forgotten when they leave the lobby |
+| `AddNoHuntZone(test)` | `test` is a `Func<Vector3, bool>` given a player's position; no hunting of players where it returns `true`. `RemoveNoHuntZone(test)` takes it away. These two return nothing |
+
+### Territory (call on every player's game)
+
+Calm eyeless dogs, forest keepers, baboon hawks and feiopars walk round a tarantula's burrow. If your mod has one that
+shouldn't, call `IgnoreTerritory(monster)`; `IgnoreTerritory(monster, false)` undoes it. A monster is steered by whichever
+game owns it, and that can change, so call it on every player's game.
+
+### Events (every player's game, main thread)
+
+| Event | Passes | When |
+|---|---|---|
+| `OnActivityChanged` | `EnemyAI`, `TarantulaActivity` | it started doing something else |
+| `OnBitten` | `PlayerControllerB` | they were bitten |
+| `OnCollapsed` | `PlayerControllerB` | they went down |
+| `OnHeld` | `PlayerControllerB` | they are held at a burrow and the time is running |
+| `OnLetGo` | `PlayerControllerB` | it let them go |
+| `OnPulledOut` | `PlayerControllerB` | a crewmate pulled them out |
+| `OnRecovered` | `PlayerControllerB` | the bite is over and they are alive |
+| `OnEaten` | `PlayerControllerB` | it ate them |
+| `OnReprieved` | `PlayerControllerB` | they won the tug of war alone: still held, with more time (torn free by two fires `OnLetGo`) |
+| `OnFlicked` | `PlayerControllerB` | a badly hurt tarantula flicked them flying; they get up where they land |
+
+```csharp
+HungToDryAPI.Tarantula.OnHeld += player =>
+    UnityEngine.Debug.Log($"{player.playerUsername} has {HungToDryAPI.Tarantula.GetBurrowSecondsLeft(player):0} s left!");
 ```
 
 ## Using it as a soft dependency

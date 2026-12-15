@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.21.0
+This one is mostly about a new neighbour. The trapdoor spider is gone and a tarantula has moved in.
+
+**Tarantula Wolf Spider**
+- A big, hairy spider of its own, with its own legs, footsteps, roar and scan entry. It sits in the mouth of an open rocky burrow and charges anyone it has watched for too long. Crouching buys you time. From 6 PM it comes out to hunt (`TarantulaHuntHour`).
+- It doesn't use silk. It pounces, bites, and drags you home while the venom drops you. Hit it three times, or shine a torch in its eyes at night, and it lets go so someone can pull you out.
+- Leave someone there too long and it takes their head. In the last few seconds you can fight it for them, and two people do much better than one.
+- Three leaps and it's tired for a bit. Hurt it badly and it flicks you out of the way and goes home to mend.
+- Calm eyeless dogs, forest keepers, baboon hawks and feiopars walk round its burrow. If one of them is chasing you, it stays home and hisses.
+- Prefer the old trapdoor spider? Turn off `TarantulaReplacesTrapdoor`.
+
+**Jumping spider**
+- A new, more detailed model with better eyes. `ClassicLook` puts the old one back, which is also lighter on a slow PC.
+- If tulip snakes carry someone off, it goes after them, pulls the snakes off and floats you both down on a web parachute (`JumpingSpiderRescue`).
+- There's a plush fly in the ship's store. Throw it and your named one brings it back.
+- A wild one that meets a tarantula squares up to it, and your named one steps in if its favourite person is being hunted (`JumperTarantulaFights`).
+- It gets out of the way of the drop ship, and leaves hats in your cupboard alone.
+- `JumpingSpiderStowawayChance` sets how often one moves into the ship.
+
+**Bunker spiders**
+- The venom wears off sooner: about 8 seconds from collapsing to clear eyes (`VenomCollapseSeconds`, `VenomRecoverySeconds`).
+- Someone cut out of a cocoon has bits of web stuck to their suit for a minute.
+
+**Playing with other mods**
+- LunarConfig: bunker spiders spawn outside again, the jumping spider's spawn weight and Max Count can be changed there, and the toy, hats and dead prey no longer throw errors.
+- Natural Selection no longer throws errors or goes after the jumping spider.
+- LethalMoose, TempcyGunMod and True Terror Inside leave wrapped players alone.
+- ProperBritishButler takes his knife out to cut someone down.
+- Suits that replace the whole player model now show a cocoon like everyone else.
+
+**Fixes**
+- If a game update breaks one part of the mod, the rest still loads and the log says what failed.
+- Settings that no longer do anything are cleared out of your config file.
+
+**For modders**
+- The API covers the tarantula too. See [API.md](https://github.com/Militus1/Hung_to_Dry/blob/main/API.md).
+
 ## 1.20.0
 This one is mostly about the jumping spider. Everyone in the lobby needs 1.20.0.
 

@@ -52,17 +52,19 @@ namespace SpiderCocoon
         // every game, from LateUpdate: the canopy over it while it floats
         private void ChuteDraw()
         {
-            bool on = Chuting && !isEnemyDead && Time.time - moodAt > ChuteOut * 0.8f;
+            bool two = RescueChuting;                                          // carrying a rescued player down (JumpingSpiderRescue.cs)
+            bool on = !isEnemyDead && (two || (Chuting && Time.time - moodAt > ChuteOut * 0.8f));
             chuteOpen = Mathf.MoveTowards(chuteOpen, on ? 1f : 0f, Time.deltaTime * (on ? 3f : 6f));
             if (chuteOpen <= 0f) { if (chute != null) chute.SetActive(false); return; }
             if (chute == null && !MakeChute()) return;
             chute.SetActive(true);
             float secs = Time.time - moodAt;
+            float big = two ? RescueCanopy : 1f;
             Vector3 body = transform.position + Vector3.up * 0.35f;
-            Vector3 top = body + Vector3.up * (0.4f + ChuteHigh * chuteOpen);
+            Vector3 top = body + Vector3.up * (0.4f + ChuteHigh * big * chuteOpen);
             Vector3 tilt = new Vector3(Mathf.Sin(secs * 1.7f) * 8f, 0f, Mathf.Sin(secs * 1.1f + 1f) * 5f);   // swings a little with the sway
             chute.transform.SetPositionAndRotation(top, Quaternion.Euler(tilt) * Quaternion.Euler(0f, secs * 20f, 0f));
-            float s = ChuteSize * Mathf.Lerp(0.15f, 1f, chuteOpen);
+            float s = ChuteSize * big * Mathf.Lerp(0.15f, 1f, chuteOpen);
             chute.transform.localScale = new Vector3(s, s * Mathf.Lerp(0.4f, 1f, chuteOpen), s);
             for (int i = 0; i < chuteLines.Length; i++)
             {

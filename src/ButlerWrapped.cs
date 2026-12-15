@@ -40,7 +40,7 @@ namespace SpiderCocoon
                 }
             }
             if (n == 1) Plugin.Dbg("Butler: a wrapped player no longer counts as a player it can see.");
-            else Plugin.Log.LogWarning("Butler player check: expected 1 isPlayerDead read in CheckLOS, found " + n + (n == 0 ? "; a wrapped player may still keep a Butler passive." : "; all were changed."));
+            else SafeStart.Warn("Butler player check", "Butler player check: expected 1 isPlayerDead read in CheckLOS, found " + n + (n == 0 ? "; a wrapped player may still keep a Butler passive." : "; all were changed."));
             return list;
         }
     }

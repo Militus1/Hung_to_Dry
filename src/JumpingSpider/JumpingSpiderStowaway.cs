@@ -648,6 +648,9 @@ namespace SpiderCocoon
             return Net.IsHost && Plugin.JumpingSpiderStowaway.Value && state == State.None && Time.time >= boardReadyAt && s != null && s.shipHasLanded && !s.shipIsLeaving && !s.inShipPhase && Ship != null;
         }
 
+        // the player's slider (JumpingSpiderStowawayChance): a wild jumper's chance to move in, as a share of normal
+        private static float Wanted { get { return Plugin.JumpingSpiderStowawayChance.Value / 100f; } }
+
         // someone walked into the ship with this spider on their head
         private static float settleFrom = -1f;
         private static int settleSpider;
@@ -668,7 +671,7 @@ namespace SpiderCocoon
             }
             settleFrom = -1f;
             if (pet) { Board(spider, new[] { p.transform.position + Vector3.up * 1.7f, p.transform.position + p.transform.forward * 0.6f, Ship.TransformPoint(Corner()) }, "rode in on " + p.playerUsername, p, false, new[] { 0.4f, 0f }); return true; }
-            if (UnityEngine.Random.value >= StowWeather.Chance(RideStayChance, StowWeather.RideScale)) return false;
+            if (UnityEngine.Random.value >= StowWeather.Chance(RideStayChance * Wanted, StowWeather.RideScale)) return false;
             // where it sits: on the head (its own position is only put there later in the frame, from LateUpdate, so after a
             // teleport it would still be outside)
             Vector3 seat; Quaternion r; JumpingSpiderAI.Seat(p, out seat, out r);
@@ -701,8 +704,8 @@ namespace SpiderCocoon
             if (Physics.Linecast(from + Vector3.up * 0.8f, door + Vector3.up * 0.8f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
             if (!pet && Watched(from + Vector3.up * 0.4f, null)) return false;  // somebody would see it go: it waits (no roll used up)
             Rolled[spider.GetInstanceID()] = Time.time;
-            float chance = StowWeather.Chance(DoorChance, StowWeather.DoorScale);
-            if (UnityEngine.Random.value >= chance) { if (chance > DoorChance) Plugin.Dbg("Jumping Spider: by the open doors (" + StowWeather.Why + "), " + (chance * 100f).ToString("F0") + "% chance to stow away: not this time."); return false; }
+            float chance = StowWeather.Chance(pet ? DoorChance : DoorChance * Wanted, StowWeather.DoorScale);
+            if (UnityEngine.Random.value >= chance) { if (chance != DoorChance) Plugin.Dbg("Jumping Spider: by the open doors, " + (chance * 100f).ToString("F0") + "% chance to stow away: not this time."); return false; }
             HopIn(spider, door);
             return true;
         }

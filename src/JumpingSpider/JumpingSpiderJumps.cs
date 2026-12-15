@@ -231,7 +231,7 @@ namespace SpiderCocoon
             bool last = jumpAt == jumps.Count - 1;
             if (!jumpLanded)
             {
-                if (mood == Mood.Landed && Time.time - moodAt < LandTime) return false;
+                if (mood == Mood.Landed && Time.time - moodAt < (rescueFor != null ? RescueCrouch : LandTime)) return false;
                 jumpLanded = true;
                 jumpHoldUntil = Time.time + Mathf.Max(0f, s.Hold);
                 if (last)
@@ -241,7 +241,7 @@ namespace SpiderCocoon
                     return false;                                                                   // Landed -> Calm, or PerchUpdate, as usual
                 }
             }
-            if (mood == Mood.Perch && Time.time >= nextSnakeLook) { nextSnakeLook = Time.time + 1f; if (Snaked() != null) { EndJumps(false, "someone has a tulip snake"); return false; } }
+            if (mood == Mood.Perch && jumpWhy != RescueWhy && Time.time >= nextSnakeLook) { nextSnakeLook = Time.time + 1f; if (Snaked() != null) { EndJumps(false, "someone has a tulip snake"); return false; } }
             if (Time.time < jumpHoldUntil) return true;                                             // holding: standing (Landed) or clinging (Perch)
             jumpAt++;
             if (!StartLeg())

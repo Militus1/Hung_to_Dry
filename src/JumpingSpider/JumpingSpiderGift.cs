@@ -83,8 +83,10 @@ namespace SpiderCocoon
 
                 Item item = ScriptableObject.CreateInstance<Item>();
                 item.name = id;
+                item.toolTips = new string[0];                  // left null, LunarConfig throws on the item and cannot configure it
                 item.itemName = "Dead " + Called(kind);
                 item.isScrap = false;                                           // worth nothing: it is the spider's food
+                item.requiresBattery = false;                    // the game's default is true: it showed a battery meter and the charger took it
                 item.weight = WeightOf(kind);
                 item.canBeGrabbedBeforeGameStart = true;
                 item.itemSpawnsOnGround = true;

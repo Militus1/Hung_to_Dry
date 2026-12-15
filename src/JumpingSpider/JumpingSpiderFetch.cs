@@ -118,6 +118,8 @@ namespace SpiderCocoon
             return pounds <= (MaxPounds != null ? MaxPounds.Value : 20) + 0.5f;
         }
 
+        internal const float ToyRange = 30f, ToyGive = 1.8f, ToyGiveUp = 25f;     // the fetch toy (FetchToy.cs)
+
         // lying out on the moon, free to take
         internal static bool Free(GrabbableObject g)
         {
@@ -217,12 +219,12 @@ namespace SpiderCocoon
             Vector3 floor = Floor(at);
             Drop(floor);
             Send(0, id, 0, floor);
-            if (StartOfRound.Instance.shipInnerRoomBounds != null && StartOfRound.Instance.shipInnerRoomBounds.bounds.Contains(floor))
+            if (!(g is FetchToyItem) && StartOfRound.Instance.shipInnerRoomBounds != null && StartOfRound.Instance.shipInnerRoomBounds.bounds.Contains(floor))
             {
                 Delivered++;
                 Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " left the " + g.itemProperties.itemName + " in the ship (" + Delivered + " today).");
             }
-            else Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " put the " + g.itemProperties.itemName + " down outside.");
+            else Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " put the " + g.itemProperties.itemName + " down.");
         }
 
         // host: the creature holding it is gone or busy
@@ -369,7 +371,8 @@ namespace SpiderCocoon
         private enum FetchStep : byte { None, ToItem, Pick, Home }
         private FetchStep fetchStep;
         private GrabbableObject fetchItem;
-        private float fetchSince, fetchLook, learnAt;
+        private float fetchSince, fetchLook, learnAt, toyLook;
+        private PlayerControllerB fetchFor;         // fetching a thrown toy: whom to bring it to (null: scrap, taken home)
 
         internal Transform MouthBone() { return Jaw(); }
         internal string FetchState() { return fetchStep + (fetchItem != null ? " " + fetchItem.itemProperties.itemName : ""); }
@@ -387,7 +390,7 @@ namespace SpiderCocoon
         private void FetchStop(string why, bool drop)
         {
             if (fetchStep != FetchStep.None) Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " stops fetching (" + why + ").");
-            fetchStep = FetchStep.None; fetchItem = null;
+            fetchStep = FetchStep.None; fetchItem = null; fetchFor = null;
             fetchLook = Time.time + 10f;
             nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
             if (drop) SpiderFetch.LetGo(this, why);
@@ -409,14 +412,18 @@ namespace SpiderCocoon
                         SpiderFetch.Watched(0.5f);
                     }
                 }
-                if (mood != Mood.Calm || Time.time < fetchLook) return false;
-                fetchLook = Time.time + 2f;
-                if (!FetchStart()) return false;
+                if (mood != Mood.Calm) return false;
+                if (!ToyStart())
+                {
+                    if (Time.time < fetchLook) return false;
+                    fetchLook = Time.time + 2f;
+                    if (!FetchStart()) return false;
+                }
             }
             switch (fetchStep)
             {
                 case FetchStep.ToItem:
-                    if (!SpiderFetch.Free(fetchItem)) { FetchStop("somebody else has it", false); return false; }
+                    if (!FetchFree()) { FetchStop("somebody else has it", false); return false; }
                     if (Flat(transform.position, fetchItem.transform.position) < SpiderFetch.PickReach && Mathf.Abs(fetchItem.transform.position.y - transform.position.y) < 1.5f)
                     {
                         fetchStep = FetchStep.Pick; fetchSince = Time.time;
@@ -425,14 +432,16 @@ namespace SpiderCocoon
                     else if (Time.time - fetchSince > SpiderFetch.GiveUpAfter) { SpiderFetch.NotYet[fetchItem.NetworkObjectId] = Time.time + 120f; FetchStop("could not get to it", false); return false; }
                     return true;
                 case FetchStep.Pick:
-                    if (!SpiderFetch.Free(fetchItem)) { FetchStop("somebody else took it", false); return false; }
+                    if (!FetchFree()) { FetchStop("somebody else took it", false); return false; }
                     if (Time.time - fetchSince < SpiderFetch.PickPause) return true;
-                    SpiderFetch.Tried.Add(fetchItem.NetworkObjectId);
+                    if (fetchFor == null) SpiderFetch.Tried.Add(fetchItem.NetworkObjectId);
+                    else FetchToy.Thrown.Remove((FetchToyItem)fetchItem);
                     SpiderFetch.Take(this, fetchItem);
                     fetchStep = FetchStep.Home; fetchSince = Time.time;
                     return true;
                 case FetchStep.Home:
                     if (!SpiderFetch.Carrying(this)) { FetchStop("it has nothing in its mouth", false); return false; }
+                    if (fetchFor != null) return ToyReturn();
                     Vector3 home = Stowaway.HomeSpot();
                     if (home != Vector3.zero && Flat(transform.position, home) < SpiderPet.BoardRange && Mathf.Abs(home.y - transform.position.y) < 2f && Stowaway.Visit(this))
                     {
@@ -453,7 +462,10 @@ namespace SpiderCocoon
             if (fetchStep == FetchStep.Pick) { agent.speed = 0f; if (agent.hasPath) agent.ResetPath(); }
             else
             {
-                Vector3 to = fetchStep == FetchStep.ToItem && fetchItem != null ? fetchItem.transform.position : Stowaway.HomeSpot();
+                Vector3 to;
+                if (fetchStep == FetchStep.ToItem && fetchItem != null) to = fetchItem.transform.position;
+                else if (fetchFor != null) to = fetchFor.transform.position;     // a toy, back to its thrower
+                else to = Stowaway.HomeSpot();
                 if (to != Vector3.zero) { if (agent.speed <= 0f) agent.speed = WalkSpeed; SetDestinationToPosition(to, false); }
             }
             base.DoAIInterval();
@@ -541,6 +553,55 @@ namespace SpiderCocoon
                 if (a.life != null) a.life.Study = on && !a.isEnemyDead;
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: study message failed: " + e.Message); }
+        }
+
+        private bool FetchFree()
+        {
+            if (fetchFor == null) return SpiderFetch.Free(fetchItem);
+            GrabbableObject g = fetchItem;
+            return g != null && g.NetworkObject != null && g.NetworkObject.IsSpawned && g.grabbable && !g.isHeld && !g.isPocketed && !g.isHeldByEnemy
+                && !g.isInShipRoom && !g.isInElevator && g != SpiderFetch.Item && g.fallTime >= 1f;
+        }
+
+        // a toy was thrown near it: go for it (no lessons needed, and it doesn't count toward the day's scrap)
+        private bool ToyStart()
+        {
+            if (Time.time < toyLook || FetchToy.Thrown.Count == 0) return false;
+            toyLook = Time.time + 0.25f;
+            StartOfRound s = StartOfRound.Instance;
+            if (s == null || s.shipIsLeaving || Recalled || stowed || StowWeather.Seeks(this) || agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+            foreach (FetchToyItem toy in FetchToy.Thrown)
+            {
+                if (toy == null || toy.thrownBy == null || !toy.thrownBy.isPlayerControlled || toy.thrownBy.isPlayerDead) continue;
+                fetchItem = toy; fetchFor = toy.thrownBy;
+                if (FetchFree() && Flat(transform.position, toy.transform.position) <= SpiderFetch.ToyRange && SetDestinationToPosition(toy.transform.position, true))
+                {
+                    fetchStep = FetchStep.ToItem; fetchSince = Time.time;
+                    nextHop = Time.time + 999f;
+                    Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " goes after the toy " + fetchFor.playerUsername + " threw.");
+                    return true;
+                }
+                fetchItem = null; fetchFor = null;
+            }
+            return false;
+        }
+
+        // carrying the toy: to whoever threw it, and put it down at their feet
+        private bool ToyReturn()
+        {
+            PlayerControllerB p = fetchFor;
+            if (p == null || !p.isPlayerControlled || p.isPlayerDead) { FetchStop("the thrower is gone", true); return false; }
+            Vector3 at = transform.position, feet = p.transform.position;
+            if (Flat(at, feet) < SpiderFetch.ToyGive && Mathf.Abs(feet.y - at.y) < 1.5f)
+            {
+                Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " brought the toy back to " + p.playerUsername + ".");
+                SpiderFetch.DropHere(at);
+                FetchStop("delivered", false);
+                fetchLook = toyLook = Time.time + 1f;
+                return true;
+            }
+            if (Time.time - fetchSince > SpiderFetch.ToyGiveUp) { FetchStop("could not get to the thrower", true); return false; }
+            return true;
         }
 
         // learned, and something small lying near: go for the nearest one it can walk to

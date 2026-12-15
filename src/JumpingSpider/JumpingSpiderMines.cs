@@ -28,13 +28,15 @@ namespace SpiderCocoon
         {
             what = "hears a mine beep"; safe = MineSafe;
             if (MineWatch.Near(p, r, out at)) return true;
-            what = "sees a meteor coming down";
-            return MeteorWatch.Near(p, out at, out safe);
+            if (!MeteorWatch.Near(p, out at, out safe)) return false;
+            what = "sees " + MeteorWatch.LastWhat + " coming down";
+            return true;
         }
 
         // Host, every frame, from AttackUpdate. True = it has leapt.
         private bool MineUpdate()
         {
+            LandingHold();                                                       // (JumpingSpiderLanding.cs)
             if (Time.time < nextMineLook || Time.time < mineRest) return false;
             nextMineLook = Time.time + 0.15f;
             bool mines = MineWatch.Any(), meteors = MeteorWatch.Any();           // (both looked at: each keeps its own list)
@@ -46,7 +48,7 @@ namespace SpiderCocoon
             if (mood == Mood.Perch)
             {   // on a wall, trunk or ledge in a meteor's way: down first, then (next look, on the ground) the leap clear
                 if (!meteors || !MeteorWatch.Near(from, out mine, out safe)) return false;
-                ComeDown("a meteor is coming down " + Flat(from, mine).ToString("0.0") + " m away");
+                ComeDown(MeteorWatch.LastWhat + " is coming down " + Flat(from, mine).ToString("0.0") + " m away");
                 onHull = hullHas = shelterHas = shelterIn = false;           // (as RecallUpdate does: its spot is free for others)
                 mineRest = Time.time + 0.2f;
                 return true;

@@ -1,0 +1,504 @@
+using System.Collections.Generic;
+using GameNetcodeStuff;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace SpiderCocoon
+{
+    // Stage 2 of the tarantula's own AI: it waits where it lives, watches, charges, rears up and pounces. The numbers and the
+    // rules are the old tarantula's (TarantulaHunt, TarantulaSit), so it plays the same.
+    public partial class TarantulaAI
+    {
+        internal enum Attack : byte { None, Tell, Pounce, Threat, Flick }
+        internal Attack Phase { get; private set; }
+        private float phaseAt;                              // when this game saw the phase start
+
+        private const float RearAngle = 18f, HomeWithin = 1.5f, BiteCool = 3f, DazzleStep = 4f;
+        private float homeYaw, coolUntil, alert, lastLook, nextLook, chargeAt, lostAt = -1f, litSince = -1f, litLast, boldUntil;
+        private float retreatUntil, nextHeal, healTick;
+        private bool dayCharge;
+        private PlayerControllerB target;
+        private Vector3 pounceFrom, pounceTo;
+        internal static bool TestPose;   // test only (threat pose shots)
+        private float rearW, fightTellW;     // (the front legs up: before its own leap; at a jumping spider)
+
+        // The one it has bitten: it fetches them, drags them home and holds them (TarantulaVenom does their side of it).
+        private const float ReachBody = 2.5f, FetchGiveUp = 20f, BackOffFor = 15f, BackOffDistance = 8f;
+        private const int HitsToLetGo = 3;
+        private const float PullClear = 1.6f;               // m in front of the middle of the burrow, before the pull's own step
+        private const byte Nobody = 255;
+        private PlayerControllerB prey;
+        private bool carrying;                              // the body is in its mouth (else it is still going to them)
+        private float fetchSince;
+        private int hitsTaken;
+        private byte carriedId = Nobody, attachedId = Nobody;       // whose body every game puts in its mouth; whose it has put there
+        private DeadBodyInfo attached;
+        private Transform mouth;
+
+        // Eating them (Matthew, 13 Dec 2026): it has them by the head, a pedipalp on each side of it. For the last moments of the timer
+        // the pedipalps walk the head into its mouth, it dips over it and bites it off with a crunch; the game's own headless body is
+        // what is left.
+        internal static float ChompSeconds = 2.5f, ChewDip = 16f, SnapDip = 14f;   // seconds; degrees the front goes down, and more at the bite
+        private const float SnapTime = 0.5f, InMouthBy = 0.6f;                     // the head is in its mouth this long before the bite
+        // where their head is, in the model's own units (one is about 1.9 m): between the pedipalp tips, then back at the fangs
+        internal static Vector3 HoldAt = new Vector3(0f, 0.22f, 0.86f), BiteAt = new Vector3(0f, 0.24f, 0.52f);
+        private float chewW, guideW, snappedAt = -10f;
+        private static AudioClip crunch;
+        // The Thumper's roar as it breaks from its burrow after somebody and as it rears up to leap (Matthew, 14 Dec 2026). The owner
+        // counts them up and the count goes out with its movement, so every game plays the same one.
+        private const float RoarGap = 4f, RoarHeardTo = 45f;     // not twice on top of itself; metres it carries
+        private byte roarCount, roarHeard;
+        private float roarAt = -10f;
+        private static AudioClip[] roars;
+
+        internal bool Retreating { get { return Time.time < retreatUntil; } }
+        internal float Alert { get { return alert; } }
+
+        private void SetPhase(Attack p)
+        {
+            if (p == Phase) return;
+            Phase = p; phaseAt = Time.time;
+            if (p == Attack.Threat) Hiss();
+        }
+
+        // Owner, about five times a second, while lurking or hunting.
+        private void HuntInterval(bool arrived)
+        {
+            if (Phase == Attack.Threat) { HoldGround(); return; }
+            if (Phase != Attack.None) return;
+            if (Now == State.Lurk) Lurk(arrived);
+            else if (Now == State.Hunt) Hunt();
+            else if (Now == State.Fetch) Fetch();
+            else Hold(arrived);
+        }
+
+        private void Lurk(bool arrived)
+        {
+            if (arrived) hasGoal = false;
+            if (Retreating && FlickInTheWay()) return;
+            Vector3 off = home - transform.position; off.y = 0f;
+            if (off.magnitude > HomeWithin)
+            {
+                if (!hasGoal) GoTo(home, Retreating ? Gait.Run : Gait.Walk);
+                return;
+            }
+            hasGoal = false;
+            if (Retreating || Time.time < coolUntil) return;
+            if (StartStandoff()) return;
+            if (TarantulaHunt.Night()) { StartHunt(false, "night has come"); return; }
+            Vector3 eye = transform.position + Vector3.up * 1.0f + transform.forward * 1.5f, look = transform.forward;
+            if (den != null) { eye = MouthCentre + MouthAxis * 0.4f; look = den.transform.forward; }
+            PlayerControllerB seen = TarantulaSit.Watch(this, eye, look, ref alert, ref lastLook, ref nextLook);
+            if (seen != null) StartHunt(true, "it saw player " + seen.playerClientId);
+        }
+
+        private void StartHunt(bool charge, string why)
+        {
+            Now = State.Hunt; dayCharge = charge; chargeAt = Time.time; lostAt = -1f; target = null; hasGoal = false;
+            Plugin.Log.LogInfo("[TAIHUNT] " + why + ": it leaves home to hunt.");
+        }
+
+        private void GoHome(string why)
+        {
+            Now = State.Lurk; target = null; hasGoal = false; dayCharge = false;
+            Plugin.Log.LogInfo("[TAIHUNT] " + why + ": it goes home.");
+        }
+
+        private void GoTo(Vector3 to, Gait pace)
+        {
+            NavMeshHit hit;
+            if (!NavMesh.SamplePosition(to, out hit, 6f, NavMesh.AllAreas)) return;
+            Pace = pace; hasGoal = true;
+            SetDestinationToPosition(hit.position);
+        }
+
+        private void Hunt()
+        {
+            if (Time.time < coolUntil) { hasGoal = false; return; }
+            bool night = TarantulaHunt.Night();
+            if (night) dayCharge = false;                       // night fell during a charge: it stays out
+
+            PlayerControllerB best = null; float bd = TarantulaHunt.SeeRange;
+            foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+            {
+                if (!TarantulaHunt.Prey(this, p) || TarantulaVenom.Busy(p) || Cocoon.IsImmune(p)) continue;   // (the bite refuses the immune)
+                if (dayCharge && Vector3.Distance(p.transform.position, home) > TarantulaSit.Leash) continue;
+                float d = Vector3.Distance(p.transform.position, transform.position);
+                if (d < bd) { bd = d; best = p; }
+            }
+            if (dayCharge)
+            {
+                if (best != null) lostAt = -1f; else if (lostAt < 0f) lostAt = Time.time;
+                if (lostAt >= 0f && Time.time - lostAt > TarantulaSit.LoseAfter) { GoHome("nobody left near its home"); return; }
+                if (Time.time - chargeAt > TarantulaSit.ChargeMax) { GoHome("it could not catch them"); return; }
+            }
+            if (Dazzled()) return;
+            if (best != target)
+            {
+                Vector3 out_ = transform.position - home; out_.y = 0f;
+                if (target == null && best != null && out_.magnitude <= HomeWithin + 2f) Roar();    // setting off from its burrow
+                target = best;
+                if (best != null) Plugin.Log.LogInfo("[TAIHUNT] hunting player " + best.playerClientId + " (" + bd.ToString("0") + " m away).");
+            }
+            if (best == null)
+            {
+                // nobody to hunt: at night it wanders round its home
+                if (night && !hasGoal && RoundManager.Instance != null) GoTo(RoundManager.Instance.GetRandomNavMeshPositionInRadius(home, TarantulaHunt.RoamRadius), Gait.Walk);
+                else if (!night && !dayCharge) GoHome("day");
+                else if (dayCharge) hasGoal = false;
+                return;
+            }
+            bool aboard = best.isInHangarShipRoom;              // only ever as far as the doors: it reaches in
+            Vector3 goal = aboard ? Stowaway.DoorOutside() : best.transform.position;
+            GoTo(goal, Gait.Run);
+
+            Vector3 to = best.transform.position - transform.position; float dy = Mathf.Abs(to.y); to.y = 0f;
+            if (to.magnitude > (aboard ? TarantulaHunt.ShipReach + 1.5f : TarantulaHunt.PounceRange) || dy > 3f) return;
+            if (aboard) { Vector3 door = goal - transform.position; door.y = 0f; if (door.magnitude > 2f) return; }
+            if (Physics.Linecast(transform.position + Vector3.up * 0.8f, best.transform.position + Vector3.up, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return;
+            if (Tired) { if (Time.time >= tiredLogAt) { tiredLogAt = Time.time + 3f; Plugin.Log.LogInfo("[TAITIRED] in range of player " + best.playerClientId + " but too tired to pounce."); } return; }   // worn out: it follows, but will not pounce
+            hasGoal = false; speedNow = 0f; CancelFeel();
+            SetPhase(Attack.Tell); Roar();
+            Plugin.Log.LogInfo("[TAIHUNT] rears up at player " + best.playerClientId + " (" + to.magnitude.ToString("0.0") + " m).");
+        }
+
+        // Owner.
+        private void Roar()
+        {
+            if (Time.time - roarAt < RoarGap) return;
+            roarAt = Time.time; roarCount++;
+            HearRoar(roarCount);
+        }
+
+        // Every game.
+        private void HearRoar(byte count)
+        {
+            if (count == roarHeard) return;
+            roarHeard = count;
+            if (roars == null || roars.Length == 0)
+                foreach (CrawlerAI thumper in Resources.FindObjectsOfTypeAll<CrawlerAI>())
+                    if (thumper.longRoarSFX != null && thumper.longRoarSFX.Length > 0) { roars = thumper.longRoarSFX; break; }
+            AudioClip clip = roars != null && roars.Length > 0 ? roars[count % roars.Length] : null;
+            Plugin.Log.LogInfo("[TAIHUNT] roars (sound " + (clip != null ? clip.name : "none") + ").");
+            if (clip == null || creatureVoice == null) return;
+            creatureVoice.maxDistance = RoarHeardTo;
+            creatureVoice.PlayOneShot(clip);
+            WalkieTalkie.TransmitOneShotAudio(creatureVoice, clip);
+        }
+
+        // A lit torch in its eyes at night or by day: it backs off, until it has had enough.
+        private bool Dazzled()
+        {
+            PlayerControllerB shiner;
+            if (Time.time >= boldUntil && TarantulaHunt.InTorchBeam(transform.position + Vector3.up * 0.6f, out shiner))
+            {
+                litLast = Time.time;
+                if (litSince < 0f) { litSince = Time.time; Plugin.Log.LogInfo("[TAIHUNT] dazzled by player " + shiner.playerClientId + "'s torch."); }
+                if (Time.time - litSince > TarantulaHunt.DazzleMax) { boldUntil = Time.time + TarantulaHunt.BoldFor; litSince = -1f; return false; }
+                Vector3 away = transform.position - shiner.transform.position; away.y = 0f;
+                GoTo(transform.position + (away.sqrMagnitude > 0.01f ? away.normalized : -transform.forward) * DazzleStep, Gait.Walk);
+                return true;
+            }
+            if (litSince >= 0f && Time.time - litLast > TarantulaHunt.DazzleForget) litSince = -1f;
+            return false;
+        }
+
+        // Owner, every frame: the rear-up and the leap, and the mending.
+        private void HuntFrame(float dt)
+        {
+            if (Retreating && enemyHP < TarantulaHunt.FullHP && Time.time >= nextHeal)
+            {
+                nextHeal = Time.time + healTick; enemyHP++;
+                Plugin.Log.LogInfo("[TAIHUNT] mending (" + enemyHP + " of " + TarantulaHunt.FullHP + ").");
+            }
+            if (Phase == Attack.None || Phase == Attack.Threat) return;
+            if (Phase == Attack.Flick) { FlickFrame(dt); return; }
+            if (stunNormalizedTimer > 0f || target == null || !TarantulaHunt.Prey(this, target)) { EndAttack(1f); return; }
+            if (Phase == Attack.Tell)
+            {
+                // rearing up: it turns to face them, then leaps at where they are standing THEN, so a sidestep makes it miss
+                Vector3 look = target.transform.position - transform.position; look.y = 0f;
+                if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), dt * 12f);
+                if (Time.time - phaseAt < TarantulaHunt.TellTime) return;
+                pounceFrom = transform.position;
+                Vector3 to = target.transform.position - pounceFrom; to.y = 0f;
+                float far = to.magnitude; Vector3 dir = far > 0.01f ? to / far : transform.forward;
+                // Never a dive at point blank (Matthew, 14 Dec 2026): already near enough to pin them, it strikes from where it stands.
+                if (!target.isInHangarShipRoom && far <= TarantulaHunt.PinRange) { Plugin.Log.LogInfo("[TAIHUNT] no leap, player " + target.playerClientId + " is at point blank (" + far.ToString("0.0") + " m)."); Bite(target); return; }
+                pounceTo = target.isInHangarShipRoom ? pounceFrom + dir * Mathf.Min(1.2f, far) : target.transform.position - dir * (0.9f * TarantulaHunt.K);
+                // never through a wall or a hillside: it lands a step short of anything solid
+                Vector3 up = Vector3.up * 1.5f; RaycastHit wall;
+                if (Physics.Linecast(pounceFrom + up, pounceTo + up, out wall, StartOfRound.Instance.collidersAndRoomMask, QueryTriggerInteraction.Ignore))
+                {
+                    Vector3 stop = wall.point - dir; stop.y = pounceTo.y;
+                    pounceTo = Vector3.Dot(stop - pounceFrom, dir) < 0f ? pounceFrom : stop;
+                }
+                if (TarantulaHunt.TestMiss) pounceTo = pounceFrom - dir * 6f;     // test only: leaps away so it lands well clear
+                SetPhase(Attack.Pounce);
+                Plugin.Log.LogInfo("[TAIHUNT] pounces on player " + target.playerClientId + " from " + far.ToString("0.0") + " m.");
+                return;
+            }
+            float k = Mathf.Clamp01((Time.time - phaseAt) / TarantulaHunt.PounceTime);
+            NavMeshHit nh;
+            if (NavMesh.SamplePosition(Vector3.Lerp(pounceFrom, pounceTo, k), out nh, 3f, NavMesh.AllAreas)) agent.Warp(nh.position);
+            if (k < 1f) return;
+            Vector3 gap = target.transform.position - transform.position; gap.y = 0f;
+            bool aboard = target.isInHangarShipRoom;
+            if (TarantulaHunt.TestMiss || gap.magnitude > (aboard ? TarantulaHunt.ShipReach + 1.2f : TarantulaHunt.PinRange))
+            {
+                Plugin.Log.LogInfo("[TAIHUNT] its pounce missed player " + target.playerClientId + " (" + gap.magnitude.ToString("0.0") + " m off).");
+                CountLeap(false);
+                EndAttack(TarantulaHunt.MissRecover);
+                return;
+            }
+            CountLeap(true);
+            Bite(target);
+        }
+
+        // Tiring: owner counts leaps and decides; the others read the flag from the movement message.
+        private int leaps; private float tiredLogAt, lastLeapAt, tiredUntil; private bool tiredRemote; private float tiredW;
+        internal bool Tired { get { return IsOwner ? Time.time < tiredUntil : tiredRemote; } }
+
+        // Owner: a leap has just landed (hit or miss).
+        private void CountLeap(bool caught)
+        {
+            if (Time.time - lastLeapAt > TarantulaHunt.LeapForget) leaps = 0;
+            lastLeapAt = Time.time; leaps++;
+            if (caught) { leaps = 0; return; }       // it has its prey: the dragging is its rest
+            Plugin.Log.LogInfo("[TAITIRED] leap " + leaps + " of " + TarantulaHunt.LeapLimit + ".");
+            if (leaps < TarantulaHunt.LeapLimit) return;
+            leaps = 0; tiredUntil = Time.time + TarantulaHunt.TiredFor;
+            Plugin.Log.LogInfo("[TAITIRED] worn out: no pouncing for " + TarantulaHunt.TiredFor.ToString("0") + " s, slow and low.");
+        }
+
+        // Every game, every frame: the sag eases in and out.
+        private float TiredWeight(float dt)
+        {
+            tiredW = Mathf.MoveTowards(tiredW, Tired ? 1f : 0f, TarantulaHunt.TiredSmooth * dt);
+            return tiredW;
+        }
+
+        private void EndAttack(float cool)
+        {
+            SetPhase(Attack.None);
+            coolUntil = Time.time + cool;
+        }
+
+        private void Bite(PlayerControllerB victim)
+        {
+            EndAttack(BiteCool);
+            if (!TarantulaVenom.Bite(victim)) return;
+            Plugin.Log.LogInfo("[TAIHUNT] bites player " + victim.playerClientId + ".");
+            prey = victim; carrying = false; fetchSince = Time.time; hitsTaken = 0; coolUntil = 0f; litSince = -1f;
+            Now = State.Fetch; target = null; dayCharge = false; hasGoal = false;
+        }
+
+        // Going to the one it bit: they stagger for a few seconds, then drop, and it picks them up.
+        private void Fetch()
+        {
+            if (prey == null || !TarantulaVenom.Busy(prey)) { LetGo("they are gone"); return; }
+            // aboard the ship it only ever goes as far as the doors (as in the hunt), and reaches in from there
+            bool aboard = prey.isInHangarShipRoom;
+            Vector3 goal = aboard ? Stowaway.DoorOutside() : prey.transform.position;
+            Vector3 gap = goal - transform.position; gap.y = 0f;
+            bool there = gap.magnitude <= (aboard ? 2f : ReachBody);
+            if (!TarantulaVenom.Down(prey) || !there || (aboard && !TarantulaHunt.ShipReachable(prey)))
+            {
+                if (Time.time - fetchSince > FetchGiveUp) { LetGo("it cannot get to them"); return; }
+                if (!there) GoTo(goal, Gait.Run); else hasGoal = false;
+                return;
+            }
+            carrying = true; carriedId = (byte)prey.playerClientId; Now = State.Hold; hasGoal = false;
+            GoTo(home, Gait.Walk);
+            Plugin.Log.LogInfo("[TAIHUNT] has player " + carriedId + " in its mouth and drags them home.");
+        }
+
+        // Dragging them home, then holding them in the mouth of its home while the timer runs.
+        private bool holding;
+        private void Hold(bool arrived)
+        {
+            if (prey == null || !TarantulaVenom.Busy(prey)) { LetGo("they are gone"); return; }
+            PlayerControllerB shiner;
+            if (TarantulaHunt.Night() && TarantulaHunt.InTorchBeam(transform.position + Vector3.up * 0.6f, out shiner)) { LetGo("player " + shiner.playerClientId + " shone a torch in its eyes"); return; }
+            if (holding) return;
+            Vector3 off = home - transform.position; off.y = 0f;
+            if (off.magnitude > HomeWithin && !arrived) { if (!hasGoal) GoTo(home, Gait.Walk); return; }
+            hasGoal = false; holding = true;
+            Vector3 face = Quaternion.Euler(0f, homeYaw, 0f) * Vector3.forward;
+            // (a pull moves them PullOut on from this spot: far enough to set them down clear of the rim)
+            bool atHome = off.magnitude <= HomeWithin;          // not so when its way home is cut off: it holds them where it stopped
+            Vector3 holdAt = transform.position;
+            if (atHome) holdAt = den != null ? home + face * PullClear : home;
+            TarantulaVenom.StartHold(prey, holdAt, face);
+            Plugin.Log.LogInfo("[TAIHUNT] holds player " + prey.playerClientId + (atHome ? " at home." : " where it stopped, short of home."));
+        }
+
+        // Driven off, or it cannot have them: it drops them where they are and backs away for a while.
+        private void LetGo(string why)
+        {
+            PlayerControllerB was = prey;
+            prey = null; carrying = false; holding = false; carriedId = Nobody; hasGoal = false;
+            Now = State.Lurk; coolUntil = Time.time + BackOffFor;
+            Plugin.Log.LogInfo("[TAIHUNT] " + why + ": it lets go.");
+            if (was == null || !TarantulaVenom.Busy(was)) return;
+            Transform limb = was.deadBody != null && was.deadBody.bodyParts != null && was.deadBody.bodyParts.Length > 6 ? was.deadBody.bodyParts[6].transform : was.transform;
+            Vector3 away = transform.position - limb.position; away.y = 0f;
+            TarantulaVenom.Release(was);
+            if (!Retreating && !isEnemyDead) GoTo(transform.position + (away.sqrMagnitude > 0.01f ? away.normalized : -transform.forward) * BackOffDistance, Gait.Run);
+        }
+
+        // Two pulling together have torn them out of its jaws.
+        private void OnTornFree(PlayerControllerB who)
+        {
+            if (IsOwner && who == prey && prey != null) LetGo("torn out of its jaws");
+        }
+
+        // The tug of war: the grip moves their head in and out of its mouth, so everybody watching sees who is winning.
+        internal static Vector3 PullAt = new Vector3(0f, 0.22f, 1.02f);    // the head drawn right out, all but free
+        private bool tugged;
+
+        // Eaten, pulled out, died or gone: whatever ended it, the spider has nobody now.
+        private void OnVenomEnded(PlayerControllerB who)
+        {
+            if (!IsOwner || who != prey || prey == null) return;
+            prey = null; carrying = false; holding = false; carriedId = Nobody; hasGoal = false;
+            if (!isEnemyDead) Now = State.Lurk;
+        }
+
+        // Every game: the carried one's body in its mouth.
+        private void CarryBody()
+        {
+            if (carriedId != Nobody && !isEnemyDead)
+            {
+                TarantulaVenom.Carried(carriedId);
+                StartOfRound sor = StartOfRound.Instance;
+                DeadBodyInfo body = sor != null && carriedId < sor.allPlayerScripts.Length ? sor.allPlayerScripts[carriedId].deadBody : null;
+                if (body == null || body.bodyParts == null || body.bodyParts.Length <= 5) return;
+                if (model == null) return;
+                if (mouth == null)
+                {
+                    mouth = new GameObject("Mouth").transform;
+                    mouth.SetParent(model.transform, false);
+                }
+                float left = TarantulaVenom.SecondsLeft(carriedId);
+                bool chewing = left >= 0f && left <= ChompSeconds;
+                if (chewing && chewW <= 0f) Plugin.Log.LogInfo("[TAIHUNT] takes player " + carriedId + "'s head (" + body.bodyParts[0].name + ") into its mouth.");
+                bool tugging = TarantulaVenom.Tugging(carriedId);
+                if (tugging && !tugged && IsOwner) Roar();
+                tugged = tugging;
+                chewW = Mathf.MoveTowards(chewW, chewing ? 1f : 0f, Time.deltaTime * 3f);
+                float guide = chewing ? Mathf.SmoothStep(0f, 1f, (ChompSeconds - left) / (ChompSeconds - InMouthBy)) : 0f;
+                // while the tug lasts the grip says where the head is; the last moment, if it was not won, goes all the way in
+                if (tugging) guide = left > InMouthBy ? TarantulaVenom.Grip(carriedId) : 1f;
+                guideW = Mathf.MoveTowards(guideW, guide, Time.deltaTime * (tugging ? 4f : 2f));
+                mouth.localPosition = Vector3.Lerp(tugging ? PullAt : HoldAt, BiteAt, guideW);
+                body.attachedTo = mouth; body.attachedLimb = body.bodyParts[0]; body.matchPositionExactly = true;
+                attached = body; attachedId = carriedId;
+                TarantulaPalps palps = model.GetComponent<TarantulaPalps>();
+                if (palps != null) { palps.Grip = mouth; palps.Guiding = chewing || tugging ? 1f : 0f; }
+            }
+            else if (attachedId != Nobody)
+            {
+                if (attached != null && attached.attachedTo == mouth) { attached.attachedTo = null; attached.attachedLimb = null; attached.matchPositionExactly = false; }
+                attached = null; attachedId = Nobody; chewW = 0f; guideW = 0f;
+                TarantulaPalps palps = model != null ? model.GetComponent<TarantulaPalps>() : null;
+                if (palps != null) palps.Grip = null;
+            }
+        }
+
+        // Owner, after a hit: enough of them while it has someone and it lets go; badly hurt, it gives up and goes home to mend.
+        private void Wounded(PlayerControllerB by)
+        {
+            bool hurt = !Retreating && enemyHP <= TarantulaHunt.RetreatAtHP;
+            if (prey != null && (++hitsTaken >= HitsToLetGo || hurt)) LetGo("hit " + hitsTaken + " times");
+            if (!hurt) return;
+            float stay = TarantulaHunt.StayDown(enemyHP);
+            retreatUntil = Time.time + stay;
+            healTick = TarantulaHunt.HealTickFor(enemyHP, stay);
+            nextHeal = Time.time + healTick;
+            SetPhase(Attack.None); CancelFeel();
+            GoHome("wounded (" + enemyHP + " health left, stays " + stay.ToString("0") + " s)");
+            if (!FightHasIt) StartFlick(by);
+        }
+
+        // Every game, at the moment they die: the bite itself.
+        private void OnChomped(PlayerControllerB who)
+        {
+            if (attachedId == Nobody || (int)who.playerClientId != attachedId || isEnemyDead) return;
+            snappedAt = Time.time;
+            StartCoroutine(CorpseToGrip(who));
+            if (crunch == null)
+            {
+                foreach (CrawlerAI thumper in Resources.FindObjectsOfTypeAll<CrawlerAI>())
+                    if (thumper.bitePlayerSFX != null) { crunch = thumper.bitePlayerSFX; break; }
+                if (crunch == null) crunch = StartOfRound.Instance.playerCrushDeath;
+            }
+            if (creatureSFX != null && crunch != null)
+            {
+                creatureSFX.PlayOneShot(crunch);
+                WalkieTalkie.TransmitOneShotAudio(creatureSFX, crunch);
+            }
+            Plugin.Log.LogInfo("[TAIHUNT] bites player " + attachedId + "'s head off (sound " + (crunch != null ? crunch.name : "none") + ").");
+        }
+
+        // The game drops the headless body where each game has the player at that moment. Only the victim's own game has moved
+        // them into its mouth by then (Cocoon.Kill), so on every other game it fell where they were bitten. Every game puts it
+        // where the held one was.
+        private System.Collections.IEnumerator CorpseToGrip(PlayerControllerB who)
+        {
+            DeadBodyInfo held = who.deadBody;
+            if (held == null || held.bodyParts == null || held.bodyParts.Length <= 5) yield break;
+            Vector3 hip = held.bodyParts[5].transform.position;
+            float until = Time.time + 3f;
+            while (who.deadBody == held || who.deadBody == null)
+            {
+                if (held != null) hip = held.bodyParts[5].transform.position;
+                if (Time.time > until) yield break;
+                yield return null;
+            }
+            DeadBodyInfo body = who.deadBody;
+            if (body.bodyParts == null || body.bodyParts.Length <= 5) yield break;
+            Vector3 off = hip - body.bodyParts[5].transform.position;
+            float was = off.magnitude;
+            // moved frozen and let go at rest: shifting a live ragdoll snaps its joints and flings it (Plugin.SurfaceBody)
+            List<Rigidbody> parts = new List<Rigidbody>(body.GetComponentsInChildren<Rigidbody>());
+            List<Rigidbody> frozen = parts.FindAll(rb => !rb.isKinematic);
+            foreach (Rigidbody rb in frozen) rb.isKinematic = true;
+            Dictionary<Rigidbody, Vector3> to = new Dictionary<Rigidbody, Vector3>();
+            foreach (Rigidbody rb in parts) to[rb] = rb.transform.position + off;
+            foreach (Rigidbody rb in parts) { rb.transform.position = to[rb]; rb.position = to[rb]; }
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(0.3f);
+            foreach (Rigidbody rb in frozen) if (rb != null) { rb.isKinematic = false; rb.velocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+            yield return new WaitForSeconds(2.5f);
+            if (body != null) Plugin.Log.LogInfo("[TAIHUNT] headless body dropped " + was.ToString("0.0") + " m from its grip, now lies " + Vector3.Distance(body.bodyParts[5].transform.position, transform.position).ToString("0.0") + " m from the spider.");
+        }
+
+        // Degrees its front is down: while it has their head, and the jerk of the bite.
+        private float ChewPose()
+        {
+            float since = Time.time - snappedAt;
+            float snap = since < SnapTime ? Mathf.Sin(since / SnapTime * Mathf.PI) * SnapDip : 0f;
+            return chewW * ChewDip + snap;
+        }
+
+        // Every game: the front of it comes up before a leap, and the leap rises and falls.
+        private float AttackPose(float dt)
+        {
+            rearW = Mathf.MoveTowards(rearW, Phase == Attack.Tell || Phase == Attack.Threat ? 1f : 0f, dt * 6f);
+            threatW = Mathf.MoveTowards(threatW, Phase == Attack.Threat ? 1f : 0f, dt * 3f);
+            // reared right up, as against a jumping spider: the second pair of legs comes up too
+            if (legs != null && (threatW > 0f || threatPosed)) { legs.RearUp = threatW; threatPosed = threatW > 0f; }
+            fightTellW = Mathf.MoveTowards(fightTellW, SpiderFight.Rearing(this) ? 1f : 0f, dt * 6f);
+            if (legs != null)
+            {
+                legs.TellW = Mathf.Max(rearW, fightTellW);
+                if (TestPose) { legs.RearUp = 1f; legs.TellW = 1f; }   // test only: hold the full threat pose
+                legs.AirW = Mathf.MoveTowards(legs.AirW, Phase == Attack.Pounce || SpiderFight.Lunging(this) ? 1f : 0f, dt * 8f);
+            }
+            FlickLegs(dt);
+            if (Phase != Attack.Pounce) return SpiderFight.LungeHeight(this, IsOwner ? 0f : PlayBehind);
+            return Mathf.Sin(Mathf.Clamp01((Time.time - phaseAt) / TarantulaHunt.PounceTime) * Mathf.PI) * TarantulaHunt.PounceHigh;
+        }
+    }
+}

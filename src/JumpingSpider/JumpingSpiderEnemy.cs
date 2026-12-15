@@ -13,23 +13,28 @@ namespace SpiderCocoon
     internal static class JumpingSpiderEntity
     {
         internal const string LibGuid = "evaisa.lethallib";
+        internal const string EnemyName = "Jumping Spider";
         private static EnemyType type;
 
         // Only called when LethalLib is loaded (its types are only touched from here).
+        // What the spider is registered with. LunarConfig shows these as its defaults, so another number is the player's own.
+        private const int DefaultWeight = 30;
+        private const int DefaultMax = 3;
+
         internal static void Register()
         {
             GameObject prefab = LethalLib.Modules.NetworkPrefabs.CreateNetworkPrefab("HungToDryJumpingSpider");
 
             type = ScriptableObject.CreateInstance<EnemyType>();
             type.name = "HungToDryJumpingSpider";
-            type.enemyName = "Jumping Spider";
+            type.enemyName = EnemyName;
             type.enemyPrefab = prefab;
             type.isOutsideEnemy = true;
             type.isDaytimeEnemy = true;
             type.normalizedTimeInDayToLeave = 1f;          // it can arrive at any hour and does not go home early
             type.PowerLevel = 1f;
             type.DiversityPowerLevel = 1;
-            type.MaxCount = 3;
+            type.MaxCount = DefaultMax;
             type.probabilityCurve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
             type.numberSpawnedFalloff = AnimationCurve.Linear(0f, 1f, 1f, 1f);
             type.canDie = true;
@@ -77,7 +82,7 @@ namespace SpiderCocoon
             info.displayText = "Jumping Spider\n\nA large, bright, curious spider. It greets the crew, hunts manticoils and picks tulip snakes off anyone who brings one near. Hit it and it lunges at you as a warning.\n\n";
             info.clearPreviousText = true; info.maxCharactersToType = 35;
 
-            LethalLib.Modules.Enemies.RegisterEnemy(type, 30, LethalLib.Modules.Levels.LevelTypes.All, LethalLib.Modules.Enemies.SpawnType.Daytime, info);
+            LethalLib.Modules.Enemies.RegisterEnemy(type, DefaultWeight, LethalLib.Modules.Levels.LevelTypes.All, LethalLib.Modules.Enemies.SpawnType.Daytime, info);
             Plugin.Log.LogInfo("Jumping Spider registered with LethalLib.");
         }
 
@@ -106,6 +111,19 @@ namespace SpiderCocoon
             if (spider != null) spider.Arrived();
             return spider;
         }
+
+        // Host: this moon's weight for the spider as the list stands now.
+        internal static int WeightOn(SelectableLevel level)
+        {
+            if (type != null && level != null && level.DaytimeEnemies != null)
+                foreach (SpawnableEnemyWithRarity e in level.DaytimeEnemies)
+                    if (e != null && e.enemyType == type) return e.rarity;
+            return 0;
+        }
+
+        internal static int MaxCountNow { get { return type != null ? type.MaxCount : DefaultMax; } }
+        internal static bool IsDefaultWeight(int weight) { return weight == DefaultWeight; }
+        internal static bool IsDefaultMax(int max) { return max == DefaultMax; }
 
         // Host: this moon's weight and daily limit for the spider. False if it is not in the moon's daytime list.
         internal static bool SetForLevel(SelectableLevel level, int weight, int most)
@@ -182,12 +200,14 @@ namespace SpiderCocoon
             if (agent != null) agent.updateRotation = false;
             if (isEnemyDead || !IsOwner || StartOfRound.Instance == null) return;
             Vector3 want = Vector3.zero;
-            if (mood == Mood.Aim) want = hopTo - transform.position;
+            if (Plotting) want = plotPoint - transform.position;             // looking over a rescue route (JumpingSpiderRescue.cs)
+            else if (mood == Mood.Aim) want = hopTo - transform.position;
             else if (mood == Mood.Ready && victim != null) want = victim.transform.position - transform.position;
             else if ((mood == Mood.Coil || (mood == Mood.Stalk && agent != null && agent.velocity.sqrMagnitude < 0.3f)) && prey != null) want = PreyAt(prey) - transform.position;
             else if (mood == Mood.Eat) want = Vector3.zero;
             else if (mood == Mood.Guard) want = GuardFacing();
             else if (mood == Mood.Jam && jamBox != null) want = jamBox.transform.position - transform.position;
+            else if (foe != null && !foe.isEnemyDead) want = SpiderFight.At(foe) - transform.position;   // a tarantula it is squaring up to (JumperTarantulaFight.cs)
             else if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) want = watching.transform.position - transform.position;
             else if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) want = agent.velocity;
             want.y = 0f;
@@ -198,7 +218,7 @@ namespace SpiderCocoon
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, to, TurnRate * Time.deltaTime);
                 // walking: slow down while still facing well away from where it is going, so it does not slide sideways
                 // (running for shelter it keeps its running speed, slowed the same way)
-                if (watching == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm && !Recalled) agent.speed = (ShelterRun ? ShelterSpeed : WalkSpeed) * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
+                if (watching == null && foe == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm && !Recalled) agent.speed = (ShelterRun ? ShelterSpeed : WalkSpeed) * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
             }
             if (Time.time >= nextSend) { nextSend = Time.time + SendEvery; SendMove(); }
         }

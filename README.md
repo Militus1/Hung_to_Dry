@@ -10,11 +10,15 @@ Someone needs to stand by the cocoon and hold E to cut you down. A knife is quic
 
 The spiders don't all behave the same way. Some walk around, some sit and wait, some follow you, and a few you won't see until it's too late. They aren't always where you'd look for them either. I'll leave the rest for you to run into.
 
+## The tarantula
+
+Out on the moons there's a big hairy one that lives in a rocky burrow. From 6 PM it goes out looking for you. It doesn't wrap anyone. It bites, drags you home and eats you if nobody comes. Your crew can make it let go by hitting it, or by shining a torch in its eyes after dark.
+
 ## The jumping spider
 
 ![A jumping spider in a Santa hat waving from a dancing employee's head, with snow, presents and a Christmas tree](https://raw.githubusercontent.com/Militus1/Hung_to_Dry/main/images/jumping_spider_christmas.png)
 
-This one's friendly. It hangs about outside, says hello to the crew, hunts manticoils and takes tulip snakes off people. Sometimes it rides around on your head. Don't charge at it, because it will rear up and hiss at you. If you hit it, it remembers for a while.
+This one's friendly. It hangs about outside, says hello to the crew, hunts manticoils and takes tulip snakes off people. Sometimes it rides around on your head. Don't charge at it, because it will rear up and hiss at you. If you hit it, it remembers for a while. If tulip snakes haul you into the sky, it'll try to get you back.
 
 Look after it and it can join the crew. It can pick up a few tricks, it likes being given things, and it makes itself a place to sleep on the ship.
 
@@ -29,6 +33,7 @@ If a client is on a different version from the host, the client and the host bot
 - The jumping spider can get around [Wider Ship Mod](https://thunderstore.io/c/lethal-company/p/mborsh/Wider_Ship_Mod/) and [2 Story Ship](https://thunderstore.io/c/lethal-company/p/MelanieMelicious/MelanieMelicious_2_sToRy_ShIp__works_w_Wider_Ship_Mod/), and ride on top of the Company Cruiser.
 - [Fair AI](https://thunderstore.io/c/lethal-company/p/TheFluff/FairAI/) turrets won't shoot wrapped players, same as the normal turrets.
 - Arachnophilia and SpiderPositionFix work alongside this mod. Their spider changes are adjusted so wrapping, hanging and the special spiders still behave.
+- [LunarConfig](https://thunderstore.io/c/lethal-company/p/Crafty/LunarConfig/) works with it. If you change the jumping spider's spawn weight on a moon (from 30) or its Max Count (from 3) there, your number is used, and a changed weight also skips the daily spawn chance.
 - Please don't use it with LethalBots. The two don't work together.
 
 ## What you need
@@ -50,6 +55,9 @@ The config file is `BepInEx/config/Militus.HungToDry.cfg`, and it shows up after
 | `ImmunitySeconds` | 10 | How long monsters ignore you after a rescue |
 | `EmergencyReleaseKey` | false | Lets you free yourself with F9 if something breaks |
 | `BehaviouralOverride` | false | Other mods' bunker spiders wrap people too (see Other mods) |
+| `TarantulaReplacesTrapdoor` | true | Turn off to get the old trapdoor spider back |
+| `TarantulaHuntHour` | 18 | When the tarantula comes out to hunt (24 = never) |
+| `ClassicLook` | false | The jumping spider's first, simpler model |
 
 [All the settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)
 

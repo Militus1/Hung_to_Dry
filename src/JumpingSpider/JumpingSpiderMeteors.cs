@@ -46,26 +46,31 @@ namespace SpiderCocoon
         }
 
         // host: where the meteors about to land will land (looked at 6 times a second at most)
-        private struct Fall { public Vector3 At, Up; public float R; }
+        private struct Fall { public Vector3 At, Up; public float R; public string What; }
         private static readonly List<Fall> soon = new List<Fall>();
         private static float lookedAt = -10f;
         internal static bool Any()
         {
             if (Time.time - lookedAt < 0.15f) return soon.Count > 0;
             lookedAt = Time.time; soon.Clear();
-            if (!Net.IsHost || !Showering) { rateT = -1f; return false; }
+            if (!Net.IsHost) { rateT = -1f; return false; }
+            Vector3 spot; float clear;      // the delivery ship coming down counts the same (JumpingSpiderLanding.cs)
+            if (LandingWatch.Coming(out spot, out clear)) soon.Add(new Fall { At = spot, Up = Vector3.up, R = clear, What = "the delivery ship" });
+            if (!Showering) { rateT = -1f; return soon.Count > 0; }
             TimeOfDay t = TimeOfDay.Instance; MeteorShowers m = Shower;
             Measure(t);
-            if (rate <= 0f || m.meteors == null) return false;
+            if (rate <= 0f || m.meteors == null) return soon.Count > 0;
             float fall = m.landingSpeed > 0f ? 1f / m.landingSpeed : 1f;      // after its landing time it takes this long to hit the ground
             foreach (Meteor x in m.meteors)
             {
                 if (x == null || x.landed) continue;
                 float secs = (x.normalizedLandingTime - t.normalizedTimeOfDay) / rate + fall;
-                if (secs <= Warn) soon.Add(new Fall { At = x.landingPosition, Up = x.skyDirection.sqrMagnitude > 0.01f ? x.skyDirection.normalized : Vector3.up, R = x.scale + Margin });
+                if (secs <= Warn) soon.Add(new Fall { At = x.landingPosition, Up = x.skyDirection.sqrMagnitude > 0.01f ? x.skyDirection.normalized : Vector3.up, R = x.scale + Margin, What = "a meteor" });
             }
             return soon.Count > 0;
         }
+
+        internal static string LastWhat;    // what Near last found coming down
 
         // p is inside the kill zone of a meteor about to land: within its size (plus Margin) of where it lands, or of the line it
         // comes down along. at = where that one lands; safe = how far from there a spot must be.
@@ -76,7 +81,7 @@ namespace SpiderCocoon
             {
                 Vector3 d = p - f.At; float along = Vector3.Dot(d, f.Up);
                 float dist = along <= 0f ? d.magnitude : (d - f.Up * along).magnitude;
-                if (dist < f.R && f.R - dist > worst) { worst = f.R - dist; at = f.At; safe = f.R; found = true; }
+                if (dist < f.R && f.R - dist > worst) { worst = f.R - dist; at = f.At; safe = f.R; found = true; LastWhat = f.What; }
             }
             return found;
         }

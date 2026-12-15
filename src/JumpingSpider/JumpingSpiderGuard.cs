@@ -2,6 +2,7 @@
 // body until someone takes it out. With nobody else in the facility it drags the body slowly toward the main entrance; when someone
 // comes in (or it gets the body there) it lets go and hides, on the ceiling or in a corner, and leaps on to whoever picks the body up,
 // riding out with them. It hisses now and then so it can be found. The ship lever asks twice while it is still in there.
+// If the rider is brought back to life (a revive mod), it leaps back on to them.
 // The host decides. The mood message carries whose body it is, whether it is dragging or hiding, and the hiss count, so every game
 // drags its own copy of the body from its own drawn spider.
 using GameNetcodeStuff;
@@ -26,7 +27,7 @@ namespace SpiderCocoon
         private PlayerControllerB rodeInside;                        // host: the rider it is on inside the facility
         private PlayerControllerB guardFor;                          // every game: whose body it guards (null = it is not guarding)
         private byte guardFlags, guardHiss, hissHeard;               // every game
-        private float guardAt, companyAt, nextGuardHiss, stillSince;
+        private float guardAt, companyAt, nextGuardHiss, stillSince, guardBackAt;
         private Vector3 guardGoal, gaveUpAt; private bool hasGoal, triedHiding, gaveUp;
         private float guardPace, doorSpeedBefore;
         private Transform grip; private DeadBodyInfo dragged;        // every game: what is in its fangs
@@ -61,7 +62,7 @@ namespace SpiderCocoon
         private void StartGuard(PlayerControllerB p)
         {
             Vector3 from = transform.position, to = ByTheBody(riderLast);
-            rodeInside = null; guardFor = p; guardFlags = 0; guardAt = companyAt = Time.time; gaveUp = triedHiding = hasGoal = false;
+            rodeInside = null; guardFor = p; guardFlags = 0; guardBackAt = 0f; guardAt = companyAt = Time.time; gaveUp = triedHiding = hasGoal = false;
             nextGuardHiss = Time.time + Random.Range(HissEveryMin, HissEveryMax);
             doorSpeedBefore = openDoorSpeedMultiplier; openDoorSpeedMultiplier = 0.6f;
             SetEnemyOutside(false);
@@ -115,6 +116,8 @@ namespace SpiderCocoon
             if (guardFor == null) return false;
             if (!SpiderPet.Is(this)) { EndGuard("no longer the crew's spider", true); return false; }
             if (InFlight || mood == Mood.Landed) return false;        // a leap finishes
+            if (guardFor.isPlayerControlled && !guardFor.isPlayerDead) { GuardRevived(); return true; }
+            guardBackAt = 0f;
             DeadBodyInfo body = guardFor.deadBody;
             if (!guardFor.isPlayerDead || body == null || body.deactivated)
             {
@@ -132,7 +135,7 @@ namespace SpiderCocoon
             if (mood == Mood.Calm) SetMood(Mood.Guard);
             if (holder != null)
             {
-                if (SpiderGrudge.Against(holder)) GuardHide(at); else GuardPounce(holder);     // not on to someone it holds a grudge against
+                if (SpiderGrudge.Against(holder)) GuardHide(at); else GuardPounce(holder, "has the body");     // not on to someone it holds a grudge against
                 return true;
             }
             if (CompanyInside()) companyAt = Time.time;
@@ -203,8 +206,18 @@ namespace SpiderCocoon
             return best > 0f;
         }
 
-        // somebody has the body: on to their head
-        private void GuardPounce(PlayerControllerB p)
+        // its rider is alive again: back on to their head, or out of the facility if they are not in it
+        private void GuardRevived()
+        {
+            SetGuardFlags(0);
+            if (guardBackAt <= 0f) { guardBackAt = Time.time + SpiderFavourite.ReviveSettle; hasGoal = false; }
+            if (Time.time < guardBackAt) return;
+            if (guardFor.transform.position.y > InsideBelow || SpiderGrudge.Against(guardFor)) EndGuard(guardFor.playerUsername + " is alive again", true);
+            else GuardPounce(guardFor, "is alive again");
+        }
+
+        // somebody has the body (or its rider is back): on to their head
+        private void GuardPounce(PlayerControllerB p, string why)
         {
             SetGuardFlags(0); triedHiding = false;
             Vector3 eye = transform.position + (mood == Mood.Perch ? clingN * 0.6f : Vector3.up * 0.8f);
@@ -223,7 +236,7 @@ namespace SpiderCocoon
             leapDur = Mathf.Clamp(Vector3.Distance(leapFrom, leapTo) / LeapSpeed, 0.45f, 0.8f); leapArc = 0.3f;
             if (agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
             SetMood(Mood.Mount);
-            Plugin.Dbg("Jumping Spider: " + p.playerUsername + " has the body, it leaps on to them.");
+            Plugin.Dbg("Jumping Spider: " + p.playerUsername + " " + why + ", it leaps on to them.");
         }
 
         // host, from Mounted: true = on their head (the guard is over); false = they slipped away, it drops back down and guards on

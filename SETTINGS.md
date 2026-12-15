@@ -431,3 +431,45 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 |---|---|---|
 | `NearbyWebLimit` | 10 | At most this many webs close together, counting every spider's (0 = no limit, up to 100). Stops a room filling up when another mod raises how many webs spiders lay. |
 | `NearbyWebMeters` | 10 | Advanced. How far around a new web `NearbyWebLimit` counts, in metres (2 to 50). |
+
+## Added in 1.21.0
+
+### Tarantula (`[Trapdoor]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TarantulaReplacesTrapdoor` | true | The trapdoor spiders are Tarantula Wolf Spiders, and outdoor bunker spiders only stalk or wait in trees. Off = the old trapdoor spider. Needs a restart. |
+| `TarantulaHuntHour` | 18 | The hour (24-hour clock, 18 = 6 PM) from which tarantulas leave their burrows to hunt. 24 = they never come out. |
+| `TarantulaOpenBurrow` | true | An open rocky mound with no lid. Off = the old burrow with a hinged lid and silk trip-lines. Everyone should use the same value. |
+| `TarantulaTerritory` | true | Calm eyeless dogs, forest keepers, baboon hawks and feiopars walk round a tarantula's burrow. Host's setting. |
+| `TarantulaTerritoryRadius` | 20 | How far round its burrow, in metres, that reaches (5 to 40). Host's setting. |
+| `TarantulaFeetAcross` | 6 | How big it is: metres across its feet (3 to 9). Its burrow grows with it. Needs a restart; everyone should use the same value. |
+| `TarantulaFootstepPitch` | 0.55 | How deep its footsteps sound (0.3 to 1). Your own setting. |
+| `TarantulaFurLayersWarm` | 2 | Fur layers on moons without snow (0 = painted skin only). Your own setting. |
+| `TarantulaFurLayersCold` | 4 | Fur layers on snowy moons (0 = none). Your own setting. |
+| `TarantulaFurWarmLength` | 0.6 | Fur length on moons without snow, as a share of the snowy length. Your own setting. |
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `JumpingSpiderRescue` | true | A jumping spider goes after anyone tulip snakes carry off. Host's setting. |
+| `JumperTarantulaFights` | true | Wild jumping spiders square up to tarantulas, and the named one steps in when its favourite crew member is being hunted. Host's setting. |
+| `JumpingSpiderStowawayChance` | 100 | How often a jumping spider moves into the ship, as a percentage of normal (0 = never, 300 = three times as likely, never above 95%). Host's setting. |
+| `ClassicLook` | false | The first, simpler model. Lighter on a slow PC. Your own setting; needs a restart. |
+
+### Fetch toy (`[Fetch toy]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `FetchToy` | true | Sell a plush fly in the ship's store that the named jumping spider brings back. Everyone needs the same setting. |
+| `FetchToyPrice` | 20 | What it costs (0 to 500). Host's setting. |
+
+### Venom, cocoon and other mods
+
+| Setting | Default | What it does |
+|---|---|---|
+| `VenomCollapseSeconds` | 4 | `[Venom]` How long a bitten player lies collapsed when no spider is coming for them (0 to 30). |
+| `VenomRecoverySeconds` | 4 | `[Venom]` How long the blur and poison tint take to fade afterwards (0.5 to 30). |
+| `LeftoverWebbing` | true | `[Cocoon]` Patches of web stay on a freed player's suit for a minute. Your own setting. |
+| `TrueTerrorInsideGuard` | true | `[General]` With True Terror Inside: its monsters leave wrapped players alone. Host's setting. |

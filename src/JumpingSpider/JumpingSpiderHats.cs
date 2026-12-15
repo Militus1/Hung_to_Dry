@@ -1,7 +1,8 @@
 // Festive hats: five little hats (Christmas pudding, Santa hat, elf hat, reindeer antlers, snowman's top hat) that turn up as scrap in
 // December. They are ordinary scrap items, registered with DawnLib and sold like any other. Drop one in the ship and the stowaway
 // jumper takes it and wears it; given another it drops the old one beside its spot; when it leaves the ship it leaves its hat in its
-// sitting area under the desk. The hat it wears is still the real item, placed on its head every frame on every game (so saving, selling
+// sitting area under the desk. A hat put away in the ship's cupboard is left alone.
+// The hat it wears is still the real item, placed on its head every frame on every game (so saving, selling
 // and syncing stay the game's own), made ungrabbable while it is worn.
 using System;
 using System.Collections.Generic;
@@ -127,8 +128,10 @@ namespace SpiderCocoon
             string id = "HungToDry_" + FestiveHats.KeyOf(k);
             Item item = ScriptableObject.CreateInstance<Item>();
             item.name = id;
+            item.toolTips = new string[0];                  // left null, LunarConfig throws on the item and cannot configure it
             item.itemName = FestiveHats.NameOf(k);
             item.isScrap = true;
+            item.requiresBattery = false;                    // the game's default is true: it showed a battery meter and the charger took it
             item.minValue = 50; item.maxValue = 100;            // the game takes 40 %: 20 to 40 credits
             item.weight = 1.02f;                                 // 2 lb
             item.meshVariants = new Mesh[0]; item.materialVariants = new Material[0];   // the game reads .Length when it sets scrap values
@@ -192,7 +195,7 @@ namespace SpiderCocoon
             return item;
         }
 
-        private static uint Hash(string s)
+        internal static uint Hash(string s)
         {
             using (var md5 = System.Security.Cryptography.MD5.Create())
             {
@@ -361,7 +364,7 @@ namespace SpiderCocoon
             {
                 if (g == null || g == worn || g.GetComponent<FestiveHatItem>() == null || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
                 ulong id = g.NetworkObjectId;
-                if (g.isHeld || g.isPocketed || g.isHeldByEnemy || !g.isInShipRoom) { stillSince.Remove(id); if ((g.isHeld || g.isPocketed) && declined.Remove(id)) Plugin.Dbg("Festive hats: somebody picked up the " + g.itemProperties.itemName + ", so the stowaway may take it again."); continue; }
+                if (g.isHeld || g.isPocketed || g.isHeldByEnemy || !g.isInShipRoom || InCupboard(g)) { stillSince.Remove(id); if ((g.isHeld || g.isPocketed) && declined.Remove(id)) Plugin.Dbg("Festive hats: somebody picked up the " + g.itemProperties.itemName + ", so the stowaway may take it again."); continue; }
                 Vector3 pos = g.transform.position, was;
                 if (!lastSeen.TryGetValue(id, out was) || (was - pos).sqrMagnitude > 0.0025f) { lastSeen[id] = pos; stillSince[id] = Time.time; continue; }
                 float since; if (!stillSince.TryGetValue(id, out since) || Time.time - since < 1.5f) continue;   // let it settle first
@@ -371,8 +374,22 @@ namespace SpiderCocoon
             }
             if (best == null) return;
             GrabbableObject take = best;
-            bool going = Stowaway.Fetch(take.transform.position, () => { if (take != null && !take.isHeld && !take.isPocketed) SetWorn(take, take.transform.position, true); });
+            bool going = Stowaway.Fetch(take.transform.position, () => { if (take != null && !take.isHeld && !take.isPocketed && !InCupboard(take)) SetWorn(take, take.transform.position, true); });
             if (going) { fetching = Time.time + 20f; Plugin.Dbg("Festive hats: the stowaway goes to fetch a " + take.itemProperties.itemName + " (" + bd.ToString("F1") + " m)."); }
+        }
+
+        // Put away in the ship's cupboard. The game parents a stored item to the cupboard, but loads it from a save as a loose
+        // ship item on the same spot, so its place on the shelves counts too.
+        private static bool InCupboard(GrabbableObject g)
+        {
+            AnimatedObjectTrigger door = StartOfRound.Instance.closetLeftDoor;
+            NetworkObject cupboard = door != null ? door.GetComponentInParent<NetworkObject>() : null;
+            if (cupboard == null) return false;
+            if (g.transform.parent == cupboard.transform) return true;
+            Vector3 at = g.transform.position;
+            foreach (PlaceableObjectsSurface shelf in cupboard.GetComponentsInChildren<PlaceableObjectsSurface>())
+                if (shelf.placeableBounds.enabled && Vector3.Distance(shelf.placeableBounds.ClosestPoint(at), at) < 0.15f) return true;
+            return false;
         }
 
         // host: put this hat on (null = take the current one off), the old one going to 'dropAt'
@@ -542,6 +559,36 @@ namespace SpiderCocoon
             m = b.Done("HungToDry_hat_" + k);
             meshes[k] = m;
             return m;
+        }
+
+        // not a hat: the fetch toy (FetchToy.cs), a plush fly. Metres, +z its head, about 0.24 long.
+        internal static Mesh ToyFly()
+        {
+            var b = new Builder();
+            b.Sphere(Black, new Vector3(0f, 0f, -0.035f), 0.06f, 10, 14);       // abdomen
+            b.Sphere(Antler, new Vector3(0f, 0.008f, 0.035f), 0.042f, 9, 12);   // furry middle
+            b.Sphere(Black, new Vector3(0f, 0.01f, 0.085f), 0.033f, 8, 12);     // head
+            foreach (float s in new[] { -1f, 1f })
+            {
+                b.Sphere(Berry, new Vector3(s * 0.022f, 0.022f, 0.105f), 0.019f, 7, 10);
+                // a rounded wing, swept back from the middle
+                Vector3 root = new Vector3(s * 0.012f, 0.047f, 0.03f), mid = new Vector3(s * 0.066f, 0.066f, -0.02f);
+                Vector3 along = new Vector3(s * 0.062f, 0.022f, -0.058f), across = new Vector3(s * 0.022f, 0f, 0.024f);
+                Vector3 up = new Vector3(-s * 0.25f, 1f, 0f).normalized;
+                const int rim = 14;
+                for (int k = 0; k < rim; k++)
+                {
+                    float a0 = 2f * Mathf.PI * k / rim, a1 = 2f * Mathf.PI * (k + 1) / rim;
+                    b.TwoSided(White, mid, mid + along * Mathf.Cos(a0) + across * Mathf.Sin(a0), mid + along * Mathf.Cos(a1) + across * Mathf.Sin(a1), up);
+                }
+                b.Tube(White, t => Vector3.Lerp(root, mid - along * 0.8f, t), t => 0.004f, 2, 6, true);
+                for (int leg = 0; leg < 3; leg++)
+                {
+                    Vector3 from = new Vector3(s * 0.025f, -0.025f, 0.05f - leg * 0.04f), to = new Vector3(s * 0.075f, -0.058f, 0.065f - leg * 0.06f);
+                    b.Tube(Black, t => Vector3.Lerp(from, to, t), t => 0.006f, 3, 6, true);
+                }
+            }
+            return b.Done("HungToDry_toyfly");
         }
 
         // not a hat: the locust the jumper holds in its mouth (JumpingSpiderLocusts.cs). Metres, +z its head, about 0.26 long.

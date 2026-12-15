@@ -52,7 +52,7 @@ namespace SpiderCocoon
             if (roaming == null) { Forget(Name + " was left behind."); return; }      // despawned without dying
             if (roaming.isEnemyDead) return;
             Label();
-            if (!s.shipIsLeaving) { leavingSince = 0f; roaming.Recalled = StowWeather.CallsHome(roaming); return; }   // a storm: it runs back (JumpingSpiderWeather.cs)
+            if (!s.shipIsLeaving) { leavingSince = 0f; roaming.Recalled = StowWeather.CallsHome(roaming) || SpiderFight.Hurt(roaming); return; }   // (clipped by a tarantula: JumperTarantulaFight.cs)   // a storm: it runs back (JumpingSpiderWeather.cs)
             if (leavingSince <= 0f)
             {
                 leavingSince = Time.time; roaming.Recalled = true;

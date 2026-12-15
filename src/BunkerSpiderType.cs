@@ -76,6 +76,7 @@ namespace SpiderCocoon
         {
             if (s == null || s.enemyType == null || Spiderling.Is(s)) return false;
             if (OverrideLatch.On) return false;
+            if (TarantulaSpider.Is(s)) return false;   // the tarantula is a copy of the bunker spider with its own type: this mod's own creature
             EnemyType v = BunkerSpiderType.Get();
             return v != null && s.enemyType != v;
         }

@@ -42,7 +42,7 @@ namespace SpiderCocoon
         {
             MethodInfo m = AccessTools.DeclaredMethod(t, name);
             if (m != null) Expected[m] = count;
-            else Plugin.Log.LogWarning("Wrapped players vs " + t.Name + "." + name + ": method not found, not patched.");
+            else SafeStart.Warn("nearby check " + t.Name + "." + name, "Wrapped players vs " + t.Name + "." + name + ": method not found, not patched.");
         }
 
         internal static bool ControlledAndFree(PlayerControllerB p)
@@ -68,7 +68,7 @@ namespace SpiderCocoon
             int want;
             string where = __originalMethod.DeclaringType.Name + "." + __originalMethod.Name;
             if (Expected.TryGetValue(__originalMethod, out want) && n == want) Plugin.Dbg(where + ": wrapped players no longer count as players nearby.");
-            else Plugin.Log.LogWarning(where + ": expected " + want + " player check(s), changed " + n + "; a wrapped player may still count as nearby there.");
+            else SafeStart.Warn("nearby check " + where, where + ": expected " + want + " player check(s), changed " + n + "; a wrapped player may still count as nearby there.");
             return list;
         }
     }

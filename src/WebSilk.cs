@@ -30,6 +30,13 @@ namespace SpiderCocoon
             l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        // The same silk for other uses, taken from the spider's hang rope if no line has been dressed yet.
+        internal static Material GauzeFor(SandSpiderAI spider)
+        {
+            SetLineRendererPoints rope = spider != null && spider.hangBodyPhysicsPrefab != null ? spider.hangBodyPhysicsPrefab.GetComponent<SetLineRendererPoints>() : null;
+            return Gauze(rope != null && rope.lineRenderer != null ? rope.lineRenderer.sharedMaterial : null);
+        }
+
         internal static Material Gauze(Material src)
         {
             if (gauze != null) return gauze;

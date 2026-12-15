@@ -22,12 +22,12 @@ namespace HungToDry
         /// <summary>Hung to Dry's BepInEx GUID, for [BepInDependency(..., SoftDependency)] and Chainloader checks.</summary>
         public const string PluginGuid = "Militus.HungToDry";
 
-        /// <summary>Goes up by one whenever something is added to this API. 1 = the first version, 2 = added Jumper.</summary>
-        public const int ApiVersion = 2;
+        /// <summary>Goes up by one whenever something is added to this API. 1 = the first version, 2 = added Jumper, 3 = added Tarantula.</summary>
+        public const int ApiVersion = 3;
 
         // ---------------- Queries (true on every player's game) ----------------
 
-        /// <summary>The player is alive and wrapped in a cocoon: being carried, hanging, lying where a spider dropped them, or buried.</summary>
+        /// <summary>The player is alive and wrapped in a cocoon: being carried, hanging, lying where a spider dropped them, or buried. A player collapsed by a tarantula's venom counts too, though no web is on them.</summary>
         public static bool IsWrapped(PlayerControllerB player) { return Live(player) != null; }
 
         /// <summary>The player's cocoon is hanging up (their death timer is running).</summary>
@@ -105,6 +105,7 @@ namespace HungToDry
         internal static void Tick()
         {
             Jumper.Tick();
+            Tarantula.Tick();
             Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
             if (nm == null || !nm.IsListening) { seen.Clear(); return; } // out of a lobby: nothing carries over
 

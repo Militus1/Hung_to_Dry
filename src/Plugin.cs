@@ -22,10 +22,12 @@ namespace SpiderCocoon
     [BepInDependency("evaisa.lethallib", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(DawnGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(SpiderCower.InputUtilsGuid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(NaturalSelectionCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]   // load after it, so its plugin is there to look at
+    [BepInDependency(ButlerKnife.Guid, BepInDependency.DependencyFlags.SoftDependency)]   // ProperBritishButler: its cut step is patched in Awake
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.20.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.21.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -121,6 +123,8 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> TreeCloak;
         internal static ConfigEntry<bool> MuffleVoices;
         internal static ConfigEntry<bool> CobwebSilk;
+        internal static ConfigEntry<bool> ClassicLook;
+        internal static ConfigEntry<bool> LeftoverWebbing;
         internal static ConfigEntry<bool> SmoothJoinerSpider;
         internal static ConfigEntry<bool> BunkerSpiderSmallPrey; // indoor bunker spiders catch loot bugs and snare fleas in their webs (SmallPrey.cs)
         internal static ConfigEntry<bool> BehaviouralOverride;   // other mods' SandSpiderAI spiders (Wangerd, Wesley's Infected) get all our spider behaviour
@@ -185,6 +189,13 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> AbandonedCocoons;
         internal static ConfigEntry<bool> TrapdoorTargetsMasked;
         internal static ConfigEntry<int> TrapdoorSpiderSize;
+        internal static ConfigEntry<bool> TarantulaReplacesTrapdoor;
+        internal static ConfigEntry<int> TarantulaHuntHour;
+        internal static ConfigEntry<bool> TarantulaTerritory;
+        internal static ConfigEntry<float> TarantulaTerritoryRadius;
+        internal static ConfigEntry<bool> TarantulaOpenBurrow;
+        internal static ConfigEntry<int> TarantulaFurLayersWarm, TarantulaFurLayersCold;
+        internal static ConfigEntry<float> TarantulaFurWarmLength, TarantulaFeetAcross, TarantulaFootstepPitch;
         internal static ConfigEntry<int> AbandonedCocoonSpiders;
         internal static ConfigEntry<int> AbandonedCocoonSpidersMax;
         internal static ConfigEntry<int> AbandonedCocoonLootChance;
@@ -206,7 +217,9 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> JumpingSpiderHunger;
         internal static ConfigEntry<float> JumpingSpiderHungerPerMinute;
         internal static ConfigEntry<float> JumpingSpiderSnakeDelay;
+        internal static ConfigEntry<bool> JumpingSpiderRescue;
         internal static ConfigEntry<bool> JumpingSpiderStowaway;
+        internal static ConfigEntry<int> JumpingSpiderStowawayChance;
         internal static ConfigEntry<float> JumpingSpiderAmbushChance;
         internal static ConfigEntry<bool> JumpingSpiderRagdoll;
         internal static ConfigEntry<float> VenomedCutMultiplier;
@@ -250,6 +263,8 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> DebugKeysNeedShift; // testing only
         internal static ConfigEntry<bool> DebugLogging;
         internal static ConfigEntry<float> VenomSeconds;
+        internal static ConfigEntry<float> VenomCollapseSeconds;
+        internal static ConfigEntry<float> VenomRecoverySeconds;
         internal static ConfigEntry<bool> VenomHeartbeat;
         internal static ConfigEntry<float> VenomHeartbeatVolume;
         internal static ConfigEntry<bool> VenomAvoidsWeapons;   //
@@ -257,6 +272,17 @@ namespace SpiderCocoon
         internal static ConfigEntry<float> VenomHandoverMeters;
         internal static ConfigEntry<float> BiteCooldownSeconds;
         internal static ConfigEntry<float> SpiderFootstepRange;
+
+        // Renamed and removed settings stay in the .cfg for ever, because BepInEx writes back every line that no Bind call asked for.
+        private void RemoveDeadSettings()
+        {
+            var dead = Config.OrphanedEntries;
+            if (dead.Count == 0) return;
+            string names = string.Join(", ", dead.Keys);
+            dead.Clear();
+            Config.Save();
+            Log.LogInfo("[Config] Removed old settings that no longer do anything: " + names);
+        }
 
         private void Awake()
         {
@@ -371,9 +397,15 @@ namespace SpiderCocoon
             ShowAdvancedInMenu = Config.Bind(
                 "General", "ShowAdvancedInMenu", false,
                 "The in-game LethalConfig menu hides the advanced and testing settings so it stays short. Set this to true to show every setting there (restart the game to apply). Every setting is always in this file either way.");
+            ClassicLook = Config.Bind(
+                "Jumping", "ClassicLook", false,
+                "The jumping spider wears its first, simpler model instead of the newer detailed one. It has far fewer triangles and no fur layers, so it is lighter on a slow or heavily modded PC. Only changes how it looks, on your own game. Restart the game after changing it.");
             CobwebSilk = Config.Bind(
                 "Spider", "CobwebSilk", true,
                 "The spiders' silk lines (hang ropes, the web a spider shoots at you, tree-hang strands, the jumping spider's parachute lines) look like thick, gauzy cobweb, and a hang rope fans out into a few strands where it meets the ceiling. Off: the game's own thin squiggly silk thread. Only changes how they look, on your own game; new lines only.");
+            LeftoverWebbing = Config.Bind(
+                "Cocoon", "LeftoverWebbing", true,
+                "Somebody cut out of a cocoon, alive or dead, has patches of web clinging to their suit for a minute. Only changes what you see on your own game.");
             MuffleVoices = Config.Bind(
                 "Cocoon", "MuffleVoices", true,
                 "While someone is wrapped in a cocoon, their voice chat sounds muffled to everyone else, the same way the centipede muffles its victim.");
@@ -532,6 +564,36 @@ namespace SpiderCocoon
             DeadStayHanging = Config.Bind(
                 "Cocoon", "DeadStayHanging", true,
                 "When the timer runs out the victim dies but the cocoon stays hanging; the body only appears (and can be picked up) once a teammate cuts the cocoon open. Off = the body drops straight away as before.");
+            TarantulaReplacesTrapdoor = Config.Bind(
+                "Trapdoor", "TarantulaReplacesTrapdoor", true,
+                "The trapdoor spiders are burrowing tarantulas, a creature of their own, and outdoor bunker spiders only stalk or wait in trees. Off = the old trapdoor spider: an outdoor bunker spider that buries itself. Needs a restart. Needs LethalLib.");
+            TarantulaFurLayersWarm = Config.Bind(
+                "Trapdoor", "TarantulaFurLayersWarm", 2,
+                new ConfigDescription("How many layers of fur the Tarantula Wolf Spider is drawn with on moons without snow (thin fur). More layers look denser and cost a little more to draw. 0 = no fur layers, only the painted skin. Each player's own setting.", new AcceptableValueRange<int>(0, 24)));
+            TarantulaFurLayersCold = Config.Bind(
+                "Trapdoor", "TarantulaFurLayersCold", 4,
+                new ConfigDescription("How many layers of fur the Tarantula Wolf Spider is drawn with on snowy moons (thick fur). 0 = no fur layers. Each player's own setting.", new AcceptableValueRange<int>(0, 24)));
+            TarantulaFurWarmLength = Config.Bind(
+                "Trapdoor", "TarantulaFurWarmLength", 0.6f,
+                new ConfigDescription("How long the Tarantula Wolf Spider's fur is on moons without snow, as a share of its full length on snowy moons.", new AcceptableValueRange<float>(0.1f, 1f)));
+            TarantulaFeetAcross = Config.Bind(
+                "Trapdoor", "TarantulaFeetAcross", 6f,
+                new ConfigDescription("How big the Tarantula Wolf Spider is: the distance across its feet in metres (a bunker spider is 4.4). Its burrow grows with it. Needs a restart; the host and everyone who joins should use the same value.", new AcceptableValueRange<float>(3f, 9f)));
+            TarantulaFootstepPitch = Config.Bind(
+                "Trapdoor", "TarantulaFootstepPitch", 0.55f,
+                new ConfigDescription("How deep the Tarantula Wolf Spider's footsteps sound, as a share of the bunker spider's pitch (0.55 = a little under an octave lower, 1 = the same as a bunker spider). Each player's own setting.", new AcceptableValueRange<float>(0.3f, 1f)));
+            TarantulaHuntHour = Config.Bind(
+                "Trapdoor", "TarantulaHuntHour", 18,
+                new ConfigDescription("The hour on the in-game clock (24-hour, 18 = 6 PM) from which the Tarantula Wolf Spiders leave their burrows to hunt: they chase a player down, pounce and pin them, and drag them back to the burrow. 24 = they never come out.", new AcceptableValueRange<int>(6, 24)));
+            TarantulaOpenBurrow = Config.Bind(
+                "Trapdoor", "TarantulaOpenBurrow", true,
+                "The Tarantula Wolf Spider's burrow is an open rocky mound with a raised rim and no lid. It sits in the mouth with its legs over the rim and charges out at a player it sees in front of it. Off = the old burrow with a hinged lid and silk trip-lines. The host and every player should use the same setting.");
+            TarantulaTerritory = Config.Bind(
+                "Trapdoor", "TarantulaTerritory", true,
+                "Eyeless Dogs, Forest Keepers, Baboon Hawks and Feiopars keep out of the ground round a Tarantula Wolf Spider's burrow and walk round it, unless they are chasing someone through it. The host's setting counts.");
+            TarantulaTerritoryRadius = Config.Bind(
+                "Trapdoor", "TarantulaTerritoryRadius", 20f,
+                "How far round its burrow, in metres, a tarantula's territory reaches (5 to 40). The host's setting counts.");
             TrapdoorSpiderSize = Config.Bind(
                 "Trapdoor", "TrapdoorSpiderSize", 70,
                 new ConfigDescription("Advanced. How big a trapdoor spider is, in percent of a normal bunker spider (70 = 30 % smaller). Only trapdoor spiders; 100 = normal size.", new AcceptableValueRange<int>(40, 150)));
@@ -598,23 +660,31 @@ namespace SpiderCocoon
             JumpingSpiderSnakeDelay = Config.Bind(
                 "Jumping", "JumpingSpiderSnakeDelay", 15f,
                 new ConfigDescription("How many seconds a tulip snake has to have been on a player before a jumping spider will take it off. Only the host's setting matters.", new AcceptableValueRange<float>(0f, 60f)));
+            JumpingSpiderRescue = Config.Bind(
+                "Jumping", "JumpingSpiderRescue", true,
+                "When tulip snakes carry someone off, a jumping spider goes after them: it jumps and climbs to reach them, takes the snakes off and, if the fall would hurt badly, floats them both down on a web parachute. Only the host's setting matters.");
             JumpingSpiderAmbushChance = Config.Bind(
                 "Jumping", "JumpingSpiderAmbushChance", 0.33f,
                 new ConfigDescription("How likely it is, each day, that your named jumping spider hides above the ship's doors and drops in front of someone walking in (0 to 1). Only the host's setting matters.", new AcceptableValueRange<float>(0f, 1f)));
             JumpingSpiderStowaway = Config.Bind(
                 "Jumping", "JumpingSpiderStowaway", true,
                 "The jumping spider can now cloak itself to get where it wants to go. Only the host's setting matters.");
+            JumpingSpiderStowawayChance = Config.Bind(
+                "Jumping", "JumpingSpiderStowawayChance", 100,
+                new ConfigDescription("How often a jumping spider moves into the ship, as a percentage of normal. 100 = normal, 0 = never, 300 = three times as likely, but no chance ever goes above 95%. Flooded moons and eclipses still raise it on top. A spider you have already named is not affected. Only the host's setting matters.", new AcceptableValueRange<int>(0, 300)));
             JumpingSpiderRagdoll = Config.Bind(
                 "Jumping", "JumpingSpiderRagdoll", true,
                 "A jumping spider that is killed goes limp and tumbles to the ground, legs and all, instead of lying stiff on its back. Where its body ends up is the same for everyone; how the legs fall is worked out by each player's game. Only the host's setting matters.");
             FestiveHats.Bind(Config);
             SpiderFetch.Bind(Config);
+            FetchToy.Bind(Config);
             SpiderFavourite.Bind(Config);
             SpiderGift.Bind(Config);
             SpiderFavourite.BindFired(Config);
             SpiderHammock.Bind(Config);
             SpiderGrudge.Bind(Config);
             SpiderThreat.Bind(Config);
+            SpiderFight.Bind(Config);   // jumper against tarantula (JumperTarantulaFight.cs)
             FixManticoilDeath = Config.Bind(
                 "Manticoil", "FixManticoilDeath", true,
                 "A dead manticoil's body keeps rolling and turning on the ground and never lies still (and one that dies in flight keeps playing its 'falling from the sky' animation). With this on, a flying one is switched to its landed pose and every dead manticoil is stopped where it lies about 2.5 seconds after it dies.");
@@ -656,6 +726,14 @@ namespace SpiderCocoon
                 "Venom", "VenomSeconds", 8f,
                 new ConfigDescription("How long the bitten player stumbles about under the spider's venom (slowed, dizzy, screen warping) before they collapse and get wrapped. 0 = off: wrapped the instant they are bitten, as in 1.8.1 and earlier. Everyone in the game should use the same value.",
                     new AcceptableValueRange<float>(0f, 30f)));
+            VenomCollapseSeconds = Config.Bind(
+                "Venom", "VenomCollapseSeconds", 4f,
+                new ConfigDescription("How long a bitten player lies collapsed when no spider is coming for them (the spider died, cannot reach them, or the venom took hold anyway) before they get up. Only affects that player's own screen and movement.",
+                    new AcceptableValueRange<float>(0f, 30f)));
+            VenomRecoverySeconds = Config.Bind(
+                "Venom", "VenomRecoverySeconds", 4f,
+                new ConfigDescription("How long the venom's screen effects (blur, poison tint) take to fade away once the player is back on their feet. Used both after a collapse and when the venom just wears off.",
+                    new AcceptableValueRange<float>(0.5f, 30f)));
             VenomHeartbeat = Config.Bind(
                 "Venom", "VenomHeartbeat", true,
                 "Plays the game's heartbeat sound, getting faster as the venom takes hold. Only the bitten player hears it. Does nothing if the game has no heartbeat sound.");
@@ -947,32 +1025,39 @@ namespace SpiderCocoon
                 "Testing", "DebugRemoveSpotKey", UnityEngine.InputSystem.Key.NumpadMinus,
                 "Removes the marked trapdoor burrow spot nearest to you (within 4 m; needs EnableDebugSpawnKey).");
 
-            CocoonRunner.Ensure(); // exists from startup so the network messages are ready before the first catch
+            TrueTerrorCompat.Enabled = Config.Bind(
+                "General", "TrueTerrorInsideGuard", true,
+                "With the True Terror Inside mod installed: its monsters leave wrapped (and just-freed) players alone. Turn off to let them attack a wrapped player again, for example once that mod handles it itself. The host's setting counts.");
+
+            SafeStart.Step("dead settings cleanup", () => RemoveDeadSettings()); // every Config.Bind must be above this line: a setting bound later would be reset to its default
+
+            SafeStart.Step("timers and network messages", () => CocoonRunner.Ensure()); // exists from startup so the network messages are ready before the first catch
             Harmony harmony = new Harmony("Militus.HungToDry");
-            // PatchAll applies every [HarmonyPatch] class. The patches further down are added by hand because their methods are found
-            // by name (AccessTools.Method): if a game update renames one, only that patch logs a warning and the rest of the mod still works.
-            harmony.PatchAll();
-            JumpingSpiderAI.InstallWallHooks();
-            FestiveHats.Register();
+            // Every [HarmonyPatch] class, one at a time (SafeStart.cs), then the patches added by hand below: if a game update renames
+            // something, only that part fails, and the [SELFCHECK] line at the end names it.
+            SafeStart.PatchClasses(harmony, typeof(Plugin).Assembly);
+            SafeStart.Step("ProperBritishButler knife", () => ButlerKnife.Apply(harmony));
+            SafeStart.Step("wall perches", () => JumpingSpiderAI.InstallWallHooks());
+            SafeStart.Step("festive hats", () => FestiveHats.Register());
+            SafeStart.Step("fetch toy", () => FetchToy.Register());
             // LethalLib is a soft dependency: the jumping spider is only registered as an enemy when LethalLib is loaded.
             if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(JumpingSpiderEntity.LibGuid))
             {
-                try { JumpingSpiderEntity.Register(); }
-                catch (Exception e) { Log.LogError("Jumping Spider enemy: registration failed: " + e); }
-                try { SpiderGift.Register(); }
-                catch (Exception e) { Log.LogError("Jumping Spider gift: the prey bodies could not be registered: " + e); }
+                SafeStart.Step("jumping spider enemy", () => JumpingSpiderEntity.Register());
+                SafeStart.Step("tarantula enemy", () => TarantulaEntity.Register());
+                SafeStart.Step("jumping spider gift prey", () => SpiderGift.Register());
             }
-            AdvancedHider.Apply(Config);
+            SafeStart.Step("advanced settings hiding", () => AdvancedHider.Apply(Config));
             try
             {
                 // Webs ignore wrapped-up players: patch the web trigger's OnTriggerStay (the only place a web catches a player).
                 MethodBase mb = AccessTools.Method(typeof(SandSpiderWebTrap), nameof(SandSpiderWebTrap.OnTriggerStay), new[] { typeof(Collider) });
                 if (mb != null) harmony.Patch(mb, prefix: new HarmonyMethod(typeof(WebIgnorePatch), "Prefix"));
-                else Log.LogWarning("Could not find the spider web's trigger; webs may still catch a wrapped player's hidden body.");
+                else SafeStart.Warn("webs ignore wrapped players", "Could not find the spider web's trigger; webs may still catch a wrapped player's hidden body.");
             }
             catch (Exception e)
             {
-                Log.LogWarning("Web ignore patch failed: " + e.Message);
+                SafeStart.Warn("webs ignore wrapped players", "Web ignore patch failed: " + e.Message);
             }
             try
             {
@@ -983,12 +1068,12 @@ namespace SpiderCocoon
                 }
                 else
                 {
-                    Log.LogWarning("Could not find EnemyAI.PlayerIsTargetable; spiders may re-target frozen players.");
+                    SafeStart.Warn("re-targeting of frozen players", "Could not find EnemyAI.PlayerIsTargetable; spiders may re-target frozen players.");
                 }
             }
             catch (Exception e)
             {
-                Log.LogWarning("Could not patch PlayerIsTargetable: " + e.Message);
+                SafeStart.Warn("re-targeting of frozen players", "Could not patch PlayerIsTargetable: " + e.Message);
             }
             try
             {
@@ -998,39 +1083,41 @@ namespace SpiderCocoon
                 {
                     MethodBase mb = AccessTools.Method(mine, m, new[] { typeof(Collider) });
                     if (mb != null) harmony.Patch(mb, prefix: new HarmonyMethod(typeof(LandmineIgnorePatch), "Prefix"));
+                    else SafeStart.Warn("landmines ignore wrapped players", "Could not find Landmine." + m + "; a wrapped player may still set off a mine.");
                 }
                 MethodBase upd = AccessTools.Method(mine, nameof(Landmine.Update));
                 if (upd != null) harmony.Patch(upd, prefix: new HarmonyMethod(typeof(LandmineIgnorePatch), "UpdatePrefix"));
+                else SafeStart.Warn("landmines ignore wrapped players", "Could not find Landmine.Update; a wrapped player may still set off a mine.");
             }
             catch (Exception e)
             {
-                Log.LogWarning("Landmine patch failed: " + e.Message);
+                SafeStart.Warn("landmines ignore wrapped players", "Landmine patch failed: " + e.Message);
             }
-            ProximityMinePatch.Apply(harmony);
-            SpiderCower.Init();
+            SafeStart.Step("Wesley proximity mines", () => ProximityMinePatch.Apply(harmony));
+            SafeStart.Step("act scared key", () => SpiderCower.Init());
             try
             {
                 // Turrets and spike traps look for the real body, which is hidden (but still there) while wrapped.
                 Type turret = typeof(Turret);
                 MethodBase mb = AccessTools.Method(turret, nameof(Turret.CheckForPlayersInLineOfSight), new[] { typeof(float), typeof(bool) });
                 if (mb != null) harmony.Patch(mb, postfix: new HarmonyMethod(typeof(HazardIgnorePatch), "TurretPostfix"));
-                else Log.LogWarning("Could not find the turret's player check; a wrapped player may still be shot.");
+                else SafeStart.Warn("turrets ignore wrapped players", "Could not find the turret's player check; a wrapped player may still be shot.");
                 // A turret already locked onto someone keeps aiming at their hidden real body (and firing at it) for as long as it
                 // can see it. Treat a wrapped target like a dead one: no line of sight, so it gives up after its 2 s timer.
                 MethodBase tl = AccessTools.Method(turret, nameof(Turret.TurnTowardsTargetIfHasLOS));
                 if (tl != null) harmony.Patch(tl, prefix: new HarmonyMethod(typeof(HazardIgnorePatch), "TurretLosPrefix"));
-                else Log.LogWarning("Could not find the turret's aim code; a turret may keep aiming at a wrapped player.");
+                else SafeStart.Warn("turrets ignore wrapped players", "Could not find the turret's aim code; a turret may keep aiming at a wrapped player.");
                 MethodBase spike = AccessTools.Method(typeof(SpikeRoofTrap), nameof(SpikeRoofTrap.OnTriggerStay), new[] { typeof(Collider) });
                 if (spike != null) harmony.Patch(spike, prefix: new HarmonyMethod(typeof(HazardIgnorePatch), "SpikePrefix"));
-                else Log.LogWarning("Could not find the spike trap's crush check; a wrapped player may still be crushed.");
+                else SafeStart.Warn("spike traps ignore wrapped players", "Could not find the spike trap's crush check; a wrapped player may still be crushed.");
                 // The Company Cruiser runs over (and kills or hurts) whoever its bumper touches, the hidden real body included.
                 MethodBase car = AccessTools.Method(typeof(VehicleCollisionTrigger), nameof(VehicleCollisionTrigger.OnTriggerEnter), new[] { typeof(Collider) });
                 if (car != null) harmony.Patch(car, prefix: new HarmonyMethod(typeof(HazardIgnorePatch), "CruiserPrefix"));
-                else Log.LogWarning("Could not find the cruiser's run-over check; a wrapped player may still be run over.");
+                else SafeStart.Warn("cruiser ignores wrapped players", "Could not find the cruiser's run-over check; a wrapped player may still be run over.");
             }
             catch (Exception e)
             {
-                Log.LogWarning("Turret / spike trap / cruiser patch failed: " + e.Message);
+                SafeStart.Warn("turret / spike trap / cruiser", "Turret / spike trap / cruiser patch failed: " + e.Message);
             }
             try
             {
@@ -1041,7 +1128,7 @@ namespace SpiderCocoon
             }
             catch (Exception e)
             {
-                Log.LogWarning("Could not patch the spider step sounds: " + e.Message);
+                SafeStart.Warn("spider step sound log", "Could not patch the spider step sounds: " + e.Message);
             }
             try
             {
@@ -1050,7 +1137,7 @@ namespace SpiderCocoon
                 foreach (string name in new string[] { nameof(EnemyAI.GetClosestPlayer), nameof(EnemyAI.CheckLineOfSightForPlayer), nameof(EnemyAI.CheckLineOfSightForClosestPlayer) })
                 {
                     MethodInfo mi = AccessTools.Method(typeof(EnemyAI), name);   // each has one version in the game (checked v73+, 6 Dec)
-                    if (mi == null || mi.ReturnType != typeof(PlayerControllerB)) { Log.LogWarning("Could not find EnemyAI." + name + "; some monsters may still pick a wrapped player."); continue; }
+                    if (mi == null || mi.ReturnType != typeof(PlayerControllerB)) { SafeStart.Warn("monsters skip wrapped players", "Could not find EnemyAI." + name + "; some monsters may still pick a wrapped player."); continue; }
                     harmony.Patch(mi, postfix: new HarmonyMethod(typeof(EnemyPickPlayerPatch), "Postfix"));
                     Dbg("Patched EnemyAI." + name + " so monsters skip wrapped players.");
                 }
@@ -1062,7 +1149,8 @@ namespace SpiderCocoon
                     foreach (string mn in new string[] { nameof(EnemyAI.Update), nameof(EnemyAI.DoAIInterval) })
                     {
                         MethodInfo m = AccessTools.Method(t, mn);
-                        if (m == null || !patchedTargets.Add(m)) continue;
+                        if (m == null) { SafeStart.Warn("monsters drop wrapped targets", "Could not find " + t.Name + "." + mn + "; it may keep a wrapped player as its target."); continue; }
+                        if (!patchedTargets.Add(m)) continue;
                         harmony.Patch(m, postfix: new HarmonyMethod(typeof(EnemyDropTargetPatch), "Postfix"));
                         if (t == typeof(CentipedeAI) && mn == nameof(EnemyAI.Update)) harmony.Patch(m, prefix: new HarmonyMethod(typeof(EnemyDropTargetPatch), "Prefix"));
                     }
@@ -1070,9 +1158,10 @@ namespace SpiderCocoon
             }
             catch (Exception e)
             {
-                Log.LogWarning("Could not patch monster targeting: " + e.Message);
+                SafeStart.Warn("monsters skip wrapped players", "Could not patch monster targeting: " + e.Message);
             }
             Log.LogInfo("Hung to Dry " + Version + " loaded (spider camera, death timer, cut-down rescue, anti-stall).");
+            SafeStart.Report();
         }
     }
 
@@ -1145,8 +1234,9 @@ namespace SpiderCocoon
                 foreach (KeyValuePair<int, CocoonState> kv in Cocoon.ActiveStates)
                 {
                     CocoonState s = kv.Value;
-                    if (!s.Hung || !Cocoon.IsLocal(s.Player)) continue;
-                    float left = Cocoon.SecondsLeft(s);
+                    float venomLeft = TarantulaVenom.SecondsLeft(kv.Key);
+                    if ((!s.Hung && venomLeft < 0f) || !Cocoon.IsLocal(s.Player)) continue;
+                    float left = venomLeft >= 0f ? venomLeft : Cocoon.SecondsLeft(s);
                     EnsureStyles();
                     timerStyle.normal.textColor = left <= 15f ? new Color(1f, 0.25f, 0.2f) : new Color(1f, 0.85f, 0.6f);
                     Rect r = new Rect(0f, Screen.height * 0.08f, Screen.width, 60f);
@@ -1171,11 +1261,19 @@ namespace SpiderCocoon
             foreach (KeyValuePair<int, CocoonState> kv in Cocoon.ActiveStates)
             {
                 CocoonState s = kv.Value;
-                if (!s.Hung || s.Player == null || s.Player.isPlayerDead || !Cocoon.IsLocal(s.Player) || s.Player.deadBody == null) continue;
+                if (!(s.Hung || s.Venom) || s.Player == null || s.Player.isPlayerDead || !Cocoon.IsLocal(s.Player) || s.Player.deadBody == null) continue;
                 Transform part = s.Player.deadBody.bodyParts != null && s.Player.deadBody.bodyParts.Length > 6 ? s.Player.deadBody.bodyParts[6].transform : null;
                 if (part == null) continue;
                 Vector3 a = s.Player.transform.position, b2 = part.position;
                 a.y = 0f; b2.y = 0f;
+                if (s.Venom)
+                {
+                    // A tarantula drags them, maybe a long way: they follow every time the body gets 3 m off, onto walkable ground by it.
+                    if (Vector3.Distance(a, b2) <= 3f) continue;
+                    UnityEngine.AI.NavMeshHit ground;
+                    Cocoon.MoveVictimUnderBody(s.Player, null, UnityEngine.AI.NavMesh.SamplePosition(part.position, out ground, 4f, UnityEngine.AI.NavMesh.AllAreas) ? ground.position : part.position);
+                    continue;
+                }
                 // Move the real body once per hang. (Moving it every time it is more than 3 m away made it land again and
                 // again, with a thud each time, whenever the nearest safe spot was further than that from the cocoon.)
                 if (s.Ghosted && Vector3.Distance(b2, s.GhostFor) < 6f) continue;
@@ -1243,6 +1341,8 @@ namespace SpiderCocoon
             catch (Exception e) { TickErr("Hotkeys", e); }
             try { BurrowSpots.Tick(); } catch (Exception e) { TickErr("BurrowSpots.Tick", e); }
             try { Cocoon.RemoveDeadVictims(); } catch (Exception e) { TickErr("Cocoon.RemoveDeadVictims", e); }
+            try { TarantulaVenom.Tick(); } catch (Exception e) { TickErr("TarantulaVenom.Tick", e); }
+            try { TarantulaFlick.Tick(); } catch (Exception e) { TickErr("TarantulaFlick.Tick", e); }
             try { HungToDry.HungToDryAPI.Tick(); } catch (Exception e) { TickErr("HungToDryAPI.Tick", e); }
             try { Cocoon.TickVenomCleanup(); } catch (Exception e) { TickErr("Cocoon.TickVenomCleanup", e); }
             try { Cocoon.TickPoisonPrewarm(); } catch (Exception e) { TickErr("Cocoon.TickPoisonPrewarm", e); }
@@ -1261,11 +1361,13 @@ namespace SpiderCocoon
             try { SpiderDancing.Tick(); } catch (Exception e) { TickErr("SpiderDancing.Tick", e); }
             try { SpiderCower.Tick(); } catch (Exception e) { TickErr("SpiderCower.Tick", e); }
             try { TrapdoorGrip.TickLocal(); } catch (Exception e) { TickErr("TrapdoorGrip.TickLocal", e); }
+            try { TarantulaVenom.TickTug(); } catch (Exception e) { TickErr("TarantulaVenom.TickTug", e); }
         }
 
         private void LateUpdate()
         {
             try { Cocoon.UpdateCameras(); } catch (Exception e) { TickErr("Cocoon.UpdateCameras", e); }
+            try { SuitModelCompat.Tick(); } catch (Exception e) { TickErr("SuitModelCompat.Tick", e); }
             try { RadarDots.Tick(); } catch (Exception e) { TickErr("RadarDots.Tick", e); }
             try { Cocoon.UpdateRescue(); } catch (Exception e) { TickErr("Cocoon.UpdateRescue", e); }
             try { BrackenThief.ArmPose(); } catch (Exception e) { TickErr("BrackenThief.ArmPose", e); }
@@ -1488,7 +1590,7 @@ namespace SpiderCocoon
     }
 
     // Remembers what we changed about a victim, so we can put it back exactly.
-    internal class CocoonState
+    internal partial class CocoonState
     {
         public PlayerControllerB Player;
         public SandSpiderAI Spider;
@@ -1502,6 +1604,8 @@ namespace SpiderCocoon
         public bool Hung;
         public float StandInDeadline;
         public DeadBodyInfo StandIn; // the hanging stand-in body
+        public Mesh BodyMesh;        // the stand-in's own shape and material, to give back when a dead one is cut out
+        public Material BodyMaterial;
 
         // Used to notice a spider that has stopped moving while carrying this victim.
         public float BeganAt;
@@ -1548,6 +1652,7 @@ namespace SpiderCocoon
         public float OrbitYaw;       // how far the victim has turned the camera around their body
         public float OrbitPitch;     // ...and up or down
         public float ZoomMul = 1f;   // mouse wheel zoom
+        public Vector3 BurrowDir;    // buried in the tarantula's open burrow: the side the look started from (zero: not started)
         public Vector3 SavedLocalPos;
         public Quaternion SavedLocalRot;
     }
@@ -1557,7 +1662,7 @@ namespace SpiderCocoon
     //   (SpiderApproach, Begin), hanging and wrapping (OnBodyHung, HangCheck, StartWrap, HangWhenReady), the death timer (DeathAfter,
     //   Kill), dormant cocoons kept after death (Dormant*), drops and regrabs (ApplyDrop, RegrabAfterChase), and the ways out
     //   (TickStruggle, UpdateRescue, ApplyRelease, End). Active holds one CocoonState per wrapped player, by player id.
-    internal static class Cocoon
+    internal static partial class Cocoon
     {
         private const float CamDistance = 3.5f; // how far the camera sits from the body
         private const float CamHeight = 1.2f;   // and how high above it
@@ -1910,16 +2015,17 @@ namespace SpiderCocoon
             Active.TryGetValue(id, out mine);
             int epoch = local ? ++VenomEpoch : VenomEpoch;
             float t = 0f;
-            while (t < 8f && victim != null && !victim.isPlayerDead)
+            while (t < Plugin.VenomCollapseSeconds.Value && victim != null && !victim.isPlayerDead)
             {
                 if (local) ApplyVenomLook(victim, 1f);
                 t += Time.deltaTime;
                 yield return null;
             }
+            Plugin.Log.LogInfo("[VENOMREC] Player " + id + ": collapse over after " + t.ToString("0.0") + " s; getting up.");
             CocoonState now;
             if (mine != null && Active.TryGetValue(id, out now) && now == mine && !mine.Hung) End(id);
             if (local && victim != null && !victim.isPlayerDead && epoch == VenomEpoch)
-                yield return VenomFade(victim, epoch, 10f);
+                yield return VenomFade(victim, epoch, Plugin.VenomRecoverySeconds.Value);
         }
 
         // Spiders never leave the facility (or enter it): one is only any use if it is on the same side as the player.
@@ -2046,6 +2152,7 @@ namespace SpiderCocoon
                 t += Time.deltaTime;
                 yield return null;
             }
+            Plugin.Log.LogInfo("[VENOMREC] fade finished after " + t.ToString("0.0") + " s (planned " + duration.ToString("0.0") + " s).");
             // Only clean up if nothing newer (a fresh bite) has taken over.
             if (epoch == VenomEpoch && victim != null)
             {
@@ -2119,7 +2226,7 @@ namespace SpiderCocoon
                         ClearVenomLook(victim);
                     }
                     else if (spiderDied && !victim.isPlayerDead) { /* the collapse routine keeps the effect going */ }
-                    else if (!finished && !victim.isPlayerDead) CocoonRunner.Run(VenomFade(victim, ++VenomEpoch, 6f)); // wears off slowly
+                    else if (!finished && !victim.isPlayerDead) CocoonRunner.Run(VenomFade(victim, ++VenomEpoch, Plugin.VenomRecoverySeconds.Value)); // wears off slowly
                     else
                     {
                         ClearVenomLook(victim);
@@ -2367,6 +2474,8 @@ namespace SpiderCocoon
                 //    This is the same call the game makes when a player dies, minus the dying.
                 victim.SpawnDeadBody(id, Vector3.zero, (int)DeathCause(), victim, 0);
                 state.StandIn = victim.deadBody;
+                SkinnedMeshRenderer skin = state.StandIn != null ? state.StandIn.GetComponentInChildren<SkinnedMeshRenderer>() : null;
+                if (skin != null) { state.BodyMesh = skin.sharedMesh; state.BodyMaterial = skin.sharedMaterial; }
                 if (Plugin.DebugLogging.Value)
                 {
                     Vector3 sp = state.StandIn != null && state.StandIn.bodyParts != null && state.StandIn.bodyParts.Length > 5 ? state.StandIn.bodyParts[5].transform.position : Vector3.zero;
@@ -2588,7 +2697,7 @@ namespace SpiderCocoon
             // A victim who was dropped recently is busy struggling: give them time instead of cutting it short.
             while (Active.TryGetValue(id, out s) && s == owner && !s.Hung && s.Dropped && Time.time - s.LastDropAt < 40f)
                 yield return new WaitForSeconds(5f);
-            if (Active.TryGetValue(id, out s) && s == owner && !s.Hung)
+            if (Active.TryGetValue(id, out s) && s == owner && !s.Hung && !s.Venom && !s.Flick)
             {
                 Plugin.Log.LogWarning("Player " + id + " was never hung up: safety release.");
                 End(id);
@@ -2656,7 +2765,7 @@ namespace SpiderCocoon
                 }
             }
             catch (Exception e) { Plugin.Log.LogWarning("Could not swap the stand-in for a normal body: " + e.Message); }
-            p.KillPlayer(Vector3.zero, normalBody, DeathCause(), maskTypeId);
+            p.KillPlayer(Vector3.zero, normalBody, state.Venom ? CauseOfDeath.Mauling : DeathCause(), maskTypeId);
             if (p.isPlayerDead && !normalBody) EnsureCorpseGrabbable(state); // does nothing unless this game is the host
 
             // If something blocked the death (Imperium's god mode, the game's "allow death" switch, another mod),
@@ -2760,6 +2869,11 @@ namespace SpiderCocoon
             if (s.Player == null || Active.ContainsKey(id)) return false;
             s.Dormant = false;
             Active[id] = s;
+            if (Webbing.IsWrapped(s.StandIn))
+            {
+                Webbing.Unwrap(s.StandIn, s.Player, s.BodyMesh, s.BodyMaterial);
+                Webbing.Add(s.Player, s.StandIn, s.Spider);
+            }
             Plugin.Log.LogInfo("Player " + id + "'s cocoon was cut open: the body is freed.");
             return true;
         }
@@ -2894,6 +3008,7 @@ namespace SpiderCocoon
                     MoveVictimUnderBody(p, state.Spider, state.Buried ? (Vector3?)state.DigSpot : null);
                 }
                 BrackenThief.ReleaseCarry(state, p.deadBody);
+                if (Webbing.IsWrapped(p.deadBody)) Webbing.Add(p, null, state.Spider);
                 Transform hangPoint = p.deadBody.attachedTo;
                 UnityEngine.Object.Destroy(p.deadBody.gameObject);
                 p.deadBody = null;
@@ -3427,7 +3542,7 @@ namespace SpiderCocoon
                 foreach (KeyValuePair<int, CocoonState> kv in Active)
                 {
                     CocoonState s = kv.Value;
-                    if (!(s.Hung || LyingOnGround(s)) || s.Player == null || s.Player == me) continue;
+                    if (!(s.Hung || LyingOnGround(s) || TarantulaVenom.CanPull(kv.Key) || TarantulaVenom.Tugging(kv.Key)) || s.Player == null || s.Player == me) continue;
                     float d;
                     if (s.Buried)
                     {
@@ -3486,19 +3601,30 @@ namespace SpiderCocoon
             bool held = keyboard != null && keyboard[Plugin.CutDownKey.Value].isPressed;
             cutProgress = held ? cutProgress + Time.deltaTime : 0f;
 
+            // Its fangs are at their head: no timer to fill, just hang on and pull with them.
+            if (TarantulaVenom.Tugging(target))
+            {
+                cutProgress = 0f;
+                if (held) TarantulaVenom.RequestHelp(target);
+                me.cursorTip.text = held ? "Pulling with them!" : "[Hold " + Plugin.CutDownKey.Value + "] Pull with them";
+                promptShown = true;
+                return;
+            }
+
             CocoonState tState;
             bool dig = Active.TryGetValue(target, out tState) && tState.Buried;
+            bool pull = TarantulaVenom.CanPull(target);
             float need = Mathf.Max(0.5f, dig ? Plugin.DigOutSeconds.Value : Plugin.CutDownSeconds.Value);
             bool slowed = IsVenomed(me) && Plugin.VenomedCutMultiplier.Value > 1.01f;
             if (slowed) need *= Plugin.VenomedCutMultiplier.Value;
-            bool knife = !dig && Plugin.KnifeCutMultiplier.Value < 0.99f && me.isHoldingObject && me.currentlyHeldObjectServer is KnifeItem;
+            bool knife = !dig && !pull && Plugin.KnifeCutMultiplier.Value < 0.99f && me.isHoldingObject && me.currentlyHeldObjectServer is KnifeItem;
             if (knife) need = Mathf.Max(0.5f, need * Plugin.KnifeCutMultiplier.Value);
             bool shovel = dig && Plugin.ShovelDigMultiplier.Value < 0.99f && IsShovel(me);
             if (shovel) need = Mathf.Max(0.5f, need * Plugin.ShovelDigMultiplier.Value);
             int percent = Mathf.Min(100, Mathf.RoundToInt(cutProgress / need * 100f));
             me.cursorTip.text = held
-                ? (dig ? "Digging them out... " : "Cutting them down... ") + percent + "%" + (slowed ? " (venom slows you)" : "") + (knife ? " (knife)" : "") + (shovel ? " (shovel)" : "") + TimeSuffix(target)
-                : "[Hold " + Plugin.CutDownKey.Value + "] " + (dig ? "Dig them out" : "Cut them down") + TimeSuffix(target);
+                ? (pull ? "Pulling them out... " : dig ? "Digging them out... " : "Cutting them down... ") + percent + "%" + (slowed ? " (venom slows you)" : "") + (knife ? " (knife)" : "") + (shovel ? " (shovel)" : "") + TimeSuffix(target)
+                : "[Hold " + Plugin.CutDownKey.Value + "] " + (pull ? "Pull them out" : dig ? "Dig them out" : "Cut them down") + TimeSuffix(target);
             promptShown = true;
 
             if (cutProgress >= need)
@@ -3507,7 +3633,8 @@ namespace SpiderCocoon
                 cutTarget = -1;
                 lastRequestTime = Time.time;
                 Plugin.Log.LogInfo("Cutting down player " + target);
-                CocoonNet.RequestRelease(target, true);
+                if (pull) TarantulaVenom.RequestPull(target);
+                else CocoonNet.RequestRelease(target, true);
             }
         }
 
@@ -3930,7 +4057,8 @@ namespace SpiderCocoon
                     // a "viewing port". The tunnel's walls only face inward, so from outside the near wall is
                     // invisible: a camera locked 1.6 m out from the tunnel's middle, a little above the upright cocoon's middle,
                     // looks straight into the tunnel (cocoon, spider, far wall) instead of being squashed in beside the cocoon.
-                    // The mouse does not move it while buried. (td34/td38 kept it inside the tunnel: cramped.)
+                    // In the lidded burrow the mouse does not move it (td34/td38 kept it inside the tunnel: cramped). The
+                    // tarantula's open burrow is big enough to look round in, so there it only starts from this spot.
                     // look in from in front of the spider's face (its mouth holds the cocoon); from behind, its
                     // abdomen hid the cocoon.
                     Vector3 port = new Vector3(s.CamDir.x, 0f, s.CamDir.z);
@@ -3942,7 +4070,17 @@ namespace SpiderCocoon
                         if (f.sqrMagnitude > 0.01f) port = Quaternion.Euler(0f, 90f, 0f) * f;
                     }
                     if (port.sqrMagnitude < 0.01f) port = Vector3.forward;
-                    offset = port.normalized * Plugin.BuriedPortMeters.Value + Vector3.up * Plugin.BuriedPortHeight.Value; // past the spider's body (at 1.6 m the camera was inside it: black)
+                    if (s.Spider == null || !TrapdoorBurrow.OpenOf(s.Spider, out _))
+                        offset = port.normalized * Plugin.BuriedPortMeters.Value + Vector3.up * Plugin.BuriedPortHeight.Value; // past the spider's body (at 1.6 m the camera was inside it: black)
+                    else
+                    {
+                        // (the side is taken once: following the spider would turn the view under the player)
+                        if (s.BurrowDir == Vector3.zero) { s.BurrowDir = port.normalized; s.OrbitYaw = 0f; s.OrbitPitch = 0f; s.ZoomMul = 1f; }
+                        Vector2 start = new Vector2(Plugin.BuriedPortMeters.Value, Plugin.BuriedPortHeight.Value);
+                        float dist = Mathf.Min(maxD, start.magnitude * s.ZoomMul);
+                        float tilt = Mathf.Clamp(Mathf.Atan2(start.y, start.x) * Mathf.Rad2Deg + s.OrbitPitch, -50f, 70f) * Mathf.Deg2Rad;
+                        offset = Quaternion.AngleAxis(s.OrbitYaw, Vector3.up) * s.BurrowDir * (dist * Mathf.Cos(tilt)) + Vector3.up * (dist * Mathf.Sin(tilt));
+                    }
                 }
             }
             Vector3 desired = anchor + offset;
@@ -4165,7 +4303,7 @@ namespace SpiderCocoon
         private static readonly string[] DefaultIfHostLacks = { "Spider/BehaviouralOverride" };
 
         // Personal settings: never sent, never taken from the host (testing, camera, keys, the emergency release key, the death timer
-        // display, the venom heartbeat, and the waiting spider's fade, which is drawn on each player's own screen only).
+        // display, the venom heartbeat, and the waiting spider's fade and the jumper's classic look, which are drawn on each player's own screen only).
         private static bool IsLocalOnly(ConfigEntryBase e)
         {
             string sec = e.Definition.Section, key = e.Definition.Key;
@@ -4174,6 +4312,7 @@ namespace SpiderCocoon
             if (sec == "General" && (key == "EmergencyReleaseKey" || key == "ShowDeathTimer")) return true;
             if (sec == "Venom" && key == "VenomHeartbeat") return true;
             if (sec == "Spider" && key.StartsWith("Waiting")) return true;
+            if (sec == "Jumping" && key == "ClassicLook") return true;
             return false;
         }
 
@@ -4229,6 +4368,7 @@ namespace SpiderCocoon
                 VersionCheck.Expect(senderClientId);
                 AbandonedCocoons.SendAllTo(senderClientId);
                 TrapdoorMinimum.SendAllTo(senderClientId); // a player who joins mid-round (late-join mods) learns them too
+                TarantulaAI.SendDensTo(senderClientId);
             }
             catch (Exception e) { Plugin.Log.LogError("Config sync request failed: " + e); }
         }
@@ -4455,6 +4595,9 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(AbandonedCocoons.SmallName, AbandonedCocoons.OnSmall);
                 mm.RegisterNamedMessageHandler(MaskCorpse.Name, MaskCorpse.OnMessage);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoveName, JumpingSpiderAI.OnMove);
+                mm.RegisterNamedMessageHandler(TarantulaAI.MoveName, TarantulaAI.OnMove);
+                TarantulaAI.ForgetSentHomes();
+                mm.RegisterNamedMessageHandler(TarantulaAI.DenName, TarantulaAI.OnDen);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoodName, JumpingSpiderAI.OnMood);
                 mm.RegisterNamedMessageHandler(JumperRagdoll.Name, JumperRagdoll.OnMessage);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.GrabName, JumpingSpiderAI.OnGrab);
@@ -4466,6 +4609,7 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.StudyName, JumpingSpiderAI.OnStudy);
                 mm.RegisterNamedMessageHandler(Stowaway.PetName, Stowaway.OnPet);
                 mm.RegisterNamedMessageHandler(SpiderFavourite.Name, SpiderFavourite.OnMessage);
+                mm.RegisterNamedMessageHandler(SpiderFight.Name, SpiderFight.OnMessage);
                 mm.RegisterNamedMessageHandler(SpiderPet.RenameName, SpiderPet.OnRename);
                 mm.RegisterNamedMessageHandler(SpiderHammock.Name, SpiderHammock.OnMessage);
                 mm.RegisterNamedMessageHandler(SpiderDancing.DancerName, SpiderDancing.OnDancer);
@@ -4492,6 +4636,7 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(HangSync.DecorName, HangSync.OnDecor);
                 mm.RegisterNamedMessageHandler(TreeHangPlan.Name, TreeHangPlan.OnMessage);
                 mm.RegisterNamedMessageHandler(TrapdoorGrip.Name, TrapdoorGrip.OnMessage);
+                mm.RegisterNamedMessageHandler(TarantulaHuntNet.Name, TarantulaHuntNet.OnMessage);
                 mm.RegisterNamedMessageHandler(TrapdoorBurrow.PlaceName, TrapdoorBurrow.OnPlace);
                 mm.RegisterNamedMessageHandler(MaskTrap.SpringName, MaskTrap.OnSpring);
                 mm.RegisterNamedMessageHandler(DormantReqName, OnDormantRequest);
@@ -4499,6 +4644,8 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(MaskTrap.MimicName, MaskTrap.OnMimic);
                 mm.RegisterNamedMessageHandler(TrapdoorMinimum.Name, TrapdoorMinimum.OnMessage);
                 mm.RegisterNamedMessageHandler(Cocoon.CollapseName, Cocoon.OnDebugCollapse);
+                TarantulaVenom.Register(mm);
+                TarantulaFlick.Register(mm);
                 registeredWith = mm;
                 Plugin.Log.LogInfo("Hung to Dry network messages registered.");
             }
@@ -7609,7 +7756,7 @@ namespace SpiderCocoon
     // ------------------------------------------------------------------
     internal static class Trapdoor
     {
-        internal enum Mode { Walk, Burrowing, Waiting, Surfaced, Pulling, Returning, Gripping }
+        internal enum Mode { Walk, Burrowing, Waiting, Surfaced, Pulling, Returning, Gripping, Hunting }
 
         internal class TD
         {
@@ -7637,7 +7784,10 @@ namespace SpiderCocoon
             public float HitAt = -1f; // last time it was hit (owner's game)
             public bool LowHold;      // won the tug-of-war: stays half in its hole while it wraps the catch
             public bool WantHide;     // what this game would hide (sent to the others even if shown here)
+            public float NextLook, ChargeAt, LostAt = -1f; public bool DayCharge;   // the tarantula's open burrow: its look-out, and a charge by day
+            public float Alert, LastLook;   // how far its look-out has worked up to a charge (0..1), and when it last looked (TarantulaSit)
             public float NextPeek, PeekUntil; // the peek tell: when it may next lift its lid a crack, and until when it is up
+            public float RetreatUntil, NextHeal, HealTick = 20f; public float LitSince = -1f, LitLast, BoldUntil, TellAt = -1f, PounceAt = -1f, NextRoam; public Vector3 PounceFrom, PounceTo; public bool PounceShip; // the tarantula's night hunt (TarantulaHunt)
         }
 
         private static readonly Dictionary<int, TD> All = new Dictionary<int, TD>();
@@ -7667,7 +7817,7 @@ namespace SpiderCocoon
         // No ordinary bite from a trapdoor spider that is in its burrow (any depth) or holding someone: on every game.
         internal static bool NoBite(SandSpiderAI s)
         {
-            try { return s != null && (TrapdoorGrip.Gripping(s) || (Applies(s) && DepthOf(s) > 0.05f)); }
+            try { return s != null && (TarantulaSpider.Is(s) || TrapdoorGrip.Gripping(s) || (Applies(s) && DepthOf(s) > 0.05f)); }   // a tarantula never bites: it grabs from its burrow or pounces
             catch (Exception) { return false; }
         }
 
@@ -7687,7 +7837,10 @@ namespace SpiderCocoon
 
         internal static bool Applies(SandSpiderAI s)
         {
-            return Plugin.TrapdoorEnabled.Value && s != null && !s.isEnemyDead && !Spiderling.Is(s) && !PlainSpider.Is(s) && Cocoon.SpiderOutdoors(s) && !TreePerch.Chosen(s) && !TreePerch.Roams(s);
+            if (!Plugin.TrapdoorEnabled.Value || s == null || s.isEnemyDead) return false;
+            if (TarantulaSpider.Is(s)) return true;          // a tarantula is always a trapdoor spider, wherever it is
+            if (TarantulaSpider.Replaces) return false;      // tarantulas are the trapdoor spiders: no bunker spider buries itself
+            return !Spiderling.Is(s) && !PlainSpider.Is(s) && Cocoon.SpiderOutdoors(s) && !TreePerch.Chosen(s) && !TreePerch.Roams(s);
         }
 
         internal static TD Get(SandSpiderAI s, bool create)
@@ -7753,6 +7906,7 @@ namespace SpiderCocoon
                 float d = Vector3.Distance(n.transform.position, here);
                 if (d < 12f || d > 60f) continue;
                 Vector3 site = BurrowSite.Best(n.transform.position, s);
+                if (tries < 10 && !TarantulaMound.ClearFront(s, site)) continue;   // (the open mound needs clear ground in front; the last tries take what there is)
                 if (s.SetDestinationToPosition(site, true) || (site != n.transform.position && s.SetDestinationToPosition(site = n.transform.position, true)))
                 {
                     td.Node = site; td.HasNode = true; td.M = Mode.Walk; td.Since = Time.time;
@@ -8088,7 +8242,7 @@ namespace SpiderCocoon
         {
             TD td = Get(s, false);
             if (td == null) return;
-            if (phase == TrapdoorGrip.Lost) { td.M = Mode.Surfaced; td.Since = Time.time; td.VictimId = victim; td.LowHold = true; return; }
+            if (phase == TrapdoorGrip.Lost) { td.LowHold = td.M != Mode.Hunting; td.M = Mode.Surfaced; td.Since = Time.time; td.VictimId = victim; td.PounceAt = -1f; td.TellAt = -1f; return; }   // (a pounce is out in the open: it wraps standing)
             if (td.M == Mode.Gripping) { td.M = Mode.Burrowing; td.Since = Time.time; }
             td.Target = null; td.CoolUntil = Time.time + 4f;
         }
@@ -8098,9 +8252,10 @@ namespace SpiderCocoon
         private static void StartReturn(SandSpiderAI s, TD td, DeadBodyInfo held)
         {
             float d = td.HasHome ? new Vector2(s.transform.position.x - td.Home.x, s.transform.position.z - td.Home.z).magnitude : -1f;
-            if (!td.HasHome || d < 1.5f || d > 40f)
+            float far = TarantulaSpider.Is(s) ? TarantulaHunt.CarryHomeMax : 40f;   // a hunting tarantula drags its catch home from much further
+            if (!td.HasHome || d < 1.5f || d > far)
             {
-                if (td.HasHome && d > 40f) Plugin.Log.LogInfo("Trapdoor spider: its burrow is " + d.ToString("0") + " m away, too far; dragging the catch under here.");
+                if (td.HasHome && d > far) Plugin.Log.LogInfo("Trapdoor spider: its burrow is " + d.ToString("0") + " m away, too far; dragging the catch under here.");
                 BeginPull(s, held);
                 return;
             }
@@ -8116,7 +8271,7 @@ namespace SpiderCocoon
             Vector3 here = s.transform.position;
             if (Vector3.Distance(here, td.RetPos) > 0.5f) { td.RetPos = here; td.RetStill = Time.time; }
             float d = new Vector2(here.x - td.Home.x, here.z - td.Home.z).magnitude;
-            bool stuck = Time.time - td.RetStill > 3f, slow = Time.time - td.Since > 25f;
+            bool stuck = Time.time - td.RetStill > 3f, slow = Time.time - td.Since > (TarantulaSpider.Is(s) ? 90f : 25f);
             if (d < 1.2f || stuck || slow)
             {
                 if (stuck || slow) Plugin.Log.LogInfo("Trapdoor spider: could not get the catch home (" + (stuck ? "stuck" : "took too long") + ", " + d.ToString("0.0") + " m short); dragging it under here.");
@@ -8178,12 +8333,21 @@ namespace SpiderCocoon
                 ApartSince.Remove(id);
                 Vector3 to = new Vector3(b.x, now ? b.y : a.y + (b.y - a.y), b.z);
                 s.meshContainerPosition = to; s.meshContainerTarget = to; s.meshContainer.position = to;
-                Plugin.Log.LogInfo("Spider model was " + flat.ToString("0.0") + " m from the spider itself" + (now ? " as it buried itself" : " (stranded)") + ": put it back.");
+                Plugin.Log.LogInfo("Spider model was " + flat.ToString("0.0") + " m from the spider itself (model at " + a.ToString("F1") + ", body at " + b.ToString("F1") + ")" + (now ? " as it buried itself" : " (stranded)") + ": put it back.");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Spider leash failed: " + e.Message); }
         }
 
         internal static List<TD> AllStates() { return new List<TD>(All.Values); }
+
+        // Every game: does the spider's owner want it hidden (deep in its burrow)?
+        internal static bool WantsHidden(SandSpiderAI s)
+        {
+            if (s == null) return false;
+            if (s.IsOwner) { TD td = Get(s, false); return td != null && td.WantHide; }
+            RemoteInfo r;
+            return s.NetworkObject != null && Remote.TryGetValue(s.NetworkObjectId, out r) && r.Hidden;
+        }
 
         // How far under the ground this trapdoor spider is right now, on any game (0 if not a sunk trapdoor spider).
         internal static float DepthOf(SandSpiderAI s)
@@ -8279,6 +8443,7 @@ namespace SpiderCocoon
                 s.destination = s.transform.position;
                 s.agent.speed = 0f; s.spiderSpeed = 0f;
             }
+            if (td.M == Mode.Hunting) TarantulaHunt.Steer(s, td);
             s.movingTowardsTargetPlayer = false;
             if (!s.inSpecialAnimation && s.agent.enabled && s.agent.isOnNavMesh) s.agent.SetDestination(s.destination);
             s.SyncPositionToClients();
@@ -8315,7 +8480,7 @@ namespace SpiderCocoon
                 return;
             }
             if (td.Depth < max) td.Depth = Mathf.Min(max, td.Depth + 0.9f * dt);
-            float reach = Plugin.TrapdoorReachMeters.Value, near = reach + 8f;
+            float reach = TrapdoorBurrow.Reach, near = reach + 8f;
             bool someone = false;
             PlayerControllerB[] ps = StartOfRound.Instance.allPlayerScripts;
             for (int i = 0; i < ps.Length; i++)
@@ -8485,6 +8650,9 @@ namespace SpiderCocoon
                 if (held != null && s.spooledPlayerBody) StartReturn(s, td, (DeadBodyInfo)held);
             }
             // Something else took over (it was hit in its hole, say): it never comes out to chase; it stays down.
+            TarantulaHunt.Wounded(s, td);
+            if (Time.time < td.RetreatUntil) TarantulaHunt.Heal(s, td);      // the mending runs on the clock of the stay, wherever it is (a short stay can be over before it is in its burrow)
+            if ((td.M == Mode.Hunting || Time.time < td.RetreatUntil) && td.M != Mode.Gripping && s.currentlyHeldBody == null && s.currentBehaviourStateIndex != 0) { s.SwitchToBehaviourState(0); s.targetPlayer = null; }   // hit while hunting: it keeps hunting its own way
             if ((td.M == Mode.Burrowing || td.M == Mode.Waiting) && s.currentBehaviourStateIndex != 0)
             {
                 Plugin.Log.LogInfo("Trapdoor spider: disturbed in its burrow (state " + s.currentBehaviourStateIndex + "); it stays down.");
@@ -8499,16 +8667,36 @@ namespace SpiderCocoon
                     if (td.Depth >= Plugin.TrapdoorDepth.Value - 0.01f)
                     {
                         td.M = Mode.Waiting; td.Since = Time.time;
-                        SetHidden(s, td, true);
+                        TrapdoorBurrow.B ob0;
+                        SetHidden(s, td, !TrapdoorBurrow.OpenOf(s, out ob0));
                         Plugin.Log.LogInfo("Trapdoor spider: buried, waiting.");
                     }
                     break;
+                case Mode.Hunting:
+                    if (td.Depth > 0f) td.Depth = Mathf.Max(0f, td.Depth - 3f * dt);   // climbs out of its burrow
+                    TarantulaHunt.Frame(s, td, dt);
+                    break;
                 case Mode.Waiting:
                 {
+                    TarantulaHunt.Heal(s, td);
+                    if (TarantulaHunt.ComesOut(s, td)) break;
+                    TrapdoorBurrow.B ob;
+                    if (TrapdoorBurrow.OpenOf(s, out ob))
+                    {
+                        // The open mound: it sits in the mouth (deep and out of sight only while it mends), watching. Someone in view,
+                        // or close to the mouth from any side: it charges out and hunts them as it does at night.
+                        float maxD = Plugin.TrapdoorDepth.Value;
+                        if (td.Depth < maxD) td.Depth = Mathf.Min(maxD, td.Depth + 1.4f * dt);
+                        SetHidden(s, td, Time.time < td.RetreatUntil);
+                        if (Time.time < td.CoolUntil || Time.time - td.Since < 1.5f) break;
+                        PlayerControllerB seen = TarantulaSit.Spots(s, td, ob);
+                        if (seen != null) TarantulaHunt.Charge(s, td, seen);
+                        break;
+                    }
                     Peek(s, td, dt);
                     // Someone on the trip-lines: lunge half out and grab them. It never leaves its burrow to hunt.
                     if (Time.time < td.CoolUntil) break;
-                    PlayerControllerB hit = null; float best = Plugin.TrapdoorReachMeters.Value;
+                    PlayerControllerB hit = null; float best = TrapdoorBurrow.Reach;
                     PlayerControllerB[] players = StartOfRound.Instance.allPlayerScripts;
                     for (int i = 0; i < players.Length; i++)
                     {
@@ -8543,7 +8731,7 @@ namespace SpiderCocoon
                     PlayerControllerB v = td.Target;
                     bool wasHit = s.currentBehaviourStateIndex != 0 || td.HitAt >= td.Since;
                     bool gone = v == null || v.isPlayerDead || !v.isPlayerControlled || v.inVehicleAnimation   // got into a cruiser seat: lets go
-                        || new Vector2(v.transform.position.x - s.transform.position.x, v.transform.position.z - s.transform.position.z).magnitude > Plugin.TrapdoorReachMeters.Value + 4f;
+                        || new Vector2(v.transform.position.x - s.transform.position.x, v.transform.position.z - s.transform.position.z).magnitude > TrapdoorBurrow.Reach + 4f;
                     if (wasHit || gone || Time.time - td.Since > 30f)
                     {
                         if (wasHit) { s.SwitchToBehaviourState(0); s.targetPlayer = null; }
@@ -8818,12 +9006,13 @@ namespace SpiderCocoon
                 lastLevelKey = key;
                 if (!sor.currentLevel.spawnEnemiesAndScrap) { Plugin.Log.LogInfo("Guaranteed trapdoor spiders: none on " + sor.currentLevel.PlanetName + " (no monsters there)."); return; }
                 if (TreePerch.WeatherStopsTrapdoors()) { Plugin.Log.LogInfo("Guaranteed trapdoor spiders: none today (weather)."); return; }
+                List<Vector3> spots = Plugin.TrapdoorHandPickedSpots.Value ? BurrowSpots.ForCurrentMoon() : null;
+                if (TarantulaSpider.Replaces) { PlaceTarantulas(want, spots); return; }
                 EnemyType spiderType = BunkerSpiderType.Get();
                 if (spiderType == null) { Plugin.Log.LogWarning("Guaranteed trapdoor spiders: no bunker spider type found."); return; }
                 int have = 0;
                 foreach (SandSpiderAI sp in UnityEngine.Object.FindObjectsOfType<SandSpiderAI>())
                     if (sp != null && !sp.isEnemyDead && Trapdoor.Applies(sp)) have++;
-                List<Vector3> spots = Plugin.TrapdoorHandPickedSpots.Value ? BurrowSpots.ForCurrentMoon() : null;
                 int placed = 0;
                 for (int i = have; i < want; i++)
                 {
@@ -8850,6 +9039,30 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Log.LogError("Guaranteed trapdoor spiders failed: " + e); }
         }
 
+        // The tarantulas are the trapdoor spiders: the same number, on the same spots, each making its own burrow where it appears.
+        private static void PlaceTarantulas(int want, List<Vector3> spots)
+        {
+            List<Vector3> taken = new List<Vector3>();
+            foreach (TarantulaAI a in TarantulaAI.All.Values)
+                if (a != null && !a.isEnemyDead) taken.Add(a.Home);
+            for (int i = taken.Count; i < want; i++)
+            {
+                Vector3 spot = Vector3.zero;
+                bool found = false;
+                for (int attempt = 0; attempt < 10 && !found; attempt++)
+                    found = PickSpot(spots, out spot) && !taken.Exists(t => (t - spot).sqrMagnitude < 144f);   // two burrows 12 m apart or more
+                if (!found) { Plugin.Log.LogInfo("Tarantulas: no free burrow spot left after " + taken.Count + "."); return; }
+                GameObject go = UnityEngine.Object.Instantiate(TarantulaEntity.Type.enemyPrefab, spot, Quaternion.identity);
+                Unity.Netcode.NetworkObject no = go.GetComponent<Unity.Netcode.NetworkObject>();
+                no.Spawn(true);
+                TarantulaAI placed = go.GetComponent<TarantulaAI>();
+                placed.removedPowerLevel = true;   // never added to the moon's enemy power, so its death must not take any off
+                if (RoundManager.Instance != null && RoundManager.Instance.SpawnedEnemies != null) RoundManager.Instance.SpawnedEnemies.Add(placed);
+                taken.Add(spot);
+                Plugin.Log.LogInfo("Tarantula " + taken.Count + " of " + want + " placed at " + spot.ToString("F1") + (spots != null ? " (a hand-picked spot)." : " (an automatic spot)."));
+            }
+        }
+
         // A free spot: hand-picked list in random order, or a good spot near a random outdoor AI node 40 m+ from the ship.
         internal static bool PickSpot(List<Vector3> spots, out Vector3 spot)
         {
@@ -8868,20 +9081,23 @@ namespace SpiderCocoon
                 }
             }
             for (int i = cands.Count - 1; i > 0; i--) { int j = UnityEngine.Random.Range(0, i + 1); Vector3 t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
-            foreach (Vector3 c in cands)
-            {
-                if (BurrowSite.Crowded(c, null)) continue;
-                UnityEngine.AI.NavMeshHit nh;
-                if (!UnityEngine.AI.NavMesh.SamplePosition(c, out nh, 2f, UnityEngine.AI.NavMesh.AllAreas)) continue;
-                spot = nh.position;
-                return true;
-            }
+            // (first only spots with clear ground in front for the tarantula's open mound; if there is none, any free spot)
+            for (int pass = 0; pass < 2; pass++)
+                foreach (Vector3 c in cands)
+                {
+                    if (BurrowSite.Crowded(c, null)) continue;
+                    UnityEngine.AI.NavMeshHit nh;
+                    if (!UnityEngine.AI.NavMesh.SamplePosition(c, out nh, 2f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                    if (pass == 0 && !TarantulaMound.ClearFront(null, nh.position)) { Plugin.Log.LogInfo("Tarantula burrow: the spot at " + nh.position.ToString("F1") + " has nothing clear in front of it; it looks for another."); continue; }
+                    spot = nh.position;
+                    return true;
+                }
             return false;
         }
     }
 
     // The level has finished generating (this ClientRpc runs on every game). Despite the name it starts more than trapdoors: the host
-    // places the guaranteed trapdoor spiders and the abandoned cocoons, and starts the jumping spiders' day.
+    // places the guaranteed trapdoor spiders and the abandoned cocoons (the jumping spiders' day starts in OutdoorSpawnAgainPatch).
     [HarmonyPatch(typeof(RoundManager), nameof(RoundManager.FinishGeneratingNewLevelClientRpc))]
     internal static class TrapdoorMinimumPatch
     {
@@ -8895,7 +9111,6 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer) return;
                 TrapdoorMinimum.PlaceAll();
                 AbandonedCocoons.PlaceAll();
-                JumpingSpiderSpawn.NewDay();
             }
             catch (Exception e) { Plugin.Log.LogError("Guaranteed trapdoor spiders (level loaded) failed: " + e); }
         }
@@ -8947,7 +9162,11 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.Start))]
     internal static class RunnerEnsureStartPatch
     {
-        private static void Postfix() { try { CocoonRunner.Ensure(); } catch (Exception) { } }
+        private static void Postfix()
+        {
+            try { CocoonRunner.Ensure(); } catch (Exception) { }
+            try { SafeStart.LogGameVersion(); } catch (Exception) { }
+        }
     }
 
     // Hand-picked trapdoor burrow spots, per moon (by scene name). Shipped ones in trapdoor_spots.txt next to the mod; the
@@ -9041,6 +9260,8 @@ namespace SpiderCocoon
                 if (BurrowSite.Crowded(c, s)) continue;
                 UnityEngine.AI.NavMeshHit nh;
                 if (!UnityEngine.AI.NavMesh.SamplePosition(c, out nh, 2f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                // the tarantula's open mound needs clear ground in front of its mouth: a blocked spot is passed over
+                if (!TarantulaMound.ClearFront(s, nh.position)) { Plugin.Log.LogInfo("Tarantula burrow: the spot at " + nh.position.ToString("F1") + " has nothing clear in front of it; it looks for another."); continue; }
                 if (!s.SetDestinationToPosition(nh.position, true)) continue;
                 spot = nh.position;
                 return true;
@@ -9254,10 +9475,41 @@ namespace SpiderCocoon
     // mod's DLL: one object per moving part, vertices relative to the part's joint. Worn by the jumping spider (JumpingSpiderEnemy.cs).
     internal static class JumperModel
     {
-        private sealed class Part { public Vector3 End; public bool HasEnd; public string Name, Parent; public Vector3 Joint; public List<Vector3> V = new List<Vector3>(), N = new List<Vector3>(); public List<List<int>> Subs = new List<List<int>>(); public List<string> Mats = new List<string>(); }
-        private struct Mat { public Color C; public float Smooth; }   // jumper_parts.txt also has metal and glow columns: not used by the merged model
+        private sealed class Part { public Vector3 End; public bool HasEnd; public string Name, Parent; public Vector3 Joint; public List<Vector3> V = new List<Vector3>(), N = new List<Vector3>(); public List<Vector2> UV = new List<Vector2>(); public List<List<int>> Subs = new List<List<int>>(); public List<string> Mats = new List<string>(); }
+        private struct Mat { public Color C; public float Smooth, Metal; }   // jumper_parts.txt also has a glow column: not used
         private static List<Part> parts;
         private static Dictionary<string, Mat> mats;
+        // The regal makeover (7 Dec 2026, models\jumper_regal\make_jumper_regal.py), drawn the way the Tarantula Wolf Spider is
+        // (TarantulaModel.cs, which this is taken from). jumper_parts.txt may name a painted skin ("skin jumper_skin.png", laid on by
+        // the OBJ's own texture coordinates), fur materials ("fur <material> <length>": those faces are drawn again as layers pushed
+        // out along the normals, each clipped higher by the skin's alpha, which is the strand height) and hair strips ("card
+        // <material> <picture>": flat two-sided strips cut out by their own picture, tinted by the material's colour). With none of
+        // those lines (the first model's files) it is drawn as before, from the palette.
+        private static string skinFile, cardFile; private static bool hasUV, painted;
+        private static readonly Dictionary<string, float> furLen = new Dictionary<string, float>();
+        private static readonly List<string> cardMats = new List<string>();
+        private static Texture2D skinTex, cardTex;
+        internal static int FurLayers = 2;                           // fur layers drawn (each is the furred faces again)
+        internal static float FurCutLo = 0.08f, FurCutHi = 0.92f;    // the alpha a fur layer is clipped at: innermost to outermost
+        internal static float CardCut = 0.5f;
+        internal static Color GlossTint = new Color(0.05f, 0.05f, 0.06f); internal static float GlossSmooth = 0.95f;   // the eyes and fangs (see BuildPainted)
+
+        // A picture next to the mod's DLL, read once. Null if it is missing or will not load.
+        private static Texture2D Picture(ref string file, string name, float mipBias)
+        {
+            if (file == null || !hasUV) return null;
+            string f = file; file = null;                            // one try
+            try
+            {
+                string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), f);
+                if (!System.IO.File.Exists(path)) { Plugin.Log.LogInfo("Jumping spider model: picture " + f + " not found next to the mod."); return null; }
+                Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, mipMapBias = mipBias };
+                if (!ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(path), false)) { Plugin.Log.LogInfo("Jumping spider model: could not read " + f + "."); return null; }
+                Plugin.Log.LogInfo("Jumping spider model: picture " + f + " loaded (" + t.width + " x " + t.height + ").");
+                return t;
+            }
+            catch (Exception e) { Plugin.Log.LogInfo("Jumping spider model: picture " + f + " failed (" + e.Message + ")."); return null; }
+        }
 
         // Where a part's joint is, model space.
         internal static bool JointOf(string name, out Vector3 joint)
@@ -9293,6 +9545,15 @@ namespace SpiderCocoon
             if (parts != null) return null;
             string dir = System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
             string obj = System.IO.Path.Combine(dir, "jumper_spider.obj"), txt = System.IO.Path.Combine(dir, "jumper_parts.txt");
+            // ClassicLook: the first model's files, shipped beside the newer ones. Its parts file names no skin, fur, cards or eyes, so
+            // it is drawn from the palette. Read once, like the rest of the model, so a change needs a restart.
+            bool classic = Plugin.ClassicLook.Value;
+            if (classic)
+            {
+                string cObj = System.IO.Path.Combine(dir, "jumper_classic_spider.obj"), cTxt = System.IO.Path.Combine(dir, "jumper_classic_parts.txt");
+                if (System.IO.File.Exists(cObj) && System.IO.File.Exists(cTxt)) { obj = cObj; txt = cTxt; }
+                else { classic = false; Plugin.Log.LogWarning("Jumping spider model: ClassicLook is on but the jumper_classic files are not next to the mod; using the newer model."); }
+            }
             if (!System.IO.File.Exists(obj) || !System.IO.File.Exists(txt)) return "model files not found next to the mod";
             var ci = System.Globalization.CultureInfo.InvariantCulture;
             var list = new List<Part>(); var byName = new Dictionary<string, Part>(); var mm = new Dictionary<string, Mat>();
@@ -9301,17 +9562,22 @@ namespace SpiderCocoon
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length < 2 || w[0] == "#") continue;
                 if (w[0] == "part") { Part q = new Part { Name = w[1], Parent = w[2], Joint = new Vector3(float.Parse(w[3], ci), float.Parse(w[4], ci), float.Parse(w[5], ci)) }; if (w.Length > 8) { q.End = new Vector3(float.Parse(w[6], ci), float.Parse(w[7], ci), float.Parse(w[8], ci)); q.HasEnd = true; } list.Add(q); byName[q.Name] = q; }
-                else if (w[0] == "material") mm[w[1]] = new Mat { C = new Color(float.Parse(w[2], ci), float.Parse(w[3], ci), float.Parse(w[4], ci), 1f), Smooth = float.Parse(w[5], ci) };
+                else if (w[0] == "skin") skinFile = w[1];
+                else if (w[0] == "eye" && w.Length > 7) eyeBalls.Add((new Vector3(float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci)), new Vector3(float.Parse(w[5], ci), float.Parse(w[6], ci), float.Parse(w[7], ci))));
+                else if (w[0] == "card" && w.Length > 2) { if (!cardMats.Contains(w[1])) cardMats.Add(w[1]); cardFile = w[2]; }   // (one picture for all of them)
+                else if (w[0] == "fur" && w.Length > 2) furLen[w[1]] = float.Parse(w[2], ci);
+                else if (w[0] == "material") mm[w[1]] = new Mat { C = new Color(float.Parse(w[2], ci), float.Parse(w[3], ci), float.Parse(w[4], ci), 1f), Smooth = float.Parse(w[5], ci), Metal = w.Length > 6 ? float.Parse(w[6], ci) : 0f };
             }
-            var pos = new List<Vector3>(); var nrm = new List<Vector3>();
-            Part cur = null; Dictionary<long, int> map = null; List<int> sub = null;
+            var pos = new List<Vector3>(); var nrm = new List<Vector3>(); var tex = new List<Vector2>();
+            Part cur = null; Dictionary<(int, long), int> map = null; List<int> sub = null;
             foreach (string raw in System.IO.File.ReadAllLines(obj))
             {
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length < 2) continue;
                 if (w[0] == "v") pos.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci)));
+                else if (w[0] == "vt") tex.Add(new Vector2(float.Parse(w[1], ci), float.Parse(w[2], ci)));
                 else if (w[0] == "vn") nrm.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci)));
-                else if (w[0] == "o") { byName.TryGetValue(w[1], out cur); map = new Dictionary<long, int>(); sub = null; }
+                else if (w[0] == "o") { byName.TryGetValue(w[1], out cur); map = new Dictionary<(int, long), int>(); sub = null; }
                 else if (w[0] == "usemtl" && cur != null) { sub = new List<int>(); cur.Subs.Add(sub); cur.Mats.Add(w[1]); }
                 else if (w[0] == "f" && cur != null && sub != null)
                 {
@@ -9319,9 +9585,14 @@ namespace SpiderCocoon
                     for (int k = 1; k < w.Length; k++)
                     {
                         string[] t = w[k].Split('/');
-                        int vi = int.Parse(t[0], ci) - 1, ni = int.Parse(t[2], ci) - 1;
-                        long key = vi * 1000003L + ni; int id;
-                        if (!map.TryGetValue(key, out id)) { id = cur.V.Count; map[key] = id; cur.V.Add(pos[vi]); cur.N.Add(nrm[ni]); }
+                        int vi = int.Parse(t[0], ci) - 1, ni = int.Parse(t[2], ci) - 1, ti = t[1].Length > 0 ? int.Parse(t[1], ci) - 1 : -1;
+                        // one vertex for every corner with the same place, normal and texture spot BY VALUE: the fur export gives every face
+                        // corner its own vn and vt numbers, which would make three vertices a triangle (as TarantulaModel.Load)
+                        Vector3 nn = nrm[ni]; Vector2 tt = ti >= 0 ? tex[ti] : Vector2.zero;
+                        long nk = (long)Mathf.RoundToInt(nn.x * 500f) + 512L + (((long)Mathf.RoundToInt(nn.y * 500f) + 512L) << 10) + (((long)Mathf.RoundToInt(nn.z * 500f) + 512L) << 20);
+                        long tk = (long)Mathf.RoundToInt(Mathf.Repeat(tt.x, 1f) * 8191f) + ((long)Mathf.RoundToInt(Mathf.Repeat(tt.y, 1f) * 8191f) << 13);
+                        var key = (vi, (nk << 26) | tk); int id;
+                        if (!map.TryGetValue(key, out id)) { id = cur.V.Count; map[key] = id; cur.V.Add(pos[vi]); cur.N.Add(nn); cur.UV.Add(tt); }
                         ids[k - 1] = id;
                     }
                     for (int k = 1; k + 1 < ids.Length; k++) { sub.Add(ids[0]); sub.Add(ids[k + 1]); sub.Add(ids[k]); }   // mirrored: reverse
@@ -9329,8 +9600,8 @@ namespace SpiderCocoon
             }
             int tris = 0;
             foreach (Part q in list) foreach (List<int> sm in q.Subs) tris += sm.Count / 3;
-            parts = list; mats = mm;
-            Plugin.Log.LogInfo("Jumping spider model: loaded " + list.Count + " parts, " + mm.Count + " materials, " + tris + " triangles.");
+            parts = list; mats = mm; hasUV = tex.Count > 0;
+            Plugin.Log.LogInfo("Jumping spider model: loaded " + list.Count + " parts, " + mm.Count + " materials, " + tris + " triangles" + (classic ? " (classic look)." : "."));
             return null;
         }
 
@@ -9378,12 +9649,201 @@ namespace SpiderCocoon
         private static void Reshade()
         {
             PaintPalette();
-            if (mergedMats != null && mergedMats.Length > 2 && mergedMats[2] != null && mergedMats[2].HasProperty("_EmissiveColor"))
+            if (!painted && mergedMats != null && mergedMats.Length > 2 && mergedMats[2] != null && mergedMats[2].HasProperty("_EmissiveColor"))
                 mergedMats[2].SetColor("_EmissiveColor", new Color(0.9f, 0.95f, 1f) * GlintGlow);
+        }
+
+        // A material for the painted model, from the bunker spider's: its own pictures and their switches off, ours on.
+        private static Material PaintedMat(Material template, string name, Texture pic, float smooth, float metal)
+        {
+            Material mm = template != null ? new Material(template) : new Material(Shader.Find("HDRP/Lit"));
+            mm.name = name;
+            foreach (string t in new[] { "_NormalMap", "_MaskMap", "_EmissiveColorMap", "_DetailMap" })
+                try { if (mm.HasProperty(t)) mm.SetTexture(t, null); } catch (Exception) { }
+            foreach (string key in new[] { "_MASKMAP", "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_EMISSIVE_COLOR_MAP", "_DETAIL_MAP" })
+                mm.DisableKeyword(key);
+            foreach (string t in new[] { "_BaseColorMap", "_MainTex" })
+                try { if (mm.HasProperty(t)) { mm.SetTexture(t, pic); mm.SetTextureScale(t, Vector2.one); mm.SetTextureOffset(t, Vector2.zero); } } catch (Exception) { }
+            if (mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", Color.white);
+            if (mm.HasProperty("_Smoothness")) mm.SetFloat("_Smoothness", smooth);
+            if (mm.HasProperty("_Metallic")) mm.SetFloat("_Metallic", metal);
+            if (mm.HasProperty("_EmissiveColor")) mm.SetColor("_EmissiveColor", Color.black);
+            return mm;
+        }
+
+        // Clipped by its picture's alpha at cut. Set by hand the keyword does not take; HDRP's own ValidateMaterial sets the keyword,
+        // the queue and the depth pass (TarantulaModel, tested in game 7 Dec).
+        private static void Clip(Material mm, float cut, bool twoSided)
+        {
+            mm.SetFloat("_AlphaCutoffEnable", 1f); mm.SetFloat("_AlphaCutoff", cut);
+            if (mm.HasProperty("_Cutoff")) mm.SetFloat("_Cutoff", cut);
+            if (twoSided)
+            {
+                mm.SetFloat("_DoubleSidedEnable", 1f);
+                if (mm.HasProperty("_DoubleSidedNormalMode")) mm.SetFloat("_DoubleSidedNormalMode", 0f);   // 0 = flip: the back is lit as a back
+                if (mm.HasProperty("_CullMode")) mm.SetFloat("_CullMode", 0f);
+                if (mm.HasProperty("_CullModeForward")) mm.SetFloat("_CullModeForward", 0f);
+            }
+            try { UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(mm); }
+            catch (Exception e) { Plugin.Log.LogInfo("Jumping spider model: a clipped material could not be set up (" + e.Message + ")."); }
+        }
+
+        // The eyeballs' own shader (unity\HtdEyeShader, built into the file htd_eyes next to the mod): black eyes with a reflection worked
+        // out from where they are looked at from. Without the file the painted highlights of the model are used instead.
+        internal static float EyeShine = 1f;                          // how bright that reflection is
+        internal static Color FangTint = new Color(0.30f, 0.32f, 0.36f);   // the fangs' gloss when the eyes have their own material
+        private static Shader eyeShader; private static bool eyeShaderTried; private static int eyeAt = -1;
+        private static readonly List<(Vector3 at, Vector3 facing)> eyeBalls = new List<(Vector3, Vector3)>();   // jumper_parts.txt "eye" lines
+
+        private static Shader EyeShader()
+        {
+            if (eyeShaderTried) return eyeShader;
+            eyeShaderTried = true;
+            try
+            {
+                string file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "htd_eyes");
+                if (!System.IO.File.Exists(file)) { Plugin.Log.LogInfo("Jumping spider model: [EYESHADER] no htd_eyes file, the painted highlights are used."); return null; }
+                AssetBundle b = AssetBundle.LoadFromFile(file);
+                Shader[] found = b != null ? b.LoadAllAssets<Shader>() : null;
+                if (found != null && found.Length > 0 && found[0].isSupported) eyeShader = found[0];
+                Plugin.Log.LogInfo("Jumping spider model: [EYESHADER] bundle " + (b != null) + ", shaders " + (found != null ? found.Length : 0) + ", in use " + (eyeShader != null) + ".");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Jumping spider model: [EYESHADER] could not load it (" + e.Message + "), the painted highlights are used."); }
+            return eyeShader;
+        }
+
+        // The painted model: submesh 0 the furred skin, 1 the glossy black parts (eyes, fangs), 2 the shining chelicerae, then one for
+        // every fur layer, then one for every hair strip colour, then (if the model has them) the eye highlights. The first three keep the places the palette model's three have, so the
+        // dissolve and everything else that counts on three base materials is unchanged.
+        private static void BuildPainted(Material template, Texture2D skin, Texture2D cardPic)
+        {
+            int layers = furLen.Count > 0 ? Mathf.Clamp(FurLayers, 0, 24) : 0;
+            List<string> names = new List<string>(mats.Keys); names.Sort(StringComparer.Ordinal);
+            var cards = new List<List<int>>(); foreach (string cm in cardMats) cards.Add(new List<int>());
+            var furV = new List<int>(); var furL = new List<float>(); var furTri = new List<int>();   // fur: vertex, its fur length, triangles
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var bw = new List<BoneWeight>();
+            var dull = new List<int>(); var gloss = new List<int>(); var shine = new List<int>(); var glint = new List<int>(); var binds = new Matrix4x4[parts.Count];
+            var eyes = new List<int>(); Shader eye = eyeBalls.Count > 0 ? EyeShader() : null;
+            float shineSmooth = 0.6f, shineMetal = 0.7f;
+            for (int b = 0; b < parts.Count; b++)
+            {
+                Part q = parts[b]; binds[b] = Matrix4x4.Translate(-q.Joint);
+                var map = new Dictionary<long, int>();
+                for (int sm = 0; sm < q.Subs.Count; sm++)
+                {
+                    string matName = q.Mats[sm];
+                    int ci = names.IndexOf(matName); Mat d; mats.TryGetValue(matName, out d);
+                    int cardN = cardMats.IndexOf(matName); bool isCard = cardN >= 0;
+                    if (isCard && cardPic == null) continue;          // no picture: the strips would be solid slabs, so they are left out
+                    if (eye != null && matName == "eye_glint") continue;   // the eye shader draws its own highlights
+                    bool glossy = d.Smooth >= 0.6f, metal = glossy && d.Metal >= 0.5f;
+                    if (metal) { shineSmooth = d.Smooth; shineMetal = d.Metal; }
+                    List<int> into;
+                    if (isCard) into = cards[cardN];
+                    else if (matName == "eye_glint") into = glint;
+                    else if (eye != null && matName == "eye_ring") into = eyes;
+                    else if (metal) into = shine;
+                    else if (glossy) into = gloss;
+                    else into = dull;
+                    float fl = 0f; bool furry = layers > 0 && furLen.TryGetValue(matName, out fl);   // fl stays 0 when it is not furry (TryGetValue gives 0 on a miss)
+                    foreach (int old in q.Subs[sm])
+                    {
+                        long key = old * 64L + ci; int id;
+                        if (!map.TryGetValue(key, out id))
+                        {
+                            id = v.Count; map[key] = id;
+                            v.Add(q.V[old] + q.Joint); n.Add(q.N[old]); uv.Add(q.UV[old]); bw.Add(new BoneWeight { boneIndex0 = b, weight0 = 1f });
+                            if (furry) { furV.Add(id); furL.Add(fl); }
+                        }
+                        into.Add(id);
+                        if (furry) furTri.Add(id);
+                    }
+                }
+            }
+            // the fur: every layer is the fur faces again, pushed out along their normals
+            var shells = new List<List<int>>();
+            if (furV.Count > 0)
+            {
+                var slot = new Dictionary<int, int>();
+                for (int i = 0; i < furV.Count; i++) slot[furV[i]] = i;
+                for (int l = 1; l <= layers; l++)
+                {
+                    int first = v.Count;
+                    for (int i = 0; i < furV.Count; i++) { int src = furV[i]; v.Add(v[src] + n[src] * (furL[i] * l / layers)); n.Add(n[src]); uv.Add(uv[src]); bw.Add(bw[src]); }
+                    var tri = new List<int>(furTri.Count);
+                    foreach (int id in furTri) tri.Add(first + slot[id]);
+                    shells.Add(tri);
+                }
+            }
+            Mesh m = new Mesh { name = "HungToDry_jumper" };
+            if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.boneWeights = bw.ToArray(); m.bindposes = binds;
+            int cardAt = 3 + shells.Count, cardTris = 0;
+            int lastAt = cardAt + cards.Count;                            // the eyes: their highlight patches, or with the shader the eyeballs
+            eyeAt = eyes.Count > 0 ? lastAt : -1;
+            m.subMeshCount = lastAt + (glint.Count > 0 || eyes.Count > 0 ? 1 : 0); m.SetTriangles(dull, 0); m.SetTriangles(gloss, 1); m.SetTriangles(shine, 2);
+            for (int l = 0; l < shells.Count; l++) m.SetTriangles(shells[l], 3 + l);
+            for (int c = 0; c < cards.Count; c++) { m.SetTriangles(cards[c], cardAt + c); cardTris += cards[c].Count / 3; }
+            if (glint.Count > 0) m.SetTriangles(glint, lastAt);
+            if (eyeAt >= 0)
+            {
+                m.SetTriangles(eyes, eyeAt);
+                // the eye shader needs the way each eyeball faces: it goes in the tangents, which the skinning turns with the body
+                var facing = new Vector4[v.Count];
+                foreach (int i in eyes)
+                {
+                    var best = eyeBalls[0];
+                    foreach (var b in eyeBalls) if ((b.at - v[i]).sqrMagnitude < (best.at - v[i]).sqrMagnitude) best = b;
+                    facing[i] = new Vector4(best.facing.x, best.facing.y, best.facing.z, 1f);
+                }
+                m.tangents = facing;
+            }
+            m.RecalculateBounds();
+            merged = m;
+            mergedMats = new Material[m.subMeshCount];
+            mergedMats[0] = PaintedMat(template, "HungToDry_jumper_dull", skin, 0.1f, 0f);
+            // the eyes and fangs: black with a faint mirror (GlossTint's share of what is round them). The shine is not left to the mirror:
+            // in this game's flat bright sky a stronger tint only turned the whole eye gold, cream or white, and in shade it showed nothing
+            // (13 Dec, in game). The eyes get their own shader, or without its file painted highlights (eye_glint).
+            mergedMats[1] = PaintedMat(template, "HungToDry_jumper_gloss", null, GlossSmooth, 1f);
+            if (mergedMats[1].HasProperty("_BaseColor")) mergedMats[1].SetColor("_BaseColor", eyeAt >= 0 ? FangTint : GlossTint);
+            mergedMats[2] = PaintedMat(template, "HungToDry_jumper_shine", skin, shineSmooth, shineMetal);
+            for (int l = 0; l < shells.Count; l++)
+            {
+                mergedMats[3 + l] = PaintedMat(template, "HungToDry_jumper_fur" + (l + 1), skin, 0.05f, 0f);
+                Clip(mergedMats[3 + l], Mathf.Lerp(FurCutLo, FurCutHi, (l + 1) / (float)shells.Count), false);
+            }
+            for (int c = 0; c < cards.Count; c++)
+            {
+                Material mm = PaintedMat(template, "HungToDry_jumper_" + cardMats[c], cardPic, 0.05f, 0f);
+                Clip(mm, CardCut, true);
+                Mat cm; if (mats.TryGetValue(cardMats[c], out cm) && mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", new Color(cm.C.r, cm.C.g, cm.C.b, 1f));   // its colour times the near-white picture
+                mergedMats[cardAt + c] = mm;
+            }
+            if (glint.Count > 0)
+            {
+                // the highlights: white in the light, and glowing by GlintGlow so that they still show in shade
+                Material gm = PaintedMat(template, "HungToDry_jumper_glint", null, 0.2f, 0f);
+                Mat gc; if (mats.TryGetValue("eye_glint", out gc) && gm.HasProperty("_BaseColor")) gm.SetColor("_BaseColor", gc.C);
+                if (gm.HasProperty("_EmissiveColor")) gm.SetColor("_EmissiveColor", new Color(0.9f, 0.95f, 1f) * GlintGlow);
+                mergedMats[lastAt] = gm;
+            }
+            if (eyeAt >= 0)
+            {
+                Material em = new Material(eye) { name = "HungToDry_jumper_eye" };
+                em.SetFloat("_Strength", EyeShine);
+                mergedMats[eyeAt] = em;
+            }
+            painted = true;
+            Plugin.Log.LogInfo("Jumping spider model: [EYEGLINT] " + glint.Count / 3 + " highlight triangles, glow " + GlintGlow + "; " + eyes.Count / 3 + " eyeball triangles on the eye shader, shine " + EyeShine + ".");
+            Plugin.Log.LogInfo("Jumping spider model: painted skin, one mesh of " + v.Count + " vertices: " + (dull.Count + gloss.Count + shine.Count) / 3 + " triangles, " + shells.Count + " fur layers of " + furTri.Count / 3 + ", " + cardTris + " in hair strips of " + cards.Count + " colours; " + mergedMats.Length + " materials.");
         }
 
         private static void BuildMerged(Material template)
         {
+            if (skinTex == null) skinTex = Picture(ref skinFile, "HungToDry_jumper_skin", 0f);
+            if (cardTex == null) cardTex = Picture(ref cardFile, "HungToDry_jumper_cards", -0.5f);
+            if (skinTex != null) { BuildPainted(template, skinTex, cardTex); return; }
             List<string> names = new List<string>(mats.Keys); names.Sort(StringComparer.Ordinal);
             Texture2D pal = new Texture2D(names.Count, ShadeRows, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "HungToDry_jumper_palette" };
             palette = pal; paletteNames = names; PaintPalette();
@@ -9492,9 +9952,30 @@ namespace SpiderCocoon
             if (dissolveFailed) return false;
             if (dissolveMesh != null && dissolveMats != null && dissolveMats[0] != null && dissolveMats[1] != null && dissolveMats[2] != null) return true;
             Material donor = SpiderFadePatch.FindDissolveDonor();
-            if (merged == null || mergedMats == null || palette == null || paletteNames == null || donor == null) { dissolveFailed = true; Plugin.Dbg("Jumping spider model: no dissolve (the Barber's material or the model is missing); it just disappears."); return false; }
+            if (merged == null || mergedMats == null || (!painted && (palette == null || paletteNames == null)) || donor == null) { dissolveFailed = true; Plugin.Dbg("Jumping spider model: no dissolve (the Barber's material or the model is missing); it just disappears."); return false; }
             try
             {
+                if (painted)
+                {
+                    // the painted model fades as its three base parts only (the fur layers and hair strips are left out of the fading
+                    // copy), speckled by a smaller copy of the skin with a random alpha in every pixel
+                    if (dissolveMesh == null) { Mesh d = UnityEngine.Object.Instantiate(merged); d.name = "HungToDry_jumper_dissolve"; d.subMeshCount = 3;
+                        if (eyeAt >= 0) { var t = new List<int>(merged.GetTriangles(1)); t.AddRange(merged.GetTriangles(eyeAt)); d.SetTriangles(t, 1); }   // the eyeballs fade with the fangs
+                        dissolveMesh = d; }
+                    int mip = 0; while ((skinTex.width >> mip) > 1024 && mip < skinTex.mipmapCount - 1) mip++;
+                    Color32[] sp = skinTex.GetPixels32(mip);
+                    System.Random rnd = new System.Random(12345);   // a fixed seed: the same speckle pattern on every game, every time
+                    for (int i = 0; i < sp.Length; i++) sp[i].a = (byte)rnd.Next(0, 256);
+                    Texture2D speckP = new Texture2D(skinTex.width >> mip, skinTex.height >> mip, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "HungToDry_jumper_speckle" };
+                    speckP.SetPixels32(sp); speckP.Apply(false, false);
+                    Texture2D flatP = SpiderFadePatch.FlatMask("HungToDry_jumper_flatmask");
+                    var matsP = new Material[3];
+                    for (int i = 0; i < 3; i++)
+                        matsP[i] = SpiderFadePatch.DissolveFrom(donor, mergedMats[i].name + " (dissolve)", speckP, flatP, mergedMats[i].HasProperty("_Smoothness") ? mergedMats[i].GetFloat("_Smoothness") : 0.5f);
+                    dissolveMats = matsP;
+                    Plugin.Dbg("Jumping spider model: dissolve ready (painted skin, " + speckP.width + " x " + speckP.height + " speckle).");
+                    return true;
+                }
                 int cols = paletteNames.Count, k = SpeckleCells;
                 if (dissolveMesh == null)
                 {
@@ -9578,6 +10059,8 @@ namespace SpiderCocoon
             // depth last frame, until when the spider counts as sinking, and the leg that pulls the lid shut (-1 = none yet).
             public Vector3 LidMid; public float PrevDepth, SinkUntil; public bool Pull; public int PullLeg = -1;
             public ulong Spider; // the spider this burrow belongs to (network id)
+            // the tarantula's open mound (no lid): the middle of its mouth, the way the mouth faces, its inside radius and where the spider sits (world)
+            public bool Open; public Vector3 MouthC, MouthA, Sit; public float MouthR;
         }
 
         // Lid follows the spider: at these depths the lid starts to lift (the spider's back reaches it) and is fully open.
@@ -9606,13 +10089,19 @@ namespace SpiderCocoon
             edge = Vector3.zero; burrow = null;
             if (s == null || !Plugin.TrapdoorLidFollows.Value) return false;
             B b;
-            if (!BySpider.TryGetValue(s.GetInstanceID(), out b) || b == null || b.Root == null || b.Lid == null || !b.Pull) return false;
+            if (!BySpider.TryGetValue(s.GetInstanceID(), out b) || b == null || b.Root == null || b.Lid == null || !b.Pull || b.Open) return false;
             Vector3 m = b.LidMid;
             edge = b.Lid.TransformPoint(new Vector3(m.x * 1.8f, m.y, m.z * 1.8f));
             burrow = b;
             return true;
         }
         private static readonly Dictionary<int, B> BySpider = new Dictionary<int, B>();
+        // Every game: this spider's burrow, if it is an open mound.
+        internal static bool OpenOf(SandSpiderAI s, out B b)
+        {
+            b = null;
+            return s != null && BySpider.TryGetValue(s.GetInstanceID(), out b) && b != null && b.Root != null && b.Open;
+        }
         // Round over: remove every burrow. They live in the game's permanent scene (not the moon's), so without this one
         // could still be standing when the ship lands on the next moon (combined10, review: seen still there in orbit).
         internal static void PruneGone()
@@ -9689,7 +10178,13 @@ namespace SpiderCocoon
             return m;
         }
         private static bool silkSearched;
-        internal const float Radius = 1.05f, OpenAngle = 115f; // was 0.75 (user: bigger burrow)
+        internal const float R0 = 1.05f, OpenAngle = 115f; // was 0.75 (user: bigger burrow)
+        // The whole burrow (hole, lid, tunnel, trip-lines) is built at R0 and then scaled by this (1 = the trapdoor spider's burrow;
+        // the bigger tarantula needs a bigger one). Radius is the burrow's real size in the world.
+        internal static float Scale { get { return TarantulaSpider.Replaces ? TarantulaSpider.BurrowScale : 1f; } }
+        internal static float Radius { get { return R0 * Scale; } }
+        // How far the trip-lines reach from the burrow's middle, in the world: they are drawn inside the scaled burrow, so the trigger grows with it.
+        internal static float Reach { get { return Plugin.TrapdoorReachMeters.Value * Scale; } }
 
         // Called every frame for a trapdoor spider, on every game, with how deep it is right now.
         internal static void Tick(SandSpiderAI s, float depth, bool remote = false, bool mayMove = true)
@@ -9785,7 +10280,8 @@ namespace SpiderCocoon
                     if (b.Lid != null) b.Lid.localRotation = Quaternion.Euler(-b.Angle, 0f, 0f);
                     bool owned = false;
                     foreach (B o in BySpider.Values) if (o == b) { owned = true; break; }
-                    if (b.SurfacedAt > 0f && b.Angle < 0.5f && Time.time - b.SurfacedAt > (owned ? 60f : 30f) && Time.time - b.BornAt > 10f)
+                    if (b.SurfacedAt > 0f && b.Angle < 0.5f && Time.time - b.SurfacedAt > (owned ? 60f : 30f) && Time.time - b.BornAt > 10f
+                        && !(owned && TarantulaSpider.Replaces))   // a tarantula out hunting comes back to its burrow: it stays
                     {
                         UnityEngine.Object.Destroy(b.Root); All.RemoveAt(i);
                         Plugin.Dbg("Trapdoor burrow at " + b.Pos.ToString("F1") + " filled in (the spider moved on).");
@@ -9825,29 +10321,34 @@ namespace SpiderCocoon
             GameObject root = new GameObject("HungToDry_TrapdoorBurrow");
             Vector3 n = hit.normal.y > 0.5f ? hit.normal : Vector3.up;
             root.transform.position = hit.point + n * (lift + 0.03f);
-            root.transform.rotation = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
+            // the tarantula's open mound (Matthew, 7 Dec 2026): no lid, and its mouth faces the most open way
+            bool open = TarantulaSpider.Is(s) && Plugin.TarantulaOpenBurrow.Value && TarantulaMound.Ready();
+            root.transform.rotation = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0f, open ? TarantulaMound.BestYaw(hit.point, rnd) : (float)rnd.NextDouble() * 360f, 0f);
+            root.transform.localScale = Vector3.one * Scale;
             // the ground's own texture laid flat by world position. Copying the ground mesh's own texture coordinates
             // gave an almost plain lid: on Experimentation they are stretched (u barely moves over 34 m).
             UvF = Planar(ground, root.transform);
             float ph1 = (float)rnd.NextDouble() * 6.28f, ph2 = (float)rnd.NextDouble() * 6.28f;
-            Func<float, float> rad = a => Radius * (1f + 0.05f * Mathf.Sin(3f * a + ph1) + 0.03f * Mathf.Sin(7f * a + ph2));
+            Func<float, float> rad = a => R0 * (1f + 0.05f * Mathf.Sin(3f * a + ph1) + 0.03f * Mathf.Sin(7f * a + ph2));
 
             bool model = Plugin.TrapdoorBurrowModel.Value && BurrowModel.Ready();
-            Part(root.transform, "Hole", Annulus(rad, 0f, 0.97f, 0.012f, 0.012f), black, false);
-            if (model)
+            if (open) TarantulaMound.Build(root.transform, s, PartLayers, ground, (x, z) => UV(x, z));
+            else Part(root.transform, "Hole", Annulus(rad, 0f, 0.97f, 0.012f, 0.012f), black, false);
+            if (open) { }
+            else if (model)
             {
                 // the model's earth rim; its outer edge is lowered by the ground's bumps (lift) so it meets the ground.
                 float lf = lift;
                 Part(root.transform, "Rim", BurrowModel.Build("Burrow_Rim",
-                    p => { float rr = new Vector2(p.x, p.z).magnitude / Radius; return new Vector3(p.x, p.y - lf * Mathf.Clamp01((rr - 0.97f) / 0.43f), p.z); },
+                    p => { float rr = new Vector2(p.x, p.z).magnitude / R0; return new Vector3(p.x, p.y - lf * Mathf.Clamp01((rr - 0.97f) / 0.43f), p.z); },
                     p => UV(p.x, p.z)), ground, true);
             }
             else Part(root.transform, "Lip", Annulus(rad, 0.97f, 1.4f, 0.03f, -0.08f - lift), ground, true);
-            Part(root.transform, "Silk", Annulus(rad, 0.975f, 1.025f, 0.036f, 0.034f), silk, false); // a thin silk seam (was a wide pale ring)
+            if (!open) Part(root.transform, "Silk", Annulus(rad, 0.975f, 1.025f, 0.036f, 0.034f), silk, false); // a thin silk seam (was a wide pale ring)
             // Silk trip-lines fanning out to the reach: the trigger, and a warning for sharp-eyed players.
             Material line = Plain(s, ref lineMat, new Color(0.6f, 0.58f, 0.53f));
             float reach = Plugin.TrapdoorReachMeters.Value;
-            for (int k = 0; k < 7; k++)
+            for (int k = 0; k < 7 && !open; k++)
             {
                 float a = (k + (float)rnd.NextDouble() * 0.8f) * Mathf.PI * 2f / 7f;
                 float len = reach * (0.75f + (float)rnd.NextDouble() * 0.25f); // longer lines (were 0.6-1.0 of the reach)
@@ -9856,7 +10357,8 @@ namespace SpiderCocoon
 
             GameObject hinge = new GameObject("LidHinge");
             hinge.transform.SetParent(root.transform, false);
-            if (model)
+            if (open) hinge.transform.localPosition = new Vector3(0f, 0.02f, -R0);   // no lid: only the spot, behind the mouth (the spider faces away from it)
+            else if (model)
             {
                 Vector3 hp = BurrowModel.Hinge();
                 hinge.transform.localPosition = hp;
@@ -9885,7 +10387,7 @@ namespace SpiderCocoon
                 }
                 // Underground: the tunnel, its silk lining and roots (seen by a buried victim; the ground hides them from above).
                 Material deep = Deep(ground);
-                Func<Vector3, Vector2> wallUv = p => new Vector2(Mathf.Atan2(p.z, p.x) * Radius / 3.5f, p.y / 3.5f);
+                Func<Vector3, Vector2> wallUv = p => new Vector2(Mathf.Atan2(p.z, p.x) * R0 / 3.5f, p.y / 3.5f);
                 if (BurrowModel.Has("Burrow_Tunnel")) Part(root.transform, "Tunnel", BurrowModel.Build("Burrow_Tunnel", null, wallUv), deep, false);
                 if (BurrowModel.Has("Burrow_Silk"))
                 {
@@ -9907,9 +10409,9 @@ namespace SpiderCocoon
             }
             else
             {
-                hinge.transform.localPosition = new Vector3(0f, 0.02f, -Radius);
+                hinge.transform.localPosition = new Vector3(0f, 0.02f, -R0);
                 GameObject lid = Part(hinge.transform, "Lid", Lid(rad, 0.045f, 0.02f), ground, true);
-                lid.transform.localPosition = new Vector3(0f, 0f, Radius);
+                lid.transform.localPosition = new Vector3(0f, 0f, R0);
                 Renderer lr = lid.GetComponent<Renderer>();
                 if (lr != null) lr.sharedMaterials = new[] { ground, ground };
                 // Silk lining under the lid: real web strands just below its earth underside.
@@ -9917,11 +10419,17 @@ namespace SpiderCocoon
             }
             UvF = null; PartLayers = 0u;
 
-            Vector3 lidMid = model ? -BurrowModel.Hinge() : new Vector3(0f, 0f, Radius);
+            Vector3 lidMid = model && !open ? -BurrowModel.Hinge() : new Vector3(0f, 0f, R0);
             B b = new B { Root = root, Lid = hinge.transform, Pos = hit.point, BornAt = Time.time, LastTick = Time.time, Burst = false, LidMid = new Vector3(lidMid.x, 0.02f, lidMid.z), Spider = s != null ? s.NetworkObjectId : 0UL };
+            if (open)
+            {
+                Transform rt = root.transform;
+                b.Open = true; b.MouthR = TarantulaMound.MouthR;
+                b.MouthC = rt.position + rt.rotation * TarantulaMound.MouthC; b.MouthA = rt.rotation * TarantulaMound.MouthA; b.Sit = rt.position + rt.rotation * TarantulaMound.Sit;
+            }
             All.Add(b);
             if (s.IsOwner && s.NetworkObject != null) SendPlace(s.NetworkObjectId, at);
-            Plugin.Log.LogInfo("Trapdoor burrow made at " + hit.point.ToString("F1") + (model ? " from the model" : " in code") + " (lid: " + (ground != null ? ground.name : "none") + ", silk: " + (silk != null ? silk.name : "none") + ", ground: " + (hit.collider != null ? hit.collider.name : "?") + ", texture laid flat: " + lastUvOk + ").");
+            Plugin.Log.LogInfo("Trapdoor burrow made at " + hit.point.ToString("F1") + (model ? " from the model" : " in code") + (open ? ", an open mound" : "") + " (lid: " + (ground != null ? ground.name : "none") + ", silk: " + (silk != null ? silk.name : "none") + ", ground: " + (hit.collider != null ? hit.collider.name : "?") + ", texture laid flat: " + lastUvOk + ").");
             return b;
         }
 
@@ -9988,7 +10496,7 @@ namespace SpiderCocoon
                 float d = depth[i];
                 float k;
                 if (d < 0.45f) k = 0.97f; else if (d < 1.25f) { float u = (d - 0.45f) / 0.8f; u = u * u * (3f - 2f * u); k = 0.97f + 0.73f * u; } else k = 1.7f - 0.1f * Mathf.Max(0f, d - 2.2f);
-                float r = Radius * k * 0.64f;                     // inside the strand layers (0.79 of the lining)
+                float r = R0 * k * 0.64f;                     // inside the strand layers (0.79 of the lining)
                 float ang = (a0 + i * 137.5f) * Mathf.Deg2Rad;    // spread round the wall, not in a line
                 Vector3 pos = new Vector3(Mathf.Cos(ang) * r, -d, Mathf.Sin(ang) * r);
                 Vector3 inward = new Vector3(-Mathf.Cos(ang), 0f, -Mathf.Sin(ang));
@@ -10016,7 +10524,7 @@ namespace SpiderCocoon
 
         // One repeat of the ground texture every TileMetres, whatever tiling the material has (it is divided out).
         private const float TileMetres = 3.5f;
-        private static Func<float, float, Vector2> Planar(Material m, Transform root)
+        internal static Func<float, float, Vector2> Planar(Material m, Transform root)
         {
             Vector2 til = Vector2.one;
             try
@@ -10151,7 +10659,7 @@ namespace SpiderCocoon
 
         private static readonly Dictionary<Material, Material> EarthCache = new Dictionary<Material, Material>();
         // A darker copy of the ground's material: freshly turned earth.
-        private static Material Earth(Material g)
+        internal static Material Earth(Material g)
         {
             if (g == null) return null;
             Material m;
@@ -10169,7 +10677,7 @@ namespace SpiderCocoon
             return m;
         }
 
-        private static Material GroundMaterial(RaycastHit hit, SandSpiderAI s)
+        internal static Material GroundMaterial(RaycastHit hit, SandSpiderAI s)
         {
             try
             {
@@ -10734,7 +11242,7 @@ namespace SpiderCocoon
 
         internal static bool Roams(SandSpiderAI s)
         {
-            if (s == null || Spiderling.Is(s) || PlainSpider.Is(s)) return false;
+            if (s == null || Spiderling.Is(s) || PlainSpider.Is(s) || TarantulaSpider.Is(s)) return false;
             if (TrapdoorMinimum.IsForced(s)) return false; // placed as a guaranteed trapdoor spider
             if (!Plugin.TreeStalk.Value) return false;
             Unity.Netcode.NetworkObject no = s.NetworkObject;
@@ -10742,6 +11250,8 @@ namespace SpiderCocoon
             bool outd = Cocoon.SpiderOutdoors(s);
             float pct = outd ? Plugin.StalkDirectChance.Value : Plugin.IndoorStalkChance.Value;
             if (Mix(id ^ 0x51A1CUL) % 100UL < (ulong)Mathf.RoundToInt(pct)) return true;
+            // tarantulas are the trapdoor spiders: an outdoor bunker spider that does not wait in a tree stalks.
+            if (outd && TarantulaSpider.Replaces && !TreeRoll(id)) return true;
             // in rain, storms and floods (TrapdoorNoSpawnWeather) the would-be trapdoor spiders stalk instead.
             return outd && Plugin.TrapdoorEnabled.Value && WeatherStopsTrapdoors() && !TreeRoll(id);
         }
@@ -10795,7 +11305,7 @@ namespace SpiderCocoon
 
         internal static bool Chosen(SandSpiderAI s)
         {
-            if (s == null || Spiderling.Is(s) || PlainSpider.Is(s) || !Plugin.TreeEnabled.Value || TrapdoorMinimum.IsForced(s) || Roams(s)) return false;
+            if (s == null || Spiderling.Is(s) || PlainSpider.Is(s) || TarantulaSpider.Is(s) || !Plugin.TreeEnabled.Value || TrapdoorMinimum.IsForced(s) || Roams(s)) return false;
             Unity.Netcode.NetworkObject no = s.NetworkObject;
             ulong id = no != null ? no.NetworkObjectId : (ulong)(uint)s.GetInstanceID();
             // a moon with no trees (Experimentation): a "tree" spider would only wander like a vanilla spider, so it
@@ -14962,7 +15472,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
         internal static void PruneGone(HashSet<int> alive) { Done.RemoveWhere(i => !alive.Contains(i)); }
         private static void Postfix(SandSpiderAI __instance)
         {
-            if (PlainSpider.Is(__instance)) return;
+            if (PlainSpider.Is(__instance) || TarantulaSpider.Is(__instance)) return;   // a tarantula has its own size
             try
             {
                 int pct = Plugin.TrapdoorSpiderSize.Value;
@@ -15334,7 +15844,10 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
     [HarmonyPatch(typeof(RoundManager), nameof(RoundManager.LoadNewLevel))]
     internal static class OutdoorSpawnPatch
     {
-        private static void Prefix(SelectableLevel newLevel)
+        private static void Prefix(SelectableLevel newLevel) { Apply(newLevel, true); }
+
+        // first: the level is about to load. Otherwise the list is only put right again (OutdoorSpawnAgainPatch).
+        internal static void Apply(SelectableLevel newLevel, bool first)
         {
             try
             {
@@ -15347,12 +15860,47 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
                 foreach (SpawnableEnemyWithRarity e in newLevel.OutsideEnemies) if (e != null && e.enemyType == et) { existing = e; break; }
                 if (r <= 0)
                 {
-                    if (existing != null) newLevel.OutsideEnemies.Remove(existing);
+                    // the second pass leaves the entry alone: with 0 here, a weight set in LunarConfig stays
+                    if (first && existing != null) newLevel.OutsideEnemies.Remove(existing);
                     return;
                 }
                 if (existing != null) existing.rarity = r;
                 else newLevel.OutsideEnemies.Add(new SpawnableEnemyWithRarity(et, r));
-                Plugin.Log.LogInfo("Outdoor spawning: bunker spiders can now spawn outside on '" + newLevel.PlanetName + "' (rarity " + r + ").");
+                if (first) Plugin.Log.LogInfo("Outdoor spawning: bunker spiders can now spawn outside on '" + newLevel.PlanetName + "' (rarity " + r + ").");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Outdoor spawning: " + e.Message); }
+        }
+    }
+
+    // LunarConfig has DawnLib rewrite every monster's weight from its own lists just before RefreshEnemiesList, at the end of
+    // loading a level, which wiped the outdoor weight set above (20 read 0). Put it back before the day's outdoor monsters are
+    // predicted from it.
+    [HarmonyPatch(typeof(RoundManager), nameof(RoundManager.RefreshEnemiesList))]
+    internal static class OutdoorSpawnAgainPatch
+    {
+        private static void Postfix(RoundManager __instance)
+        {
+            OutdoorSpawnPatch.Apply(__instance.currentLevel, false);
+            // the jumping spider's day is set here for the same reason: this is where LunarConfig's weight can be read
+            JumpingSpiderSpawn.NewDay();
+        }
+    }
+
+    // With LunarConfig installed, DawnLib stops the game from clearing spawn counts when outdoor spawning starts. The game has
+    // just planned the day's outdoor monsters (that counts them as spawned), so a planned bunker spider, at most 1, stayed
+    // counted and never arrived, outside or inside. Clear the count here, as the game itself would have.
+    [HarmonyPatch(typeof(RoundManager), nameof(RoundManager.PredictAllOutsideEnemies))]
+    internal static class OutdoorSpawnCountPatch
+    {
+        private static void Postfix()
+        {
+            try
+            {
+                if (Plugin.OutdoorSpawnRarity.Value <= 0f || !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(JumpingSpiderSpawn.LunarConfigGuid)) return;
+                EnemyType et = BunkerSpiderType.Get();
+                if (et == null) return;
+                et.numberSpawned = 0;
+                et.hasSpawnedAtLeastOne = false;
             }
             catch (Exception e) { Plugin.Log.LogWarning("Outdoor spawning: " + e.Message); }
         }

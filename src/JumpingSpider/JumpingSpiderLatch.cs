@@ -136,6 +136,7 @@ namespace SpiderCocoon
         // the end of the hop up
         private void Mounted()
         {
+            if (rescueState != 0) { Caught(); return; }                        // (JumpingSpiderRescue.cs)
             if (guardFor != null && !GuardMounted()) return;
             if ((Fair(victim) || StaysOnInside(victim)) && !dislodged)
             {
@@ -154,6 +155,7 @@ namespace SpiderCocoon
             PlayerControllerB p = victim;
             if (Outdoors(p)) riderOutside = p.transform.position;
             if (p != null && p.isPlayerControlled && !p.isPlayerDead && Time.deltaTime > 0f) { riderVel = Vector3.Lerp(riderVel, (p.transform.position - riderLast) / Time.deltaTime, 0.3f); riderLast = p.transform.position; }
+            if (rescueState != 0) { RescueRide(); return; }                    // on the head of someone he is rescuing: he holds on until they are down
             bool air = !beamed && p != null && p.isPlayerControlled && !p.isPlayerDead && Outdoors(p) && Airborne(p);   // beamed aboard: the host's copy of them may hang off the ship
             if (air) airAt = Time.time;
             // braced on a flying jetpack: if the player dies up there the game blows the jetpack up that same moment, before it can jump
@@ -295,6 +297,7 @@ namespace SpiderCocoon
         // every game, from LateUpdate: keep it on the head, the feet gripping the player
         private void LatchDraw()
         {
+            RescueSlow();
             ChuteDraw();
             if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !(Outdoors(victim) || SpiderPet.Is(this))) { stareW = 0f; if (legs != null) legs.LatchGrip = false; return; }
             hunker = Mathf.MoveTowards(hunker, JetOn(victim) ? 1f : 0f, Time.deltaTime * 2.5f);
