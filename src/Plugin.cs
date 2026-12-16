@@ -27,7 +27,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.21.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.21.1";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -191,6 +191,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<int> TrapdoorSpiderSize;
         internal static ConfigEntry<bool> TarantulaReplacesTrapdoor;
         internal static ConfigEntry<int> TarantulaHuntHour;
+        internal static ConfigEntry<float> TarantulaSeeStill, TarantulaSeeMoving, TarantulaSeeLight, TarantulaFeelRange, TarantulaHearVoice, TarantulaKeepRange;
         internal static ConfigEntry<bool> TarantulaTerritory;
         internal static ConfigEntry<float> TarantulaTerritoryRadius;
         internal static ConfigEntry<bool> TarantulaOpenBurrow;
@@ -585,6 +586,24 @@ namespace SpiderCocoon
             TarantulaHuntHour = Config.Bind(
                 "Trapdoor", "TarantulaHuntHour", 18,
                 new ConfigDescription("The hour on the in-game clock (24-hour, 18 = 6 PM) from which the Tarantula Wolf Spiders leave their burrows to hunt: they chase a player down, pounce and pin them, and drag them back to the burrow. 24 = they never come out.", new AcceptableValueRange<int>(6, 24)));
+            TarantulaSeeStill = Config.Bind(
+                "Trapdoor", "TarantulaSeeStill", 4f,
+                new ConfigDescription("The Tarantula Wolf Spider has very poor eyesight: it relies on body hairs and vibrations (see TarantulaFeelRange); wolf-spider eyes catch movement well, in the dark as well as by day. Metres at which it notices a player standing still in the dark. Needs a clear line of sight. The host's setting counts.", new AcceptableValueRange<float>(2f, 70f)));
+            TarantulaSeeMoving = Config.Bind(
+                "Trapdoor", "TarantulaSeeMoving", 18f,
+                new ConfigDescription("Metres at which the Tarantula Wolf Spider SEES a player who is moving (a sprinter counts 1.3 times as far, a crouching player half as far). Needs a clear line of sight.", new AcceptableValueRange<float>(2f, 70f)));
+            TarantulaSeeLight = Config.Bind(
+                "Trapdoor", "TarantulaSeeLight", 30f,
+                new ConfigDescription("Metres at which the Tarantula Wolf Spider notices a player carrying a lit torch, or with their helmet lamp on, at night. Needs a clear line of sight.", new AcceptableValueRange<float>(2f, 90f)));
+            TarantulaFeelRange = Config.Bind(
+                "Trapdoor", "TarantulaFeelRange", 15f,
+                new ConfigDescription("Its main sense. Metres at which the Tarantula Wolf Spider feels a WALKING player through the ground, with or without a line of sight (vibration). A sprinter is felt twice as far, a crouching player a fifth as far, a player standing still not at all. 0 = off.", new AcceptableValueRange<float>(0f, 40f)));
+            TarantulaHearVoice = Config.Bind(
+                "Trapdoor", "TarantulaHearVoice", 25f,
+                new ConfigDescription("Metres at which the Tarantula Wolf Spider hears a player talking on the mic (voice chat), through walls, whether they are moving or not. 0 = off.", new AcceptableValueRange<float>(0f, 60f)));
+            TarantulaKeepRange = Config.Bind(
+                "Trapdoor", "TarantulaKeepRange", 50f,
+                new ConfigDescription("Metres a hunting Tarantula Wolf Spider keeps following the player it is after once it has noticed them. It also keeps them for 5 seconds after it loses track of them.", new AcceptableValueRange<float>(5f, 100f)));
             TarantulaOpenBurrow = Config.Bind(
                 "Trapdoor", "TarantulaOpenBurrow", true,
                 "The Tarantula Wolf Spider's burrow is an open rocky mound with a raised rim and no lid. It sits in the mouth with its legs over the rim and charges out at a player it sees in front of it. Off = the old burrow with a hinged lid and silk trip-lines. The host and every player should use the same setting.");

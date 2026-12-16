@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.21.1
+A hotfix: the tarantula could pick you out from right across the map.
+
+- It no longer hunts anyone within a flat 70 m. It now sees poorly and goes mostly by vibration: your footsteps through the ground (15 m walking, 30 m sprinting, 3 m crouching, nothing when you stand still), and your voice on the mic (25 m), even through walls.
+- It sees movement at 18 m and a lit torch or helmet lamp at 30 m, with a clear line of sight. A player standing still in the dark is only seen from 4 m.
+- Once it is after someone it keeps them to 50 m. A motionless, silent player is treated like a rock while someone else nearby is moving or making noise: it will not go for them. On their own, a still player is still seen from 4 m.
+- Known gap: the tarantula doesn't yet walk round a still player, so it can end up walking right beside one.
+- New settings: `TarantulaSeeStill`, `TarantulaSeeMoving`, `TarantulaSeeLight`, `TarantulaFeelRange`, `TarantulaHearVoice`, `TarantulaKeepRange`.
+
 ## 1.21.0
 This one is mostly about a new neighbour. The trapdoor spider is gone and a tarantula has moved in.
 

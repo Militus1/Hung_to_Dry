@@ -98,6 +98,126 @@ namespace SpiderCocoon
             Plugin.Log.LogInfo("[TAIHUNT] " + why + ": it leaves home to hunt.");
         }
 
+        // What it notices (Matthew, 15 Dec 2026: tarantulas see very poorly and rely on body hairs and vibrations).
+        // - Vibration, its main sense: footsteps felt through the ground out to TarantulaFeelRange (walk 1x, sprint 2x, crouch 0.2x,
+        //   still 0). Walls do not matter.
+        // - Voice: someone talking on the mic, out to TarantulaHearVoice, through walls.
+        // - Sight: short range and needs a clear line. A still player in the dark close up, a moving one a little further, a lit torch
+        //   or helmet lamp at night furthest.
+        // Once it has someone it keeps them out to TarantulaKeepRange, and for NoticeKeep seconds after it last sensed them.
+        // [TAISENSE] in the log.
+        private const float NoticeKeep = 5f, LoudKeep = 1.5f, MoveSpeed = 1.2f;
+        private readonly Dictionary<ulong, Vector3> lastPos = new Dictionary<ulong, Vector3>();
+        private readonly Dictionary<ulong, float> lastSample = new Dictionary<ulong, float>(), speedOf = new Dictionary<ulong, float>(), lastSensed = new Dictionary<ulong, float>(), lastLoud = new Dictionary<ulong, float>();
+
+        private float SpeedOf(PlayerControllerB p)
+        {
+            ulong id = p.playerClientId;
+            Vector3 now = p.transform.position;
+            float speed = 0f, t0, prev;
+            if (lastSample.TryGetValue(id, out t0) && lastPos.ContainsKey(id))
+            {
+                float dt = Time.time - t0;
+                if (dt < 0.1f) return speedOf.TryGetValue(id, out prev) ? prev : 0f;   // sample about ten times a second at most
+                // an old sample (it was not watching this player: they were aboard, inside, or the spider was busy) says nothing about
+                // their pace now: a long gap over a long walk or a teleport would read as slow footsteps. Start again from here.
+                if (dt > 0.8f) { lastPos[id] = now; lastSample[id] = Time.time; speedOf[id] = 0f; return 0f; }
+                Vector3 step = now - lastPos[id];
+                step.y = 0f;
+                float raw = step.magnitude / dt;
+                if (raw > 10f) raw = 0f;   // faster than a sprint (8.5 m a second) is a teleport (ramp, fire exit, test kit), not footsteps
+                speed = speedOf.TryGetValue(id, out prev) ? Mathf.Lerp(prev, raw, 0.5f) : raw;
+            }
+            lastPos[id] = now;
+            lastSample[id] = Time.time;
+            speedOf[id] = speed;
+            return speed;
+        }
+
+        private static bool Lit(PlayerControllerB p)
+        {
+            if (p.helmetLight != null && p.helmetLight.enabled) return true;
+            if (p.ItemSlots != null)
+                foreach (GrabbableObject g in p.ItemSlots)
+                {
+                    FlashlightItem f = g as FlashlightItem;
+                    if (f != null && f.isBeingUsed) return true;
+                }
+            FlashlightItem u = p.ItemOnlySlot as FlashlightItem;
+            return u != null && u.isBeingUsed;
+        }
+
+        // Is this player speaking on the voice chat right now? voicePlayerState is Dissonance's VoicePlayerState (no compile-time reference
+        // to Dissonance: read through reflection and cached). TestTalker (test kit only) makes one player id count as speaking.
+        internal static int TestTalker = -1;
+        private static System.Reflection.PropertyInfo speakingProp;
+        private static readonly System.Reflection.FieldInfo voiceState = typeof(PlayerControllerB).GetField("voicePlayerState");
+        private static bool Talking(PlayerControllerB p)
+        {
+            if ((int)p.playerClientId == TestTalker) return true;
+            if (voiceState == null) return false;
+            try
+            {
+                object st = voiceState.GetValue(p);
+                if (st == null) return false;
+                if (speakingProp == null) speakingProp = st.GetType().GetProperty("IsSpeaking");
+                return speakingProp != null && (bool)speakingProp.GetValue(st, null);
+            }
+            catch { return false; }
+        }
+
+        // How far a sense reaches for this player's gait, as a multiple of the walking range.
+        private static float GaitScale(PlayerControllerB p, float sprint, float crouch)
+        {
+            if (p.isSprinting) return sprint;
+            if (p.isCrouching) return crouch;
+            return 1f;
+        }
+
+        private bool InSight(PlayerControllerB p)
+        {
+            Vector3 eye = transform.position + Vector3.up * 0.8f;
+            Vector3 head = p.gameplayCamera != null ? p.gameplayCamera.transform.position : p.transform.position + Vector3.up * 1.6f;
+            return !Physics.Linecast(eye, head, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+        }
+
+        private bool Notices(PlayerControllerB p, float d)
+        {
+            ulong id = p.playerClientId;
+            float speed = SpeedOf(p);
+            bool moving = speed > MoveSpeed, lit = Lit(p), lamp = lit && TarantulaHunt.Night(), talking = Talking(p);
+
+            // A motionless, silent player is scenery (a rock, a small tree) only while someone else is moving or making noise: while it is
+            // after a player it sensed that way a moment ago, they are never a new target. Alone, the normal short sight still finds them.
+            float loud;
+            bool scenery = !moving && !lit && !talking;
+            if (scenery && target != null && target != p && !target.isPlayerDead && lastLoud.TryGetValue(target.playerClientId, out loud) && Time.time - loud <= LoudKeep) return false;
+
+            float sightRange = moving ? Plugin.TarantulaSeeMoving.Value * GaitScale(p, 1.3f, 0.5f) : Plugin.TarantulaSeeStill.Value;
+            if (lamp) sightRange = Mathf.Max(sightRange, Plugin.TarantulaSeeLight.Value);
+
+            string how = null;
+            if (d <= sightRange && InSight(p))
+            {
+                if (lamp && d > Plugin.TarantulaSeeMoving.Value) how = "light";
+                else how = moving ? "motion" : "sight";
+            }
+            else if (talking && d <= Plugin.TarantulaHearVoice.Value) how = "voice";   // like the Eyeless Dog: someone speaking on the mic carries through walls
+            else if (moving && d <= Plugin.TarantulaFeelRange.Value * GaitScale(p, 2f, 0.2f)) how = "vibration";   // footsteps through the ground: walls do not matter
+
+            float was;
+            bool sensedLately = lastSensed.TryGetValue(id, out was) && Time.time - was <= NoticeKeep;
+            if (how != null)
+            {
+                if (!sensedLately)
+                    Plugin.Log.LogInfo("[TAISENSE] player " + id + " noticed by " + how + " at " + d.ToString("0") + " m (speed " + speed.ToString("0.0") + ", lit " + lit + ").");
+                lastSensed[id] = Time.time;
+                if (how != "sight") lastLoud[id] = Time.time;   // seen moving, lit, felt or heard: not just a still player in plain view
+                return true;
+            }
+            return p == target && (d <= Plugin.TarantulaKeepRange.Value || sensedLately);
+        }
+
         private void GoHome(string why)
         {
             Now = State.Lurk; target = null; hasGoal = false; dayCharge = false;
@@ -118,13 +238,13 @@ namespace SpiderCocoon
             bool night = TarantulaHunt.Night();
             if (night) dayCharge = false;                       // night fell during a charge: it stays out
 
-            PlayerControllerB best = null; float bd = TarantulaHunt.SeeRange;
+            PlayerControllerB best = null; float bd = float.MaxValue;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
                 if (!TarantulaHunt.Prey(this, p) || TarantulaVenom.Busy(p) || Cocoon.IsImmune(p)) continue;   // (the bite refuses the immune)
                 if (dayCharge && Vector3.Distance(p.transform.position, home) > TarantulaSit.Leash) continue;
                 float d = Vector3.Distance(p.transform.position, transform.position);
-                if (d < bd) { bd = d; best = p; }
+                if (d < bd && Notices(p, d)) { bd = d; best = p; }
             }
             if (dayCharge)
             {
