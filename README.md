@@ -69,6 +69,10 @@ If you want your mod to work with this one, there's a public API so you don't ha
 
 Planned features, known issues and past releases are on the public [Trello board](https://trello.com/b/zuv0rovF/hung-to-dry).
 
+## Questions, ideas and showing off
+
+Got a question, a suggestion, or a good Bob story? Join the [GitHub Discussions](https://github.com/Militus1/Hung_to_Dry/discussions).
+
 ## Found a bug?
 
 [Open an issue on GitHub](https://github.com/Militus1/Hung_to_Dry/issues/new/choose) and attach your log (`BepInEx/LogOutput.log` in your r2modman profile folder). Tell me your version and whether you were hosting or joining.
