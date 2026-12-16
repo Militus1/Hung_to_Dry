@@ -442,7 +442,7 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `TarantulaHuntHour` | 18 | The hour (24-hour clock, 18 = 6 PM) from which tarantulas leave their burrows to hunt. 24 = they never come out. |
 | `TarantulaSeeStill` | 4 | Metres at which a tarantula sees a player standing still. Its eyesight is poor, and it needs a clear line of sight. |
 | `TarantulaSeeMoving` | 18 | Metres at which it sees a moving player (sprinting counts 1.3 times as far, crouching half as far). Needs a clear line of sight, works the same in the dark. |
-| `TarantulaSeeLight` | 30 | Metres at which it sees a player carrying a lit torch or with their helmet lamp on, at night. Needs a clear line of sight. |
+| `TarantulaSeeLight` | 30 | Metres at which it sees a player's flashlight at night. Needs a clear line of sight. |
 | `TarantulaFeelRange` | 15 | Its main sense: metres at which it feels a walking player's footsteps through the ground, through walls. Sprinting is felt twice as far, crouching a fifth as far, standing still not at all. 0 = off. |
 | `TarantulaHearVoice` | 25 | Metres at which it hears a player talking on the mic, through walls. 0 = off. |
 | `TarantulaKeepRange` | 50 | Metres a hunting tarantula keeps following the player it is after (and for 5 seconds after it loses track of them). |
