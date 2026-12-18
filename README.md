@@ -58,6 +58,8 @@ The config file is `BepInEx/config/Militus.HungToDry.cfg`, and it shows up after
 | `TarantulaReplacesTrapdoor` | true | Turn off to get the old trapdoor spider back |
 | `TarantulaHuntHour` | 18 | When the tarantula comes out to hunt (24 = never) |
 | `ClassicLook` | false | The jumping spider's first, simpler model |
+| `FunnelWebs` | false | Work in progress: funnel web spiders in the facility walls. Turn on to try them |
+| `OwnTrapdoorSpider` | false | Work in progress: the real trapdoor spider in its burrow. Off = the tarantula holds every burrow |
 | `Consent` (under `Stats`) | Unset | Play stats: Yes or No. Unset means the main menu asks you (see Play stats) |
 
 [All the settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)

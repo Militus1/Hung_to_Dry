@@ -486,14 +486,14 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 
 | Setting | Default | What it does |
 |---|---|---|
-| `FunnelWebs` | true | Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Crew tear the victim out at the sheet (a knife is faster); a blow while it is still drawing you in makes it let go. A faint creak or click within 6 m is the only warning. Off = none. |
+| `FunnelWebs` | false | Work in progress, off by default. Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Crew tear the victim out at the sheet (a knife is faster); a blow while it is still drawing you in makes it let go. A faint creak or click within 6 m is the only warning. Off = none. |
 | `FunnelWebsPerMoon` | 2 | How many funnel web spiders are placed in the facility when a moon with an interior is landed on (placed once the level has generated; fewer if the interior has too few good wall spots; none on moons without monsters). Range 0 to 6. |
 
 ### Trapdoor spider (`[Trapdoor]`)
 
 | Setting | Default | What it does |
 |---|---|---|
-| `OwnTrapdoorSpider` | true | The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
+| `OwnTrapdoorSpider` | false | Work in progress, off by default. The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
 | `TrapdoorSpiderMoons` | Experimentation=Trapdoor,Offense=Tarantula | Which burrow spider a moon gets: a comma-separated list of Moon=Trapdoor, Moon=Tarantula or Moon=Mixed (the moon's name or part of it, any case). A moon that is not listed is Mixed: its burrows alternate, trapdoor spider first. |
 
 ### Orb weaver (`[OrbWeaver]`)

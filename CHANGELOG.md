@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.1
+A small fix on 1.22.0. The funnel web spider and the own trapdoor spider are still work in progress, so they are now off by default.
+
+- **Work in progress, off by default.** Funnel web spiders (`FunnelWebs`) and the trapdoor spider (`OwnTrapdoorSpider`) no longer spawn unless you turn them on. The tarantula holds every burrow while the trapdoor spider is off. The orb weaver stays on.
+- **If you already played 1.22.0,** your config file still says `true` for these two. BepInEx keeps the value you saved, so set `FunnelWebs` and `OwnTrapdoorSpider` to `false` in `BepInEx/config/Militus.HungToDry.cfg` (or in LethalConfig) to turn them off.
+
 ## 1.22.0
 A bigger update: new spiders, new ways to meet them, and a few fixes.
 

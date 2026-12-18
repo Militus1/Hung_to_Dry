@@ -29,7 +29,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.22.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.22.1";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -551,8 +551,8 @@ namespace SpiderCocoon
                 "Trapdoor", "TrapdoorMinimumPerMoon", 2,
                 new ConfigDescription("How many trapdoor spiders are always waiting outside on every moon (not the Company, and none in the TrapdoorNoSpawnWeather weathers). They are placed while the ship is still landing, already dug in at their burrow spots, on top of the moon's normal monsters. 0 = off. Only the host's setting matters.", new AcceptableValueRange<int>(0, 10)));
             FunnelWebs = Config.Bind(
-                "FunnelWeb", "FunnelWebs", true,
-                "Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Off = none.");
+                "FunnelWeb", "FunnelWebs", false,
+                "WORK IN PROGRESS, OFF BY DEFAULT. Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Off = none.");
             FunnelWebsPerMoon = Config.Bind(
                 "FunnelWeb", "FunnelWebsPerMoon", 2,
                 new ConfigDescription("How many funnel web spiders are placed in the facility when a moon with an interior is landed on (placed once the level has generated; fewer if the interior has too few good wall spots; none on moons without monsters).", new AcceptableValueRange<int>(0, 6)));
@@ -593,8 +593,8 @@ namespace SpiderCocoon
                 "The trapdoor spiders are burrowing tarantulas, a creature of their own, and outdoor bunker spiders only stalk or wait in trees. Off = the old trapdoor spider: an outdoor bunker spider that buries itself. Needs a restart. Needs LethalLib.");
             OrbWeaverSettings.Bind(Config);
             OwnTrapdoorSpider = Config.Bind(
-                "Trapdoor", "OwnTrapdoorSpider", true,
-                "The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow and strikes when anything touches the lid's edge. Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor.");
+                "Trapdoor", "OwnTrapdoorSpider", false,
+                "WORK IN PROGRESS, OFF BY DEFAULT. The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow and strikes when anything touches the lid's edge. Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor.");
             TrapdoorSpiderMoons = Config.Bind(
                 "Trapdoor", "TrapdoorSpiderMoons", "Experimentation=Trapdoor,Offense=Tarantula",
                 "Which burrow spider a moon gets: a comma-separated list of Moon=Trapdoor, Moon=Tarantula or Moon=Mixed (the moon's name or part of it, any case). A moon that is not listed is Mixed: its burrows alternate, trapdoor spider first.");
