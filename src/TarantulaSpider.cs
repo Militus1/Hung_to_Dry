@@ -764,12 +764,14 @@ namespace SpiderCocoon
             if (gap.magnitude > reach || (td.PounceShip && InShip(v) && !ShipReachable(v)))
             {
                 td.CoolUntil = Time.time + MissRecover;
+                Stats.Pounce(false);
                 Plugin.Log.LogInfo("Tarantula: its pounce missed player " + v.playerClientId + " (they were " + gap.magnitude.ToString("0.0") + " m from where it landed); it gathers itself.");
                 return;
             }
             // Pinned at once: a grip that is already lost. Every game then wraps the victim (Cocoon.Begin, from the grip message), and
             // the trapdoor's own flow carries the wrapped catch home and pulls it under.
             td.VictimId = (int)v.playerClientId;
+            Stats.Pounce(true);
             Plugin.Log.LogInfo("Tarantula: pins player " + td.VictimId + (td.PounceShip ? " through the ship's doors." : "."));
             TrapdoorGrip.Send(s.NetworkObjectId, td.VictimId, 1f, TrapdoorGrip.Start);
             TrapdoorGrip.Send(s.NetworkObjectId, td.VictimId, 1f, TrapdoorGrip.Lost);

@@ -16,7 +16,6 @@ namespace SpiderCocoon
         // Owner: someone it can see (by its own look-out rules) who has a big predator after them.
         private PlayerControllerB ChasedInSight()
         {
-            if (!Plugin.TarantulaTerritory.Value) return null;
             Vector3 eye = transform.position + Vector3.up * 1.0f + transform.forward * 1.5f, ahead = transform.forward;
             if (den != null) { eye = MouthCentre + MouthAxis * 0.4f; ahead = den.transform.forward; }
             ahead.y = 0f;
@@ -32,7 +31,8 @@ namespace SpiderCocoon
                     if (Mathf.Abs(to.y) > 5f || Vector3.Angle(ahead, flat) > TarantulaSit.SeeHalfAngle) continue;
                     if (Physics.Linecast(eye, chest, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
                 }
-                if (TarantulaTerritory.Chased(p)) return p;
+                if (Plugin.TarantulaTerritory.Value && TarantulaTerritory.Chased(p)) return p;
+                if (Menacing(p, d)) { WaryOfWeapon(p); return p; }
             }
             return null;
         }
@@ -41,6 +41,7 @@ namespace SpiderCocoon
         {
             PlayerControllerB p = ChasedInSight();
             if (p == null) return false;
+            threatFace = p;
             alert = 0f; standUntil = Time.time + StandFor;
             SetPhase(Attack.Threat);
             Plugin.Log.LogInfo("[TAISTAND] player " + p.playerClientId + " comes with a predator after them: it holds its burrow.");
@@ -49,7 +50,11 @@ namespace SpiderCocoon
 
         private void HoldGround()
         {
-            if (stunNormalizedTimer <= 0f && ChasedInSight() != null) standUntil = Time.time + StandFor;
+            if (stunNormalizedTimer <= 0f)
+            {
+                PlayerControllerB again = ChasedInSight() ?? Menaced();
+                if (again != null) { standUntil = Time.time + StandFor; threatFace = again; }
+            }
             if (stunNormalizedTimer <= 0f && Time.time < standUntil) return;
             Plugin.Log.LogInfo("[TAISTAND] it settles back down.");
             EndAttack(1f);

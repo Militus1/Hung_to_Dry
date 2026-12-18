@@ -15,6 +15,7 @@ namespace SpiderCocoon
         internal const int TestedGameVersion = 81;
 
         private static readonly List<string> failed = new List<string>();
+        internal static IEnumerable<string> FailedParts { get { return failed; } }
         private static int patchClasses;
         private static bool versionLogged;
 

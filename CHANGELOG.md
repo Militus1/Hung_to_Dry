@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.22.0
+A bigger update: new spiders, new ways to meet them, and a few fixes.
+
+- **Funnel web spiders.** A spider that lines a tunnel against a facility wall with silk and waits behind a hanging sheet. Brush the sheet and it comes out. Settings: `FunnelWebs`, `FunnelWebsPerMoon`.
+- **Own trapdoor spider.** A real burrow spider that waits under a hinged lid and strikes when anything touches the lid's edge. Settings: `OwnTrapdoorSpider`, `TrapdoorSpiderMoons`.
+- **Orb weaver.** Hangs webs in the tall rooms and wraps a player in silk. Settings: `OrbWeaverEnabled` and related `OrbWeaver*` settings, and `OrbWebVisibility` for how easy the web is to see.
+- **Tarantula Wolf Spider.** It now hunts a player on their own and slinks away from groups (`TarantulaLonersOnly`, `TarantulaGroupRadius`). A player holding a weapon makes it rear up (`TarantulaWeaponFear`, `TarantulaWeaponRange`). It may go for a group later in the day (`TarantulaLateBoldness`). The time it holds a bitten player before it eats them is set by `TarantulaHoldSeconds` and `TarantulaHoldSoloSeconds`.
+- **Spider plushie.** A rare scrap, a big two-handed plush of Bob. Squeeze it for a squeak. A jumping spider that sees someone holding one stops and waves. Needs DawnLib. Settings: `SpiderPlushie`, `SpiderPlushieRarity`.
+- **Bob.** He looks at cats that meow (`JumpingSpiderCatMeows`, `JumpingSpiderCatCooldown`), glances at scrap, furniture, doors and lights when idle, touches a player's hand with a palp tip now and then, and hisses at a mimic door (`MimicHiss`).
+- **Camera.** While you are cocooned the view is fixed; `WrappedLookRange` sets how far the mouse may turn it.
+- **Beanie's Enemy Variants.** Its Lepocanth and Oiler leave wrapped players alone.
+- **Play stats (optional, off until you say yes).** See the Play stats section in the README. Setting: `Stats > Consent`.
+- **Fixes.** The orb weaver stands in a place it can reach on the navmesh, so its web no longer fails on a pit point.
+
 ## 1.21.1
 A hotfix: the tarantula could pick you out from right across the map.
 

@@ -618,7 +618,7 @@ namespace SpiderCocoon
             {
                 // rearing up: both front legs thrown up and apart, quivering
                 // (RearUp, against a jumping spider: higher and wider still, quivering harder)
-                float q = 1f + 2f * RearUp;
+                float q = 1f + 0.5f * RearUp;   // (was 1 + 2 x RearUp: Matthew, 18 Dec 2026, "legs are a bit too shakey")
                 // (against a jumping spider, RearUp: higher still, straight up in the leg's own line from its hip, with no twist at any
                 // joint. Matthew, 7 Dec 2026)
                 float e = RearUp * RearUp * (3f - 2f * RearUp);
@@ -629,7 +629,7 @@ namespace SpiderCocoon
             {
                 // (15 Dec 2026, Matthew: threat pose legs too high, brought down ~20%: front Y 1.62/1.78 -> 1.30/1.42, second pair Y 1.55 -> 1.25) reared right up at a jumping spider: the second pair comes up as well, wider than the first, quivering with it
                 float e = RearUp * RearUp * (3f - 2f * RearUp);
-                Vector3 high = new Vector3(Mathf.Sign(l.Toe.x) * (Rear2X + 0.04f * Mathf.Sin(Time.time * 41f + l.Toe.x * 7f)), Rear2Y + 0.06f * Mathf.Sin(Time.time * 49f + 1.3f), Rear2Z);
+                Vector3 high = new Vector3(Mathf.Sign(l.Toe.x) * (Rear2X + 0.02f * Mathf.Sin(Time.time * 41f + l.Toe.x * 7f)), Rear2Y + 0.03f * Mathf.Sin(Time.time * 49f + 1.3f), Rear2Z);
                 foot = Vector3.Lerp(foot, high, TellW * e);
             }
             if (AirW > 0f)

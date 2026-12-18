@@ -32,7 +32,7 @@ If a client is on a different version from the host, the client and the host bot
 - Boom Variants' other spiders (Garnice, Velvet, Palnij and the Kabos) run on Boom's own code, so I leave them alone. Velvet's webs don't hold someone who's already wrapped.
 - The jumping spider can get around [Wider Ship Mod](https://thunderstore.io/c/lethal-company/p/mborsh/Wider_Ship_Mod/) and [2 Story Ship](https://thunderstore.io/c/lethal-company/p/MelanieMelicious/MelanieMelicious_2_sToRy_ShIp__works_w_Wider_Ship_Mod/), and ride on top of the Company Cruiser.
 - [Fair AI](https://thunderstore.io/c/lethal-company/p/TheFluff/FairAI/) turrets won't shoot wrapped players, same as the normal turrets.
-- Arachnophilia and SpiderPositionFix work alongside this mod. Their spider changes are adjusted so wrapping, hanging and the special spiders still behave.
+- Other spider mods, such as SpiderPositionFix, work alongside this mod. Their spider changes are adjusted so wrapping, hanging and the special spiders still behave.
 - [LunarConfig](https://thunderstore.io/c/lethal-company/p/Crafty/LunarConfig/) works with it. If you change the jumping spider's spawn weight on a moon (from 30) or its Max Count (from 3) there, your number is used, and a changed weight also skips the daily spawn chance.
 - Please don't use it with LethalBots. The two don't work together.
 
@@ -58,8 +58,19 @@ The config file is `BepInEx/config/Militus.HungToDry.cfg`, and it shows up after
 | `TarantulaReplacesTrapdoor` | true | Turn off to get the old trapdoor spider back |
 | `TarantulaHuntHour` | 18 | When the tarantula comes out to hunt (24 = never) |
 | `ClassicLook` | false | The jumping spider's first, simpler model |
+| `Consent` (under `Stats`) | Unset | Play stats: Yes or No. Unset means the main menu asks you (see Play stats) |
 
 [All the settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)
+
+## Play stats (optional)
+
+The first time you start the game with this version, a box on the main menu asks if you want to share anonymous play stats with me, so I can tune the spiders. Nothing is recorded or sent unless you press **Yes**. The mod works the same either way.
+
+If you say yes, it sends one small summary after each day: the mod and game version, moon, weather, how long the day lasted, group size and whether you were the host; which kinds of spider showed up and which caught people; rescues and deaths while wrapped; tarantula pounces that hit or missed; a few things the jumping spider did; this mod's errors (which part of the code, not the error text) and your frame times; which of the mods it has extra support for are installed; and which of this mod's settings you've changed, with the value for switches, numbers and choices.
+
+It doesn't send your name, Steam ID or any other ID, where anyone was standing, chat or anything you typed. It goes to a Google Sheet of mine. Like any web request, Google sees your IP address; it isn't put in the sheet.
+
+A copy of everything sent is kept in `BepInEx/config/HungToDry-stats/sent/` so you can read it. You can change your answer any time with **Stats > Consent** in the config or LethalConfig. The answer is yours alone: the host's settings don't change it, and a modpack's config can't say yes for you.
 
 ## For modders
 

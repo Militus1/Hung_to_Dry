@@ -376,7 +376,7 @@ namespace SpiderCocoon
         // ---- the other games ----
         internal const string MoveName = "HungToDry.TarantulaAIMove";
         private const float SendEvery = 0.05f, PlayBehind = 0.12f;
-        private struct Snap { public float T; public Vector3 P; public float Yaw; public byte Feel; public Attack Phase; public bool Tired; public byte Carried; public byte Roar; }
+        private struct Snap { public float T; public Vector3 P; public float Yaw; public byte Feel; public Attack Phase; public bool Tired; public byte Carried; public byte Roar; public byte Post; }
         private readonly List<Snap> snaps = new List<Snap>();
         private float nextSend;
 
@@ -388,7 +388,7 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2) return;
                 using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(32, Unity.Collections.Allocator.Temp))
                 {
-                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y); w.WriteValueSafe(feelCode); w.WriteValueSafe((byte)((byte)Phase | (Tired ? 0x80 : 0))); w.WriteValueSafe(carriedId); w.WriteValueSafe(roarCount); w.WriteValueSafe((byte)ApiActivity); w.WriteValueSafe((byte)Mathf.Clamp(enemyHP, 0, 255));
+                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y); w.WriteValueSafe(feelCode); w.WriteValueSafe((byte)((byte)Phase | (Tired ? 0x80 : 0) | PostureBits())); w.WriteValueSafe(carriedId); w.WriteValueSafe(roarCount); w.WriteValueSafe((byte)ApiActivity); w.WriteValueSafe((byte)Mathf.Clamp(enemyHP, 0, 255));
                     nm.CustomMessagingManager.SendNamedMessageToAll(MoveName, w, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
                 }
             }
@@ -403,7 +403,7 @@ namespace SpiderCocoon
                 TarantulaAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
                 a.apiDoing = doing; a.apiHp = hp;
-                a.snaps.Add(new Snap { T = Time.time, P = p, Yaw = yaw, Feel = feel, Phase = (Attack)(phase & 0x7F), Tired = (phase & 0x80) != 0, Carried = carried, Roar = roar });
+                a.snaps.Add(new Snap { T = Time.time, P = p, Yaw = yaw, Feel = feel, Phase = (Attack)(phase & 0x0F), Tired = (phase & 0x80) != 0, Post = (byte)(phase & 0x30), Carried = carried, Roar = roar });
                 if (a.snaps.Count > 40) a.snaps.RemoveAt(0);
             }
             catch (Exception e) { Plugin.Log.LogWarning("TarantulaAI movement message failed: " + e.Message); }
@@ -416,7 +416,7 @@ namespace SpiderCocoon
             float t = Time.time - PlayBehind;
             while (snaps.Count > 2 && snaps[1].T <= t) snaps.RemoveAt(0);
             Snap a = snaps[0];
-            Vector3 p = a.P; float yaw = a.Yaw; feelCode = a.Feel; SetPhase(a.Phase); tiredRemote = a.Tired; carriedId = a.Carried; HearRoar(a.Roar);
+            Vector3 p = a.P; float yaw = a.Yaw; feelCode = a.Feel; SetPhase(a.Phase); tiredRemote = a.Tired; postureRemote = a.Post; carriedId = a.Carried; HearRoar(a.Roar);
             if (snaps.Count > 1 && t > a.T)
             {
                 Snap b = snaps[1];
@@ -469,11 +469,12 @@ namespace SpiderCocoon
             float k = 1f - Mathf.Exp(-LeanQuick * dt);
             lift = Mathf.Lerp(lift, wantLift, k); pitch = Mathf.Lerp(pitch, wantPitch, k); roll = Mathf.Lerp(roll, wantRoll, k);
             Weight(dt); Room(dt);
+            float stand = StandHigh + Posture(dt);
             if (InFight) surge = swing = brace = 0f;      // (the fight has its own poses)
             float leap = AttackPose(dt);
-            if (legs != null) { legs.Brace = brace; legs.Squeeze = squeeze; legs.Stance = stance; legs.BodyGround = bodyGround; legs.StandHigh = StandHigh; legs.GroundRay = FootRays; legs.FrontFeel = FrontFeelers; legs.JointSpeed = JointSpeed; legs.JointEase = JointEase; }      // the feet reach that much further down, so they stay on the ground under the raised body
-            model.transform.localPosition = new Vector3(0f, leap + lift + (StandHigh - BraceCrouch * brace - SqueezeCrouch * squeeze - TarantulaHunt.TiredCrouch * TiredWeight(dt)) * TarantulaModel.WearScale, flickPush);
-            model.transform.localRotation = Quaternion.Euler(pitch + surge + flickPitch - RearAngle * rearW + ChewPose(), 0f, roll + swing);
+            if (legs != null) { legs.Brace = brace; legs.Squeeze = squeeze; legs.Stance = stance; legs.BodyGround = bodyGround; legs.StandHigh = stand; legs.GroundRay = FootRays; legs.FrontFeel = FrontFeelers; legs.JointSpeed = JointSpeed; legs.JointEase = JointEase; }      // the feet reach that much further down, so they stay on the ground under the raised body
+            model.transform.localPosition = new Vector3(0f, leap + lift + (stand - BraceCrouch * brace - SqueezeCrouch * squeeze - TarantulaHunt.TiredCrouch * TiredWeight(dt)) * TarantulaModel.WearScale, flickPush);
+            model.transform.localRotation = Quaternion.Euler(pitch + surge + flickPitch - RearAngle * rearW + ChewPose() + tellPitch, 0f, roll + swing + tellRoll);
             FeelPose(dt);
             SitPose(dt);
             SpiderFight.Pose(this, model.transform, legs);

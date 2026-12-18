@@ -35,8 +35,9 @@ namespace SpiderCocoon
             nextStepSound = Time.time + StepSoundGap;
             AudioClip clip = stepLike.footstepSFX[UnityEngine.Random.Range(0, stepLike.footstepSFX.Length)];
             stepAudio.pitch = UnityEngine.Random.Range(0.6f, 1.2f) * Mathf.Clamp(Plugin.TarantulaFootstepPitch.Value, 0.3f, 1f);
-            stepAudio.PlayOneShot(clip, StepSoundVolume);
-            WalkieTalkie.TransmitOneShotAudio(stepAudio, clip, StepSoundVolume);
+            float volume = StepSoundVolume * Mathf.Lerp(1f, StalkStepVolume, stalkW);   // creeping low: much quieter
+            stepAudio.PlayOneShot(clip, volume);
+            WalkieTalkie.TransmitOneShotAudio(stepAudio, clip, volume);
 
             stepsHeard++;
             if (LegLog && Time.time >= stepLogAt)

@@ -1,5 +1,5 @@
 // What the jumping spider does while it is not walking anywhere: it breathes, its pedipalps drift and now and then drum quickly, its fangs
-// work a little; and when a player stands in front of it, it tips back to look up at them and waves one front leg. Every game works this
+// work a little; now and then it touches the tips of its pedipalps together; and when a player stands in front of it, it tips back to look up at them and waves one front leg. Every game works this
 // out for itself from where the spider and the players are (nothing is sent). The legs are in JumpingSpiderLegs.cs.
 // The pose numbers in this file (angles, lengths, timings) are hand-set to look right in game; they are not taken from the game.
 using GameNetcodeStuff;
@@ -30,7 +30,7 @@ namespace SpiderCocoon
         // set by the spider every frame (JumpingSpiderAttack.cs)
         internal bool Greet;                                   // the host says so (it keeps the greeting cooldown)
         internal bool NoWave;                                  // greeting someone for the first time: it looks up but does not wave (the host says so)
-        internal bool Calm = true, Telling, Air, Aiming; internal float AirT, LandedFor = -1f;
+        internal bool Calm = true, Telling, Air, Aiming, Reach; internal float AirT, LandedFor = -1f;   // Reach: rearing to reach a fingertip (JumpingSpiderTouch.cs): no tremble
         internal Vector2 AirDir = new Vector2(0f, 1f);         // the way a leap goes in the body's terms (x right, y ahead): sideways and backwards leaps (JumpingSpiderSideways.cs)
         internal static float AirRoll = 18f;                   // degrees a sideways leap leans the body (the side it left up, then down)
         private float airRoll;
@@ -53,9 +53,26 @@ namespace SpiderCocoon
         internal bool Loaf;                                    // loafing in the hammock: legs folded in against it, body still (JumpingSpiderHammock.cs)
         internal static float LoafLow = 0.16f;                 // how much lower it sits (model units)
         private float loafW;
+        // the palp touch (Matthew, 16 Dec 2026: "bob will occasionally touch the tips of his palps together"): while it sits idle, now and
+        // then the two pedipalps swing in until their tips meet, part a little twice and meet again. It is timed from the server's clock and
+        // the network id, so every game sees the same touch at the same moment. One in each TouchEvery seconds, 0.5 to 1.5 of that apart.
+        internal static float TouchEvery = 30f, TouchFor = 1.8f;
+        internal static float TouchX = 0.185f, TouchY = -0.357f, TouchZ = 0.36f;     // where each tip goes, from its joint (model units): inward, up, ahead
+        private readonly ulong id;
+        private float touchW; private long touched = -1;
         internal bool Sad;                                     // missing its favourite crewmate: low, nose down, tail down, pedipalps and front legs tucked (JumpingSpiderFavourite.cs)
         internal static float SadDroop = 14f, SadLow = 0.12f, SadTail = 18f;   // degrees nose down, how much lower (model units), degrees tail down
         private float sadW;
+        // idle glances (Matthew, 17 Dec 2026, from a real jumping spider video: it looks about at random, the body twisting to face what it looks at, little
+        // pedipalp twitches). While it sits idle, every GlanceEvery seconds it picks something to look at: a crewmate close by, a direction off to one side,
+        // or straight ahead (or it keeps its last look); the body twists over its planted feet (the hips swing) and the tail counter-turns. The pick comes from the server's clock, the
+        // network id and the crew list, so every game sees the same glance (nothing is sent). Twitches work the same way.
+        internal static float GlanceEvery = 2.2f, GlanceMax = 36f, GlanceTurn = 190f, GlanceRange = 14f, GlanceRoll = 0.12f, TwitchEvery = 0.8f, TwitchFor = 0.22f, TwitchChance = 0.4f;
+        private float glW, glYaw, glPitch, glTargetYaw, glTargetPitch, glRoll; private long glSlot = -1; private Transform glTarget; private float glAimHeight; private string glName;
+        private readonly System.Collections.Generic.Dictionary<ulong, Vector3> seenAt = new System.Collections.Generic.Dictionary<ulong, Vector3>();
+        private readonly System.Collections.Generic.Dictionary<ulong, float> pace = new System.Collections.Generic.Dictionary<ulong, float>();
+        internal static float MovingSpeed = 1.2f;       // m/s: an enemy this quick counts as a moving thing worth a look
+        private float twL, twR;
         private float studyW, studyRoll, studyTo, studyNext;
         private Vector3 lastPos; private bool started;
         internal Transform Carrier;                            // what it stands on, if that moves (the ship)
@@ -70,7 +87,7 @@ namespace SpiderCocoon
 
         internal SpiderLife(Transform model, SpiderLegs legs, ulong id)
         {
-            this.model = model; this.legs = legs; offset = (id % 97) * 0.731f;   // from the network id: the same on every game, different per spider
+            this.model = model; this.legs = legs; this.id = id; offset = (id % 97) * 0.731f;   // from the network id: the same on every game, different per spider
             foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
             {
                 if (t.name == "body") body = t; else if (t.name == "abdomen") abdomen = t;
@@ -108,7 +125,7 @@ namespace SpiderCocoon
             airRoll = Mathf.MoveTowards(airRoll, Air ? Mathf.Lerp(AirRoll, -AirRoll * 0.8f, AirT) * -AirDir.x : 0f, 220f * dt);   // a sideways leap: the side it left up, then down
             float dip = LandedFor >= 0f ? Mathf.Sin(Mathf.Clamp01(LandedFor / 0.35f) * Mathf.PI) * 0.16f : 0f;
             aimW = Mathf.MoveTowards(aimW, Aiming ? 1f : 0f, (Air ? 12f : 4f) * dt);      // crouching before a hop
-            float tremble = Telling ? 0.012f * Mathf.Sin(Time.time * 55f) : 0.006f * Mathf.Sin(Time.time * 47f) * thE;
+            float tremble = Telling && !Reach ? 0.012f * Mathf.Sin(Time.time * 55f) : 0.006f * Mathf.Sin(Time.time * 47f) * thE;
             wave = Mathf.MoveTowards(wave, waving ? 1f : 0f, 3.2f * dt);
 
             // breathing, and the quick drumming of the pedipalps now and then
@@ -178,7 +195,10 @@ namespace SpiderCocoon
             if (eatW > 0f || joyW > 0f) drum *= 1f - Mathf.Max(eatW, joyW);
             Vector3 joyShift = new Vector3(JoySide * Mathf.Sin(joyPhase * 0.5f), JoyUp * Mathf.Sin(joyPhase), 0f) * joyE;
             body.localPosition = bodyRest + joyShift + Vector3.down * (SpiderLegs.Crouch - bob + dip + 0.07f * tellW - ThreatRise * thE + 0.15f * aimW + (TrunkRadius > 5f ? WallDown : PerchDown) * perchW + Duck + SadLow * sadE) + shift + dShift + Vector3.right * (tremble + 0.05f * thBeat * thE);
-            body.localRotation = Quaternion.Euler(-pitch + 2.2f * beat * wave * live - dBody.x - StudyUp * sW + SadDroop * sadE + 5f * eatE, yaw + dBody.y, roll + dBody.z + studyRoll * sW + JoyRoll * Mathf.Sin(joyPhase * 0.5f) * joyE);
+            bool glIdle = !walking && still > 0.5f && Calm && !(Telling || Aiming || Air || Holding || Latched || Threat || Perched || Sad || Eating || Study || waving || greeting || Loaf) && Dance == SpiderDancing.None;
+            Glance(glIdle, dt);
+            Twitch(glIdle);
+            body.localRotation = Quaternion.Euler(-pitch - glPitch + 2.2f * beat * wave * live - dBody.x - StudyUp * sW + SadDroop * sadE + 5f * eatE, yaw + dBody.y + glYaw, roll + dBody.z + glRoll + studyRoll * sW + JoyRoll * Mathf.Sin(joyPhase * 0.5f) * joyE);
             loafW = Mathf.MoveTowards(loafW, Loaf && !Air ? 1f : 0f, 1.5f * dt);
             float loafE = loafW * loafW * (3f - 2f * loafW);
             if (loafE > 0f)
@@ -186,7 +206,7 @@ namespace SpiderCocoon
                 body.localPosition = Vector3.Lerp(body.localPosition, bodyRest + Vector3.down * (SpiderLegs.Crouch + Duck + LoafLow), loafE);
                 body.localRotation = Quaternion.Slerp(body.localRotation, Quaternion.identity, loafE);
             }
-            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * latchW * (1f - thE) - SadTail * sadE, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y, -roll * 0.5f + dTail.z);
+            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * latchW * (1f - thE) - SadTail * sadE, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y - glYaw * 0.55f, -roll * 0.5f + dTail.z);
             if (legs != null) { legs.DanceW = danceW * danceW * (3f - 2f * danceW); legs.DanceKind = danceKind; legs.DanceT = danceT; legs.Room = Mathf.Clamp01(Room); }
             holdW = Mathf.MoveTowards(holdW, Holding ? 1f : 0f, 5f * dt);
             latchW = Mathf.MoveTowards(latchW, Latched ? 1f : 0f, 6f * dt);
@@ -194,6 +214,9 @@ namespace SpiderCocoon
             float palpWork = 9f * Mathf.Sin(Time.time * 9f);
             Palp(palpL, t, 0f, drum, walking, -PalpApart * holdW - ThreatPalpApart * thE + 9f * eatE, PalpUp * latchW + ThreatPalpUp * thE + (16f + palpWork) * eatE);
             Palp(palpR, t, Mathf.PI, drum, walking, PalpApart * holdW + ThreatPalpApart * thE - 9f * eatE, PalpUp * latchW + ThreatPalpUp * thE + (16f - palpWork) * eatE);
+            if (twL > 0f && palpL != null) palpL.localRotation *= Quaternion.Euler(-14f * twL, 6f * twL, 0f);
+            if (twR > 0f && palpR != null) palpR.localRotation *= Quaternion.Euler(-14f * twR, -6f * twR, 0f);
+            PalpTouch(!walking && still > 1f && Calm && !(Telling || Aiming || Air || Holding || Latched || Threat || Perched || Sad || Eating || Study || waving) && Dance == SpiderDancing.None, dt);
             Vector3 tuck = Vector3.one * Mathf.Lerp(1f, PalpTuck, Mathf.Max(latchW, sadE));
             if (palpL != null) palpL.localScale = tuck;
             if (palpR != null) palpR.localScale = tuck;
@@ -206,6 +229,107 @@ namespace SpiderCocoon
             if (legs != null) { legs.Wave = wave * wave * (3f - 2f * wave); legs.WaveClock = t; legs.Greeting = g; legs.TellW = tellW; legs.ThreatW = thE; legs.ThreatBeat = thBeat; legs.AirW = airW; legs.AirDir = AirDir; legs.LatchW = latchW; legs.SadW = sadE; legs.EatW = eatE; legs.LoafW = loafE; }
         }
 
+        private static ulong Mix(ulong a, ulong b)
+        {
+            ulong x = a * 0x9E3779B97F4A7C15UL + b * 0xC2B2AE3D27D4EB4FUL; x ^= x >> 29; x *= 0xBF58476D1CE4E5B9UL; x ^= x >> 32; return x;
+        }
+
+        private static double Clock(ulong id)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            return (nm != null ? nm.ServerTime.Time : Time.time) + id % 97 * 1.9;
+        }
+
+        // Looks about while it sits idle: see the fields' note.
+        private void Glance(bool idle, float dt)
+        {
+            glW = Mathf.MoveTowards(glW, idle ? 1f : 0f, 2.5f * dt);
+            if (glW <= 0f) { glYaw = glPitch = glRoll = glTargetYaw = glTargetPitch = 0f; glSlot = -1; glTarget = null; return; }
+            long slot = (long)(Clock(id) / GlanceEvery);
+            if (slot != glSlot)
+            {
+                glSlot = slot; ulong h = Mix((ulong)slot, id);
+                float pick = (h & 0xFF) / 255f;
+                if (pick < 0.25f) { glTarget = null; glTargetYaw = glTargetPitch = 0f; }      // looks straight ahead a moment
+                else if (pick >= 0.40f)
+                {
+                    glTarget = null;
+                    var near = new System.Collections.Generic.List<Transform>(); var names = new System.Collections.Generic.List<string>(); var heights = new System.Collections.Generic.List<float>();
+                    StartOfRound sor = StartOfRound.Instance;
+                    float r2 = GlanceRange * GlanceRange;
+                    if (sor != null)
+                        foreach (PlayerControllerB p in sor.allPlayerScripts)
+                        {
+                            if (p == null || !p.isPlayerControlled || p.isPlayerDead || (p.transform.position - model.position).sqrMagnitude >= r2) continue;
+                            near.Add(p.transform); names.Add(p.playerUsername); heights.Add(1.4f);
+                            if (p.isSprinting) { near.Add(p.transform); names.Add(p.playerUsername + " (running)"); heights.Add(1.4f); }      // running is noisy: twice as likely
+                        }
+                    RoundManager rm = RoundManager.Instance;
+                    if (rm != null)
+                        foreach (EnemyAI e in rm.SpawnedEnemies)       // moving things: anything else that runs about close by
+                        {
+                            if (e == null || e.isEnemyDead || model.IsChildOf(e.transform) || (e.transform.position - model.position).sqrMagnitude >= r2 || !Moving(e)) continue;
+                            near.Add(e.transform); names.Add(e.GetType().Name); heights.Add(0.6f);
+                        }
+                    int n = near.Count; int k = (int)((h >> 8) % (ulong)(n + 2));
+                    if (k < n) { glTarget = near[k]; glName = names[k]; glAimHeight = heights[k]; }
+                    else
+                    {   // somewhere off to one side or the other, a little above or below
+                        glTargetYaw = (((h >> 24) & 0xFF) / 255f * 2f - 1f) * GlanceMax; glTargetPitch = (((h >> 40) & 0xFF) / 255f * 2f - 1f) * 9f;
+                    }
+                    Plugin.Dbg("[IdleLook] Jumping Spider " + id + " glances at " + (glTarget != null ? glName : "a spot yaw " + glTargetYaw.ToString("0") + " pitch " + glTargetPitch.ToString("0")) + " (slot " + slot + ").");
+                }
+            }
+            if (glTarget != null)
+            {
+                Vector3 to = model.InverseTransformDirection((glTarget.position + Vector3.up * glAimHeight) - (model.position + model.up * 0.4f));
+                glTargetYaw = Mathf.Clamp(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, -GlanceMax, GlanceMax);
+                glTargetPitch = Mathf.Clamp(Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg, -6f, 18f);
+            }
+            TrackEnemies(dt);
+            float k2 = glW * glW * (3f - 2f * glW);
+            glYaw = Mathf.MoveTowards(glYaw, glTargetYaw * k2, GlanceTurn * dt);
+            glPitch = Mathf.MoveTowards(glPitch, glTargetPitch * k2, GlanceTurn * 0.5f * dt);
+            glRoll = Mathf.MoveTowards(glRoll, -glYaw * GlanceRoll, 40f * dt);
+        }
+
+        // How fast each close-by enemy has been going lately (smoothed), from where it was a moment ago.
+        private void TrackEnemies(float dt)
+        {
+            RoundManager rm = RoundManager.Instance; if (rm == null) return;
+            foreach (EnemyAI e in rm.SpawnedEnemies)
+            {
+                if (e == null) continue;
+                ulong eid = e.NetworkObjectId; Vector3 was; float v;
+                if (!seenAt.TryGetValue(eid, out was)) { seenAt[eid] = e.transform.position; continue; }
+                float speed = (e.transform.position - was).magnitude / dt; seenAt[eid] = e.transform.position;
+                pace.TryGetValue(eid, out v); pace[eid] = Mathf.Lerp(v, Mathf.Min(speed, 12f), Mathf.Clamp01(3f * dt));
+            }
+        }
+
+        private bool Moving(EnemyAI e) { float v; return pace.TryGetValue(e.NetworkObjectId, out v) && v > MovingSpeed; }
+
+        // Little pedipalp twitches while it sits idle: one palp (or both) flicks up and back, from the same clock as the glances.
+        private void Twitch(bool idle)
+        {
+            float l = 0f, r = 0f;
+            if (idle)
+            {
+                double now = Clock(id) + 7.3; long slot = (long)(now / TwitchEvery); ulong h = Mix((ulong)slot, id ^ 0x5151UL);
+                if ((h & 0xFF) / 255f < TwitchChance)
+                {
+                    float u = (float)((now - slot * (double)TwitchEvery) / TwitchFor);
+                    if (u >= 0f && u < 1f)
+                    {
+                        float w = Mathf.Sin(u * Mathf.PI); int who = (int)((h >> 8) % 3UL);      // left, right or both
+                        if (who != 1) l = w;
+                        if (who != 0) r = w;
+                    }
+                }
+            }
+            twL = l; twR = r;
+        }
+
         // 0 = the tail-up part of the music dance, 1 = the shuffle: changing over every couple of seconds
         internal static float Shuffle(float t) { return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(0.5f - 2.2f * Mathf.Sin(t * Mathf.PI * 2f / 5f))); }
 
@@ -216,9 +340,45 @@ namespace SpiderCocoon
             p.localRotation = Quaternion.Euler(-Mathf.Abs(drum) * 8f - swing - lift, apart, 0f);       // negative swings them forward and up
         }
 
+        // Lays the palp touch over whatever the pedipalps were doing. Anything else they are needed for eases it out again.
+        private void PalpTouch(bool idle, float dt)
+        {
+            touchW = Mathf.MoveTowards(touchW, idle ? 1f : 0f, 4f * dt);
+            if (palpL == null || palpR == null || touchW <= 0f) return;
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            double now = (nm != null ? nm.ServerTime.Time : Time.time) + id % 97 * 3.7;       // (spiders do not touch in step)
+            long slot = (long)(now / TouchEvery);
+            float late = (((ulong)slot * 2654435761UL + id * 40503UL) >> 8) % 1000 / 1000f * TouchEvery * 0.5f;
+            float u = ((float)(now - slot * (double)TouchEvery) - late) / TouchFor;           // 0..1 through this touch
+            if (u <= 0f || u >= 1f) return;
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.Min(u, 1f - u) / 0.25f);                 // in over the first quarter, out over the last
+            if (u > 0.25f && u < 0.75f) w -= 0.22f * Mathf.Max(0f, Mathf.Sin((u - 0.25f) * Mathf.PI * 8f));   // two little partings
+            w *= touchW;
+            Touch(palpL, 1f, w); Touch(palpR, -1f, w);
+            if (slot != touched && u >= 0.25f && touchW >= 1f)
+            {
+                touched = slot;
+                Plugin.Dbg("Jumping Spider " + id + ": touches its palps together (slot " + slot + ", " + u.ToString("0.00") + " through, tips " + Vector3.Distance(TipOf(palpL, 1f), TipOf(palpR, -1f)).ToString("0.000") + " apart, clock " + System.DateTime.Now.ToString("HH:mm:ss.fff") + ").");
+            }
+        }
+
+        // Where a palp's tip rests from its joint: the two jumper models differ (side +1 = the left palp, -1 = the right).
+        private static Vector3 TipRest(float side)
+        {
+            return JumperModel.Classic ? new Vector3(side * 0.075f, -0.31f, 0.43f) : new Vector3(side * -0.026f, -0.447f, 0.297f);
+        }
+
+        private static void Touch(Transform palp, float side, float w)
+        {
+            Vector3 meet = new Vector3(side * TouchX, TouchY, TouchZ);      // a palp keeps its length, so it is the direction that counts
+            palp.localRotation = Quaternion.Slerp(palp.localRotation, Quaternion.FromToRotation(TipRest(side), meet), w);
+        }
+
+        private Vector3 TipOf(Transform palp, float side) { return model.InverseTransformPoint(palp.TransformPoint(TipRest(side))); }
+
         internal void Rest()
         {
-            greeting = false; Study = false; Sad = false; Eating = Joy = false; eatW = joyW = 0f; sadW = 0f; Loaf = false; loafW = 0f; studyW = studyRoll = studyTo = 0f; pitch = wave = tellW = threatW = airW = airRoll = aimW = latchW = perchW = danceW = 0f; started = false;
+            greeting = false; Study = false; Sad = false; Eating = Joy = false; eatW = joyW = 0f; sadW = 0f; Loaf = false; loafW = 0f; studyW = studyRoll = studyTo = 0f; glW = glYaw = glPitch = glRoll = twL = twR = 0f; glSlot = -1; glTarget = null; pitch = wave = touchW = tellW = threatW = airW = airRoll = aimW = latchW = perchW = danceW = 0f; started = false;
             if (body != null) { body.localPosition = bodyRest; body.localRotation = Quaternion.identity; }
             foreach (Transform x in new[] { abdomen, palpL, palpR, fangL, fangR }) if (x != null) x.localRotation = Quaternion.identity;
             if (palpL != null) palpL.localScale = Vector3.one;

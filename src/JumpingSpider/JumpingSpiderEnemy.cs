@@ -208,6 +208,7 @@ namespace SpiderCocoon
             else if (mood == Mood.Guard) want = GuardFacing();
             else if (mood == Mood.Jam && jamBox != null) want = jamBox.transform.position - transform.position;
             else if (foe != null && !foe.isEnemyDead) want = SpiderFight.At(foe) - transform.position;   // a tarantula it is squaring up to (JumperTarantulaFight.cs)
+            else if (CatLooking) want = catAt - transform.position;                          // a meowing cat (JumpingSpiderCats.cs)
             else if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) want = watching.transform.position - transform.position;
             else if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) want = agent.velocity;
             want.y = 0f;

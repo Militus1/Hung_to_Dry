@@ -1,0 +1,388 @@
+// Opt-in anonymous play stats: one small summary per in-game day, to see what needs tuning.
+// Nothing is counted or sent unless this player pressed Yes (StatsConsent). No names, IDs, positions, chat or free text go in a
+// packet, only the mod's own keys and numbers, moon and weather names, and names of settings.
+// Almost everything is WATCHED from one object of our own (the cocoons, the spawned spiders, the stowaway), so the rest of the mod
+// only has a few one-line Stats.X calls, and each of those does nothing while no day is being recorded.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using GameNetcodeStuff;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace SpiderCocoon
+{
+    internal static class Stats
+    {
+        private const int Schema = 1;
+
+        // one day's numbers; null while nothing is being recorded
+        internal static StatsDay Day;
+
+        internal static void Count(string key) { if (Day != null) Day.Add(Day.Counts, key); }
+
+        // a tarantula's pounce at a player has landed
+        internal static void Pounce(bool caught) { Count(caught ? "tarantula_pounce_hit" : "tarantula_pounce_dodged"); }
+
+        // a burrow or web was put down, or there was no room for one
+        internal static void Placed(string what, bool ok, int n = 1) { if (Day != null && n > 0) Day.Add(Day.Counts, what + (ok ? "_placed" : "_no_room"), n); }
+
+        // ---------------- the packet ----------------
+
+        // the mods we have code for: only whether each one is there
+        private static readonly string[,] KnownMods =
+        {
+            { "lethallib", "evaisa.lethallib" }, { "dawnlib", "com.github.teamxiaolan.dawnlib" }, { "lethalconfig", "ainavt.lc.lethalconfig" },
+            { "lunarconfig", "Crafty.LunarConfig" }, { "wesley_moons", "JacobG5.WesleyMoons" }, { "wesley_tools", "MagicWesley.WesleysInteriorTools" },
+            { "wider_ship", "mborsh.WiderShipMod" }, { "two_story_ship", "MelanieMelicious.2StoryShip" }, { "needycats", "Jordo.NeedyCats" },
+            { "fairai", "GoldenKitten.FairAI" }, { "starlancer_ai_fix", "AudioKnight.StarlancerAIFix" }, { "natural_selection", "fandovec03.NaturalSelection" },
+            { "spider_position_fix", "fandovec03.SpiderPositionFix" }, { "arachnophilia", "impulse.Arachnophilia" }, { "sellbodies", "Entity378.sellbodies" },
+            { "butler_knife", "ProperButler" }, { "bullmoose", "lethalmoose.bullmoose" }, { "tempcy_gun", "TempcyGunMod" },
+            { "true_terror", "TrueTerrorInside" }, { "model_replacement", "meow.ModelReplacementAPI" }, { "ship_turret", "daniel.lethalcompany.shipturret" },
+            { "utility_drone", "achachala.utilitydrone" },
+        };
+
+        internal static string Build(StatsDay day, string ended)
+        {
+            JObject p = new JObject();
+            p["schema"] = Schema;
+            p["mod"] = Plugin.Version;
+            p["game"] = day.GameVersion;
+            p["role"] = day.Host ? "host" : "joiner";
+            p["players"] = day.Players;
+            p["moon"] = day.Moon;
+            p["weather"] = day.Weather;
+            p["ended"] = ended;
+            p["seconds"] = Mathf.RoundToInt(day.Seconds);
+            p["counts"] = Numbers(day.Counts);
+            p["catches"] = Numbers(day.Catches);
+            p["spawned"] = Numbers(day.Spawned);
+            p["still_wrapped"] = day.Wrapped.Count;
+            p["rescue_seconds"] = day.RescueSeconds.ToString();
+            p["death_seconds"] = day.DeathSeconds.ToString();
+            p["errors"] = Numbers(day.Errors);
+            p["failed_parts"] = new JArray(SafeStart.FailedParts);
+            p["frames_spiders_seen"] = day.Seen.ToJson();
+            p["frames_no_spider_seen"] = day.Unseen.ToJson();
+            JObject mods = new JObject();
+            for (int i = 0; i < KnownMods.GetLength(0); i++)
+                mods[KnownMods[i, 0]] = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(KnownMods[i, 1]);
+            p["mods"] = mods;
+            p["settings_changed"] = ChangedSettings();
+            return p.ToString(Newtonsoft.Json.Formatting.None);
+        }
+
+        private static JObject Numbers(Dictionary<string, int> d)
+        {
+            JObject o = new JObject();
+            foreach (KeyValuePair<string, int> kv in d) o[kv.Key] = kv.Value;
+            return o;
+        }
+
+        // "Section/Key" of each setting that is not at its default; the value too for switches, numbers and choices, never for text
+        private static JObject ChangedSettings()
+        {
+            JObject o = new JObject();
+            foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> kv in (IDictionary<ConfigDefinition, ConfigEntryBase>)Plugin.Cfg)
+            {
+                ConfigEntryBase e = kv.Value;
+                if (kv.Key.Section == StatsConsent.Section || Equals(e.BoxedValue, e.DefaultValue)) continue;
+                string name = kv.Key.Section + "/" + kv.Key.Key;
+                Type t = e.SettingType;
+                if (t == typeof(bool) || t == typeof(int) || t == typeof(float) || t.IsEnum)
+                    o[name] = e.GetSerializedValue();
+                else o[name] = null;
+            }
+            return o;
+        }
+
+        // ---------------- errors ----------------
+
+        private static readonly Regex OurFrame = new Regex(@"(?:at )?(SpiderCocoon\.[A-Za-z0-9_.+<>]+)");
+        private static readonly Regex ExceptionType = new Regex(@"\b([A-Za-z]+Exception)\b");
+
+        // Which part of the mod an error came from, as code names only ("Cocoon.Begin NullReferenceException"): never the message's
+        // own words, which can hold a player's name or a file path. Null = not one of ours.
+        internal static string ErrorKey(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            Match at = OurFrame.Match(text);
+            if (!at.Success) return null;
+            Match type = ExceptionType.Match(text);
+            string where = at.Groups[1].Value.Substring("SpiderCocoon.".Length).TrimEnd('.');
+            return where + (type.Success ? " " + type.Groups[1].Value : "");
+        }
+    }
+
+    // frame times, kept as totals
+    internal struct FrameTally
+    {
+        internal int Frames, Over33, Over50;
+        internal float Time;
+
+        internal void Add(float dt)
+        {
+            Frames++; Time += dt;
+            if (dt > 0.0333f) Over33++;
+            if (dt > 0.05f) Over50++;
+        }
+
+        internal JObject ToJson()
+        {
+            JObject o = new JObject();
+            o["frames"] = Frames;
+            o["average_ms"] = Frames == 0 ? 0f : (float)Math.Round(Time * 1000f / Frames, 2);
+            o["over_33ms"] = Over33;
+            o["over_50ms"] = Over50;
+            return o;
+        }
+    }
+
+    // how long wrapped players waited: how many, the total and the longest
+    internal struct Waits
+    {
+        private int n; private float total, longest;
+        internal void Add(float s) { n++; total += s; if (s > longest) longest = s; }
+        public override string ToString()
+        {
+            return string.Format(CultureInfo.InvariantCulture, "n={0} total={1:0} longest={2:0}", n, total, longest);
+        }
+    }
+
+    internal sealed class StatsDay
+    {
+        internal int GameVersion, Players;
+        internal bool Host;
+        internal string Moon = "", Weather = "";
+        internal float Seconds;
+        internal readonly Dictionary<string, int> Counts = new Dictionary<string, int>();
+        internal readonly Dictionary<string, int> Catches = new Dictionary<string, int>();   // by kind of spider
+        internal readonly Dictionary<string, int> Spawned = new Dictionary<string, int>();   // by kind of spider
+        internal readonly Dictionary<string, int> Errors = new Dictionary<string, int>();
+        internal readonly Dictionary<int, float> Wrapped = new Dictionary<int, float>();     // player id -> when they were caught
+        internal readonly HashSet<int> Settled = new HashSet<int>();                          // dead, still hanging: already counted
+        internal Waits RescueSeconds, DeathSeconds;
+        internal FrameTally Seen, Unseen;
+
+        internal void Add(Dictionary<string, int> d, string key, int n = 1)
+        {
+            int have;
+            if (!d.TryGetValue(key, out have) && d.Count >= 60) return;   // a runaway key can't grow a packet without end
+            d[key] = have + n;
+        }
+    }
+
+    // Our own object (the plugin's is destroyed after loading): watches the day.
+    internal sealed class StatsRunner : MonoBehaviour, ILogListener
+    {
+        private static StatsRunner instance;
+        private readonly Dictionary<EnemyAI, Renderer[]> spiders = new Dictionary<EnemyAI, Renderer[]>();
+        private readonly List<string> pendingErrors = new List<string>();
+        private float nextLook, nextSpiders;
+        private bool wasStowed, wasPerched, wasMourning;
+        private string favourite = "";
+
+        internal static void Ensure()
+        {
+            if (instance != null) return;
+            GameObject go = new GameObject("HungToDry_Stats");
+            go.hideFlags = HideFlags.HideAndDontSave;
+            DontDestroyOnLoad(go);
+            instance = go.AddComponent<StatsRunner>();
+            Application.logMessageReceivedThreaded += instance.UnityLog;
+            BepInEx.Logging.Logger.Listeners.Add(instance);
+        }
+
+        // ---- errors: from our own log lines, and from exceptions nothing caught. Either can arrive on another thread. ----
+
+        public void LogEvent(object sender, LogEventArgs e)
+        {
+            if (Stats.Day == null || e.Level > LogLevel.Error || e.Source != Plugin.Log) return;
+            Note(Stats.ErrorKey(e.Data as string) ?? "other logged error");
+        }
+
+        private void UnityLog(string message, string stack, LogType type)
+        {
+            if (Stats.Day == null || type != LogType.Exception) return;
+            string key = Stats.ErrorKey(message + "\n" + stack);
+            if (key != null) Note(key);
+        }
+
+        private void Note(string key)
+        {
+            lock (pendingErrors) { if (pendingErrors.Count < 200) pendingErrors.Add(key); }
+        }
+
+        public void Dispose() { }
+
+        // ---- the day ----
+
+        private void Update()
+        {
+            StatsDay day = Stats.Day;
+            if (day != null)
+            {
+                float dt = Time.unscaledDeltaTime;
+                day.Seconds += dt;
+                if (AnySpiderSeen()) day.Seen.Add(dt); else day.Unseen.Add(dt);
+            }
+            if (Time.unscaledTime < nextLook) return;
+            nextLook = Time.unscaledTime + 0.25f;
+            try { Look(); }
+            catch (Exception e)
+            {
+                nextLook = Time.unscaledTime + 30f;
+                Plugin.Log.LogWarning("Play stats: " + e.Message);
+            }
+        }
+
+        private bool AnySpiderSeen()
+        {
+            foreach (KeyValuePair<EnemyAI, Renderer[]> s in spiders)
+                foreach (Renderer r in s.Value)
+                    if (r != null && r.enabled && r.isVisible) return true;
+            return false;
+        }
+
+        private void Look()
+        {
+            StartOfRound sor = StartOfRound.Instance;
+            bool onMoon = sor != null && !sor.inShipPhase && sor.currentLevel != null;
+            if (Stats.Day == null)
+            {
+                if (onMoon && StatsConsent.Sharing) Begin(sor);
+                return;
+            }
+            if (!StatsConsent.Sharing) { End(null); return; }          // switched off mid-day: nothing of it is kept
+            if (!onMoon) { End(sor == null ? "left" : "day"); return; }
+
+            StatsDay day = Stats.Day;
+            day.Players = Mathf.Max(day.Players, sor.connectedPlayersAmount + 1);
+            if (day.Weather.Length == 0 && TimeOfDay.Instance != null) day.Weather = TimeOfDay.Instance.currentLevelWeather.ToString();
+            WatchCocoons(day, sor);
+            if (Time.unscaledTime >= nextSpiders) { nextSpiders = Time.unscaledTime + 2f; WatchSpiders(day); }
+            WatchBob(day);
+            lock (pendingErrors)
+            {
+                foreach (string key in pendingErrors) day.Add(day.Errors, key);
+                pendingErrors.Clear();
+            }
+        }
+
+        private void Begin(StartOfRound sor)
+        {
+            Stats.Day = new StatsDay
+            {
+                GameVersion = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.gameVersionNum : 0,
+                Host = Net.IsHost,
+                Moon = sor.currentLevel.PlanetName,
+                Players = sor.connectedPlayersAmount + 1,
+            };
+            spiders.Clear();
+            lock (pendingErrors) pendingErrors.Clear();
+            wasStowed = wasPerched = wasMourning = false;
+            favourite = SpiderFavourite.Has ? SpiderFavourite.Key : "";
+            nextSpiders = 0f;
+        }
+
+        // why = null: throw the day away
+        private void End(string why)
+        {
+            StatsDay day = Stats.Day;
+            Stats.Day = null;
+            spiders.Clear();
+            if (why == null || day.Seconds < 30f) return;              // a lobby left on landing says nothing
+            day.Add(day.Counts, "had_favourite", SpiderFavourite.Has ? 1 : 0);
+            StatsUpload.Send(Stats.Build(day, why));
+        }
+
+        // a player caught = a new cocoon; it ends in a death or, if they are alive when it is gone, a rescue
+        private static void WatchCocoons(StatsDay day, StartOfRound sor)
+        {
+            Dictionary<int, CocoonState> active = Cocoon.ActiveStates;
+            foreach (KeyValuePair<int, CocoonState> kv in active)
+            {
+                if (day.Wrapped.ContainsKey(kv.Key) || day.Settled.Contains(kv.Key) || kv.Value.Player == null || kv.Value.Player.isPlayerDead) continue;
+                CocoonState st = kv.Value;
+                // venom with no spider left to come for them: they lie down and get up again, which is neither a catch nor a rescue
+                if (st.NoLiveSpider && st.Catcher == null && !st.Funnel) { day.Add(day.Counts, "venom_collapse_no_spider"); day.Settled.Add(kv.Key); continue; }
+                day.Wrapped[kv.Key] = Time.time;
+                day.Add(day.Catches, Catcher(st));
+            }
+            List<int> over = null;
+            foreach (KeyValuePair<int, float> w in day.Wrapped)
+            {
+                PlayerControllerB p = w.Key < sor.allPlayerScripts.Length ? sor.allPlayerScripts[w.Key] : null;
+                bool dead = p != null && p.isPlayerDead;
+                if (!dead && active.ContainsKey(w.Key)) continue;
+                if (over == null) over = new List<int>();
+                over.Add(w.Key);
+                if (dead) { day.Add(day.Counts, "died_wrapped"); day.DeathSeconds.Add(Time.time - w.Value); }
+                else if (p == null || !p.isPlayerControlled) day.Add(day.Counts, "left_while_wrapped");
+                else if (sor.shipIsLeaving) day.Add(day.Counts, "wrapped_at_takeoff");
+                else { day.Add(day.Counts, "rescued"); day.RescueSeconds.Add(Time.time - w.Value); }
+            }
+            if (over != null)
+                foreach (int id in over) { day.Wrapped.Remove(id); if (active.ContainsKey(id)) day.Settled.Add(id); }
+            day.Settled.RemoveWhere(id => !active.ContainsKey(id));
+        }
+
+        private static string Catcher(CocoonState s)
+        {
+            if (s.Catcher != null) return s.Catcher;          // the spiders that wrap without a bunker spider say who they are
+            if (s.Funnel) return "funnel_web";
+            if (s.Spider == null) return "other";
+            if (TarantulaSpider.Is(s.Spider)) return "tarantula";
+            return s.Spider.isOutside ? "bunker_outdoors" : "bunker";
+        }
+
+        private void WatchSpiders(StatsDay day)
+        {
+            RoundManager rm = RoundManager.Instance;
+            if (rm == null || rm.SpawnedEnemies == null) return;
+            foreach (EnemyAI e in rm.SpawnedEnemies)
+            {
+                if (e == null) continue;
+                string kind = Kind(e);
+                if (kind == null) continue;
+                Renderer[] had;
+                if (!spiders.TryGetValue(e, out had)) day.Add(day.Spawned, kind);
+                if (had == null || had.Length == 0) spiders[e] = e.GetComponentsInChildren<Renderer>();
+            }
+        }
+
+        private static string Kind(EnemyAI e)
+        {
+            if (e is TarantulaAI) return "tarantula";
+            if (e is TrapdoorSpiderAI) return "trapdoor";
+            if (e is FunnelWebSpiderAI) return "funnel_web";
+            if (e is OrbWeaverAI) return "orb_weaver";
+            if (e is JumpingSpiderAI) return "jumper";
+            SandSpiderAI s = e as SandSpiderAI;
+            if (s == null) return null;
+            if (TarantulaSpider.Is(s)) return "tarantula";
+            return s.isOutside ? "bunker_outdoors" : "bunker";
+        }
+
+        // Bob aboard: boarding, perching on the ship's wall, sitting sad, and a change of favourite (the number only, never who)
+        private void WatchBob(StatsDay day)
+        {
+            CountStart(day, "bob_stowaway", Stowaway.Taken, ref wasStowed);
+            CountStart(day, "bob_ship_perch", Stowaway.StateName == "Perch", ref wasPerched);
+            CountStart(day, "bob_mourning", Stowaway.Mourning, ref wasMourning);
+            string now = SpiderFavourite.Has ? SpiderFavourite.Key : "";
+            if (now.Length > 0 && now != favourite) day.Add(day.Counts, "bob_new_favourite");
+            favourite = now;
+        }
+
+        // counts the moment something becomes true, not every look while it stays true
+        private static void CountStart(StatsDay day, string key, bool now, ref bool was)
+        {
+            if (now && !was) day.Add(day.Counts, key);
+            was = now;
+        }
+    }
+}

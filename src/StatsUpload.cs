@@ -1,0 +1,183 @@
+// Consent for the play stats (Stats.cs), and sending them.
+// Two things must both say yes: the setting, and this computer's own record that the player chose Yes. A modpack can ship a
+// setting with Yes in it; it cannot answer for the player, so they are still asked.
+using System;
+using System.Collections;
+using System.IO;
+using System.Text;
+using BepInEx.Configuration;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace SpiderCocoon
+{
+    internal enum StatsAnswer { Unset, Yes, No }
+
+    internal static class StatsConsent
+    {
+        internal const string Section = "Stats";
+        internal static string PrefKey = "Militus.HungToDry.StatsYes";   // the game's own saved preferences (not the config file)
+        internal static ConfigEntry<StatsAnswer> Entry;
+
+        internal static void Bind(ConfigFile config)
+        {
+            Entry = config.Bind(Section, "Consent", StatsAnswer.Unset,
+                "Anonymous play stats. Yes: after each in-game day, one small summary (which spiders caught players, rescues, moon, group size, errors, frame times, which settings you changed) is sent to the mod's author to help tune the mod. No names, no IDs, no chat. A copy of everything sent is kept in the HungToDry-stats folder next to this file. No: nothing is recorded or sent. Unset: the main menu asks you. This setting is yours alone: a host's settings never change it.");
+            // a change made while the game runs is the player's own (a config file loaded at start does not raise this)
+            Entry.SettingChanged += (sender, args) =>
+            {
+                Remember(Entry.Value == StatsAnswer.Yes);
+                if (Entry.Value == StatsAnswer.No) StatsUpload.DropWaiting();
+            };
+        }
+
+        private static void Remember(bool yes)
+        {
+            PlayerPrefs.SetInt(PrefKey, yes ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        private static bool SaidYesHere { get { return PlayerPrefs.GetInt(PrefKey, 0) == 1; } }
+
+        internal static bool Sharing { get { return StatsUpload.Enabled && Entry != null && Entry.Value == StatsAnswer.Yes && SaidYesHere; } }
+
+        // the main menu asks: never answered, or a Yes that this player did not give
+        internal static bool MustAsk
+        {
+            get { return StatsUpload.Enabled && Entry != null && (Entry.Value == StatsAnswer.Unset || (Entry.Value == StatsAnswer.Yes && !SaidYesHere)); }
+        }
+
+        internal static void Answer(bool yes)
+        {
+            Remember(yes);                                               // first: setting Yes over Yes raises no change event
+            Entry.Value = yes ? StatsAnswer.Yes : StatsAnswer.No;
+        }
+    }
+
+    internal static class StatsUpload
+    {
+        // The receiving web app (a Google Apps Script, see handoff_stats). Empty = uploads off, and nobody is asked anything.
+        // A constant in the code on purpose: no config file or modpack can point the stats somewhere else.
+        internal static string Url = "https://script.google.com/macros/s/AKfycbzZYo_H6yNLTZuCZTzUFpAqbX3eLVbhaNci5ZSQVwNQbDHl0lBBTS-S4pgYIYlqGt9v/exec";
+        internal static string AnswerFrom = "https://script.googleusercontent.com/";   // where Apps Script's redirect goes
+
+        private const int MaxWaiting = 20;
+        private const int MaxKept = 500;
+        private const int MaxRefused = 50;
+        private const int Timeout = 20;
+
+        private static bool sending;
+
+        internal static bool Enabled { get { return Url.Length > 0; } }
+
+        internal static string Folder { get { return Path.Combine(BepInEx.Paths.ConfigPath, "HungToDry-stats"); } }
+        private static string Waiting { get { return Path.Combine(Folder, "waiting"); } }
+        private static string Sent { get { return Path.Combine(Folder, "sent"); } }
+        private static string Refused { get { return Path.Combine(Folder, "refused"); } }
+
+        // keep the day's packet, then try to send everything still waiting
+        internal static void Send(string packet)
+        {
+            try
+            {
+                Directory.CreateDirectory(Waiting);
+                File.WriteAllText(Path.Combine(Waiting, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".json"), packet);
+                Trim(Waiting, MaxWaiting);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Play stats: could not save the day's summary: " + e.Message); return; }
+            SendWaiting();
+        }
+
+        internal static void SendWaiting()
+        {
+            if (sending || !StatsConsent.Sharing || !Directory.Exists(Waiting)) return;
+            CocoonRunner.Run(SendAll());
+        }
+
+        internal static void DropWaiting()
+        {
+            try { if (Directory.Exists(Waiting)) Directory.Delete(Waiting, true); }
+            catch (Exception e) { Plugin.Log.LogWarning("Play stats: could not clear the unsent summaries: " + e.Message); }
+        }
+
+        // oldest first; a refused one is set aside (sending it again cannot help), any other failure stops here and is tried
+        // again after the next day or at the next start
+        private static IEnumerator SendAll()
+        {
+            sending = true;
+            foreach (string file in Files(Waiting))
+            {
+                if (!StatsConsent.Sharing) break;
+                byte[] body = null;
+                try { body = File.ReadAllBytes(file); }
+                catch (Exception e) { Plugin.Log.LogWarning("Play stats: " + e.Message); }
+                if (body == null) break;
+
+                string moved = null;
+                string reply = "";
+                using (UnityWebRequest post = new UnityWebRequest(Url, UnityWebRequest.kHttpVerbPOST))
+                {
+                    post.uploadHandler = new UploadHandlerRaw(body);
+                    post.uploadHandler.contentType = "text/plain";
+                    post.downloadHandler = new DownloadHandlerBuffer();
+                    post.timeout = Timeout;
+                    post.redirectLimit = 0;                              // Apps Script answers through a redirect, fetched below
+                    yield return post.SendWebRequest();
+                    if (post.responseCode == 302) moved = post.GetResponseHeader("Location");
+                    else reply = Reply(post);
+                }
+                if (moved != null && moved.StartsWith(AnswerFrom, StringComparison.Ordinal))
+                {
+                    using (UnityWebRequest answer = UnityWebRequest.Get(moved))
+                    {
+                        answer.timeout = Timeout;
+                        yield return answer.SendWebRequest();
+                        reply = Reply(answer);
+                    }
+                }
+                if (reply == "ok") Move(file, Sent, MaxKept, "sent the day's summary");
+                else if (reply == "refused") Move(file, Refused, MaxRefused, "the receiver would not take a summary, so it is not sent again");
+                else { Plugin.Log.LogInfo("Play stats: the summary could not be sent; it is kept to try again later."); break; }
+            }
+            sending = false;
+        }
+
+        // the script answers "ok" once the row is written and "refused" for one it will never take; a sign-in page or an error
+        // page is neither
+        private static string Reply(UnityWebRequest r)
+        {
+            return r.result == UnityWebRequest.Result.Success ? r.downloadHandler.text.Trim() : "";
+        }
+
+        private static void Move(string file, string folder, int max, string what)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                string to = Path.Combine(folder, Path.GetFileName(file));
+                if (File.Exists(to)) File.Delete(to);
+                File.Move(file, to);
+                Trim(folder, max);
+                Plugin.Log.LogInfo("Play stats: " + what + " (copy: " + Path.GetFileName(file) + " in HungToDry-stats/" + Path.GetFileName(folder) + ").");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Play stats: could not file the copy: " + e.Message); }
+        }
+
+        private static string[] Files(string folder)
+        {
+            try
+            {
+                string[] files = Directory.GetFiles(folder, "*.json");
+                Array.Sort(files, StringComparer.Ordinal);
+                return files;
+            }
+            catch (Exception) { return new string[0]; }
+        }
+
+        private static void Trim(string folder, int max)
+        {
+            string[] files = Files(folder);
+            for (int i = 0; i < files.Length - max; i++) File.Delete(files[i]);
+        }
+    }
+}

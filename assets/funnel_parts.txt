@@ -1,0 +1,51 @@
+# Hung to Dry Funnel-web Spider (Atrax-style). part <name> <parent> <joint x y z> [<leg end x y z>]   (Unity axes, model units, ground at y = 0)
+part body - 0.00000 0.40000 0.22000
+part abdomen body 0.00000 0.37000 -0.16640
+part chelicera_L body -0.07400 0.39000 0.52800
+part palp_L body -0.25000 0.32500 0.46800
+part chelicera_R body 0.07400 0.39000 0.52800
+part palp_R body 0.25000 0.32500 0.46800
+part leg1_L_coxa body -0.13500 0.42000 0.43651 -0.16500 0.43000 0.48847
+part leg1_L_femur leg1_L_coxa -0.16500 0.43000 0.48847 -0.32100 0.72000 0.75867
+part leg1_L_shin leg1_L_femur -0.32100 0.72000 0.75867 -0.44970 0.36060 0.98158
+part leg1_L_foot leg1_L_shin -0.44970 0.36060 0.98158 -0.55500 0.01200 1.16397
+part leg1_R_coxa body 0.13500 0.42000 0.43651 0.16500 0.43000 0.48847
+part leg1_R_femur leg1_R_coxa 0.16500 0.43000 0.48847 0.32100 0.72000 0.75867
+part leg1_R_shin leg1_R_femur 0.32100 0.72000 0.75867 0.44970 0.36060 0.98158
+part leg1_R_foot leg1_R_shin 0.44970 0.36060 0.98158 0.55500 0.01200 1.16397
+part leg2_L_coxa body -0.23840 0.42000 0.33737 -0.29137 0.43000 0.36554
+part leg2_L_femur leg2_L_coxa -0.29137 0.43000 0.36554 -0.53860 0.68000 0.49699
+part leg2_L_shin leg2_L_femur -0.53860 0.68000 0.49699 -0.74256 0.34260 0.60544
+part leg2_L_foot leg2_L_shin -0.74256 0.34260 0.60544 -0.90944 0.01200 0.69417
+part leg2_R_coxa body 0.23840 0.42000 0.33737 0.29137 0.43000 0.36554
+part leg2_R_femur leg2_R_coxa 0.29137 0.43000 0.36554 0.53860 0.68000 0.49699
+part leg2_R_shin leg2_R_femur 0.53860 0.68000 0.49699 0.74256 0.34260 0.60544
+part leg2_R_foot leg2_R_shin 0.74256 0.34260 0.60544 0.90944 0.01200 0.69417
+part leg3_L_coxa body -0.24666 0.42000 0.11832 -0.30147 0.43000 0.09391
+part leg3_L_femur leg3_L_coxa -0.30147 0.43000 0.09391 -0.57188 0.68000 -0.02648
+part leg3_L_shin leg3_L_femur -0.57188 0.68000 -0.02648 -0.79497 0.34260 -0.12581
+part leg3_L_foot leg3_L_shin -0.79497 0.34260 -0.12581 -0.97749 0.01200 -0.20707
+part leg3_R_coxa body 0.24666 0.42000 0.11832 0.30147 0.43000 0.09391
+part leg3_R_femur leg3_R_coxa 0.30147 0.43000 0.09391 0.57188 0.68000 -0.02648
+part leg3_R_shin leg3_R_femur 0.57188 0.68000 -0.02648 0.79497 0.34260 -0.12581
+part leg3_R_foot leg3_R_shin 0.79497 0.34260 -0.12581 0.97749 0.01200 -0.20707
+part leg4_L_coxa body -0.12676 0.42000 -0.00074 -0.15493 0.43000 -0.05371
+part leg4_L_femur leg4_L_coxa -0.15493 0.43000 -0.05371 -0.30891 0.72000 -0.34332
+part leg4_L_shin leg4_L_femur -0.30891 0.72000 -0.34332 -0.43595 0.36060 -0.58225
+part leg4_L_foot leg4_L_shin -0.43595 0.36060 -0.58225 -0.53989 0.01200 -0.77773
+part leg4_R_coxa body 0.12676 0.42000 -0.00074 0.15493 0.43000 -0.05371
+part leg4_R_femur leg4_R_coxa 0.15493 0.43000 -0.05371 0.30891 0.72000 -0.34332
+part leg4_R_shin leg4_R_femur 0.30891 0.72000 -0.34332 0.43595 0.36060 -0.58225
+part leg4_R_foot leg4_R_shin 0.43595 0.36060 -0.58225 0.53989 0.01200 -0.77773
+# material <name> <r g b (sRGB)> <smoothness> <metallic> <glow>
+material chel 0.0220 0.0190 0.0200 0.85 0.00 0.00
+material eye 0.0100 0.0100 0.0120 0.97 0.10 0.00
+material fang 0.0120 0.0100 0.0100 0.95 0.30 0.00
+material hair 0.0550 0.0450 0.0420 0.35 0.00 0.00
+material leg 0.0400 0.0340 0.0340 0.60 0.00 0.00
+material palp 0.0260 0.0210 0.0210 0.65 0.00 0.00
+material shell 0.0300 0.0260 0.0280 0.88 0.00 0.00
+material spin 0.0700 0.0580 0.0520 0.45 0.00 0.00
+material velvet 0.0400 0.0340 0.0340 0.70 0.00 0.00
+# skin <png>: every vt maps into this picture (abdomen painted at the top, one flat swatch per material along the bottom strip, v 0..0.10)
+skin funnel_skin.png

@@ -479,3 +479,83 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `VenomRecoverySeconds` | 4 | `[Venom]` How long the blur and poison tint take to fade afterwards (0.5 to 30). |
 | `LeftoverWebbing` | true | `[Cocoon]` Patches of web stay on a freed player's suit for a minute. Your own setting. |
 | `TrueTerrorInsideGuard` | true | `[General]` With True Terror Inside: its monsters leave wrapped players alone. Host's setting. |
+
+## Added in 1.22.0
+
+### Funnel web spider (indoors) (`[FunnelWeb]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `FunnelWebs` | true | Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Crew tear the victim out at the sheet (a knife is faster); a blow while it is still drawing you in makes it let go. A faint creak or click within 6 m is the only warning. Off = none. |
+| `FunnelWebsPerMoon` | 2 | How many funnel web spiders are placed in the facility when a moon with an interior is landed on (placed once the level has generated; fewer if the interior has too few good wall spots; none on moons without monsters). Range 0 to 6. |
+
+### Trapdoor spider (`[Trapdoor]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OwnTrapdoorSpider` | true | The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
+| `TrapdoorSpiderMoons` | Experimentation=Trapdoor,Offense=Tarantula | Which burrow spider a moon gets: a comma-separated list of Moon=Trapdoor, Moon=Tarantula or Moon=Mixed (the moon's name or part of it, any case). A moon that is not listed is Mixed: its burrows alternate, trapdoor spider first. |
+
+### Orb weaver (`[OrbWeaver]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OrbWeaverEnabled` | true | Orb weavers: in the tall rooms of the facility, a spider hangs head-down at the middle of a huge web and waits for anyone who is not paying attention. Off = no orb weavers and no webs. Only the host's setting matters. |
+| `OrbWeaverPerInterior` | 2 | Most orb weaver webs in one facility (one per tall room). 0-6. Only the host's setting matters. |
+| `OrbWeaverMinCeiling` | 8 | Metres. A room needs a ceiling this high over the spot to hold a web. Only the host's setting matters. |
+| `OrbWebMinWidth` | 7 | Metres. A room where the web cannot be at least this wide gets none. Only the host's setting matters. |
+| `OrbWebMaxWidth` | 12 | Metres. The web spans the room wall to wall, but never wider than this. Only the host's setting matters. |
+| `OrbWebClearance` | 2.4 | Metres. How high above the floor the bottom edge of the web hangs (people walk under it). Only the host's setting matters. |
+| `OrbWebInCatwalkRooms` | true | The Facility's only tall rooms are its catwalk and stair rooms, so webs may go there too (only on a clear flat floor, never through a catwalk or railing). Off = webs only in tall rooms without catwalks. Only the host's setting matters. |
+| `OrbWebSlow` | true | Touching an orb web slows you by 30% for 2 seconds (it never holds you). Off = touching only sets off the spider. |
+| `OrbSnatchMeters` | 4 | Metres. A player this close to the web (and not looking at the spider) can be snatched. Only the host's setting matters. |
+| `OrbUnwatchedSeconds` | 1.5 | Seconds the spider must stay out of a nearby player's view before it drops on them. Touching the web sets it off at once. Only the host's setting matters. |
+| `OrbHideSeconds` | 10 | Seconds the spider hides curled up on the floor after being hit or stunned, before it climbs back. Only the host's setting matters. |
+| `OrbRestSeconds` | 12 | Seconds the spider rests at the hub after a snatch before it will drop again. Only the host's setting matters. |
+| `OrbWebVisibility` | 0.35 | How easy the orb weaver's web is to see (0.05 to 1). 1 = bright white silk with full-width strands; lower = darker, greyer, thinner silk that is easy to walk into. Each game draws its own. |
+
+### Tarantula, lone players and weapons (`[Trapdoor]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TarantulaLonersOnly` | true | The Tarantula Wolf Spider only goes after a player on their own (including one alone in the ship with the doors open). It slinks away from players who are together. Off = it hunts anyone it notices. |
+| `TarantulaGroupRadius` | 20 | Metres: a player with another living player (not cocooned) this close counts as in a group, and the spider leaves them alone. Range 5 to 60. |
+| `TarantulaLateBoldness` | 0.8 | The later in the day, the more likely the spider is to go for a group. The chance at the very end of the day that it goes for a group anyway. |
+| `TarantulaWeaponFear` | true | The spider feels threatened by a player holding a weapon (shovel, knife, shotgun, sign): it rears up, hisses, and keeps away from that player for 30 seconds. Off = weapons do not scare it. |
+| `TarantulaWeaponRange` | 15 | Metres at which a player's weapon makes the spider rear up (it needs a clear line). Range 3 to 40. |
+| `TarantulaHoldSeconds` | 60 | Seconds the Tarantula Wolf Spider holds a bitten player at its burrow before it eats them. The crew can drive it off and pull them out in that time. Used when there is more than one player in the game. Range 15 to 300. |
+| `TarantulaHoldSoloSeconds` | 30 | The same, when you are the only player in the game, so you are not left waiting long for the end. Range 10 to 300. |
+
+### Jumping spider (`[Jumping]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `JumpingSpiderCatMeows` | true | With the NeedyCats mod: a jumping spider (Bob included) that hears a cat meow close by stops, looks at the cat, tilts its head and then moves away from it for a few seconds. Off: it ignores the cats. Jumpers never pick a cat up to fetch it either way. |
+| `JumpingSpiderCatCooldown` | 60 | With the NeedyCats mod: after a jumper has looked at a meowing cat, meows do nothing to it for this many seconds, so it does not stop for every meow. 0 = it reacts to every meow. Range 0 to 600. |
+
+### Camera while buried (`[Camera]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `WrappedLookRange` | 60 | Buried in a trapdoor burrow, how far you can turn your view left and right (half that up and down). 0 = fixed as before, 180 = free look. |
+
+### Spider plushie (`[Plushie]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `SpiderPlushie` | true | A big two-handed plush of Bob that turns up as rare scrap. Squeeze it for a squeak. A jumping spider that sees someone holding one stops and waves. Needs DawnLib. Everyone needs the same setting. |
+| `SpiderPlushieRarity` | 3 | How often it turns up as scrap (0 to 100; most scrap is between 5 and 100). Host's setting. |
+
+### Mimics (`[General]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `MimicHiss` | true | With the Mimics mod installed: the crew's named spider hisses at a mimic door when it gets close, a warning for the crew. The host's setting counts. |
+
+### Play stats (`[Stats]`)
+
+This one is always your own. It is never taken from the host.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `Consent` | Unset | `Unset`: the main menu asks you. `Yes`: one anonymous summary is sent after each day (what's in it is in the README). `No`: nothing is recorded or sent. |

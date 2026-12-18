@@ -113,6 +113,7 @@ namespace SpiderCocoon
         internal static bool Small(GrabbableObject g)
         {
             if (g == null || g.itemProperties == null || !g.itemProperties.isScrap || g.itemProperties.twoHanded) return false;
+            if (CatWatch.IsCat(g)) return false;                                                       // a NeedyCats cat: it walks and meows by itself (JumpingSpiderCats.cs)
             if (g is RagdollGrabbableObject || g.itemProperties.itemName == "Hive") return false;      // bodies; the bees' hive
             float pounds = Mathf.Clamp(g.itemProperties.weight - 1f, 0f, 100f) * 105f;                // as the game shows it: the HUD's (weight - 1) x 105 lb
             return pounds <= (MaxPounds != null ? MaxPounds.Value : 20) + 0.5f;
@@ -222,6 +223,7 @@ namespace SpiderCocoon
             if (!(g is FetchToyItem) && StartOfRound.Instance.shipInnerRoomBounds != null && StartOfRound.Instance.shipInnerRoomBounds.bounds.Contains(floor))
             {
                 Delivered++;
+                Stats.Count("bob_fetch");
                 Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " left the " + g.itemProperties.itemName + " in the ship (" + Delivered + " today).");
             }
             else Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " put the " + g.itemProperties.itemName + " down.");
@@ -517,6 +519,7 @@ namespace SpiderCocoon
         {
             bool now = studying != null && Time.time < studyUntil && mood == Mood.Calm && fetchStep == FetchStep.None && !Recalled && !stowed && !isEnemyDead && SpiderPet.Is(this);
             if (!now) studying = null;
+            now |= CatLooking && !isEnemyDead && mood == Mood.Calm;        // looking at a meowing cat: the same head tilt (JumpingSpiderCats.cs)
             if (now != studyShown)
             {
                 studyShown = now; studySendAt = 0f;

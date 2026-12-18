@@ -288,7 +288,7 @@ namespace SpiderCocoon
             PlayerControllerB best = null; float bd = 0f, fill = float.MaxValue;   // the one filling it fastest, not just the nearest
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                if (!TarantulaHunt.Prey(s, p)) continue;
+                if (!TarantulaHunt.Prey(s, p) || !TarantulaAI.Fair(p)) continue;   // (not a group, not someone it is wary of)
                 Vector3 chest = p.transform.position + Vector3.up * 1.0f;
                 Vector3 to = chest - eye; float d = to.magnitude;
                 if (d >= SeeFar) continue;

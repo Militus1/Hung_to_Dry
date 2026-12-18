@@ -526,11 +526,14 @@ namespace SpiderCocoon
     // The shape numbers here (sizes, offsets, angles) are hand-set to look right in game.
     internal static class HatModels
     {
-        private const int Brown = 0, Currant = 1, White = 2, Holly = 3, Berry = 4, BandRed = 5, SantaRed = 6, ElfGreen = 7, Gold = 8, Antler = 9, Black = 10, Headband = 11, Colours = 12;
+        private const int Brown = 0, Currant = 1, White = 2, Holly = 3, Berry = 4, BandRed = 5, SantaRed = 6, ElfGreen = 7, Gold = 8, Antler = 9, Black = 10, Headband = 11, Teal = 12, Navy = 13, FaceRed = 14, Russet = 15, Amber = 16, Pale = 17, Chitin = 18, MarkOrange = 19, BlueGrey = 20, Cream = 21, Olive = 22, Tan = 23, Silver = 24, ChitinBrown = 25, Colours = 26;
         private static readonly Color[] Palette = {
             new Color(0.40f, 0.20f, 0.07f), new Color(0.22f, 0.10f, 0.04f), new Color(0.95f, 0.95f, 0.93f), new Color(0.04f, 0.36f, 0.12f),
             new Color(0.80f, 0.04f, 0.05f), new Color(0.72f, 0.05f, 0.06f), new Color(0.62f, 0.04f, 0.05f), new Color(0.10f, 0.45f, 0.12f),
-            new Color(0.85f, 0.65f, 0.15f), new Color(0.45f, 0.30f, 0.16f), new Color(0.05f, 0.05f, 0.06f), new Color(0.35f, 0.08f, 0.06f) };
+            new Color(0.85f, 0.65f, 0.15f), new Color(0.45f, 0.30f, 0.16f), new Color(0.05f, 0.05f, 0.06f), new Color(0.35f, 0.08f, 0.06f), new Color(0.06f, 0.42f, 0.52f),
+            new Color(0.112f, 0.152f, 0.260f), new Color(0.896f, 0.260f, 0.070f), new Color(0.449f, 0.253f, 0.133f), new Color(0.634f, 0.417f, 0.190f),
+            new Color(0.832f, 0.735f, 0.556f), new Color(0.143f, 0.123f, 0.112f), new Color(0.810f, 0.449f, 0.172f), new Color(0.349f, 0.437f, 0.584f), new Color(0.906f, 0.748f, 0.437f),
+            new Color(0.293f, 0.260f, 0.160f), new Color(0.584f, 0.473f, 0.349f), new Color(0.896f, 0.916f, 0.955f), new Color(0.3035f, 0.2209f, 0.1601f) };
         private const int Cells = 16;
 
         // where each hat sits on the jumper's 'body' bone (model units) and how far it tips forward (degrees)
@@ -589,6 +592,143 @@ namespace SpiderCocoon
                 }
             }
             return b.Done("HungToDry_toyfly");
+        }
+
+        // not a hat: the spider plushies (Plushie.cs): Bob's own shape (body, chelicerae, eyes and leg joints from jumper_parts.txt),
+        // stuffed and sewn: seams stitched with pale thread. Two colourings: the regal Bob (black, teal fangs, white marks) and the
+        // old Bob (red face, russet legs with amber and pale bands, navy fangs, orange marks). In the jumper's model units (the item
+        // scales it down to the stowaway's den size), +z its head, feet at y = 0.03. Its front right leg is up, waving.
+        // the old Bob plush's palps are not in its mesh: each is two stuffed cream segments that the plush hangs on a little spring chain
+        // (PlushPalps in Plushie.cs). Their joints, in model units, for the left (-1) or right (+1) side: where it joins the head, the middle, the tip.
+        internal static Vector3[] PlushPalpJoints(float s)
+        {
+            Vector3 p0 = new Vector3(s * 0.20f, 0.72f, 0.30f), p1 = new Vector3(s * 0.25f, 0.70f, 0.55f), p2 = new Vector3(s * 0.22f, 0.64f, 0.80f);
+            return new[] { p0, 0.25f * p0 + 0.5f * p1 + 0.25f * p2, p2 };
+        }
+        private static float PlushPalpRadius(float t) { return Mathf.Lerp(0.075f, 0.105f, Mathf.Sin(t * 2.2f) * 0.8f + t * 0.2f); }
+        private static readonly Mesh[] palpSeg = new Mesh[2];
+        // one segment, straight along +z from its own origin: the upper one (0) or the lower one with the fluffy silver tip (1)
+        internal static Mesh PlushPalpSegment(int which)
+        {
+            if (palpSeg[which] != null) return palpSeg[which];
+            Vector3[] j = PlushPalpJoints(1f);
+            float len = (which == 0 ? j[1] - j[0] : j[2] - j[1]).magnitude, t0 = which * 0.5f;
+            var b = new Builder();
+            Func<float, float> R = t => PlushPalpRadius(t0 + 0.5f * t);
+            b.Sphere(Cream, Vector3.zero, R(0f), 4, 10);                                      // a round joint at the start, so a bent pair has no gap
+            b.Tube(Cream, t => new Vector3(0f, 0f, len * t), R, 5, 10, which == 0);
+            for (float t = 0.15f; t < 0.85f; t += 0.3f)                                       // stitches along the top
+                b.Tube(Tan, u => new Vector3(0f, R(t) + 0.004f, len * (t + 0.12f * u)), u => 0.014f, 2, 4, false);
+            if (which == 1) b.Ellipsoid(Silver, new Vector3(0f, 0.005f, len + 0.035f), new Vector3(0.105f, 0.105f, 0.095f), 6, 10);
+            return palpSeg[which] = b.Done("HungToDry_plush_palp" + which);
+        }
+        private static int PlushMap(char c)
+        {
+            switch (c)
+            {
+                case 'r': return FaceRed;
+                case 'u': return Russet;
+                case 'c': return Cream;
+                case 't': return Tan;
+                case 'o': return Olive;
+                case 'm': return MarkOrange;
+                case 'b': return ChitinBrown;
+                case 'a': return Amber;
+                case 'p': return Pale;
+                default: return Chitin;
+            }
+        }
+        internal static Mesh PlushBob(bool old)
+        {
+            var b = new Builder();
+            int body = old ? Chitin : Black, mark = old ? MarkOrange : White, fang = old ? Navy : Teal, tip = old ? Chitin : Black;
+            int leg = old ? Russet : Black, band = old ? Pale : White, thread = old ? Cream : White;
+            // body: a broad flat-topped head and chest, a long abdomen, spots on its back
+            Vector3 head = new Vector3(0f, 0.86f, 0.06f), abd = new Vector3(0f, 0.70f, -0.42f);
+            Vector3 headR = new Vector3(0.31f, 0.25f, 0.30f), abdR = new Vector3(0.34f, 0.31f, 0.50f);
+            // the old Bob's carapace and abdomen are painted from the live model (PlushieMaps: its colour on every patch); the regal one is plain
+            if (old) { b.EllipsoidMap(PlushieMaps.Body, PlushMap, head, headR, PlushieMaps.Lat, PlushieMaps.Lon); b.EllipsoidMap(PlushieMaps.Abdomen, PlushMap, abd, abdR, PlushieMaps.Lat, PlushieMaps.Lon); }
+            else { b.Ellipsoid(body, head, headR, 10, 16); b.Ellipsoid(body, abd, abdR, 10, 16); }
+            if (!old)
+                foreach (float sz in new[] { -0.3f, -0.55f, -0.78f })
+                {
+                    float yy = abd.y + abdR.y * Mathf.Sqrt(Mathf.Max(0f, 1f - ((sz - abd.z) / abdR.z) * ((sz - abd.z) / abdR.z)));
+                    float w = 0.16f - (sz < -0.5f ? 0.04f : 0f);
+                    b.Ellipsoid(mark, new Vector3(0f, yy - 0.01f, sz), new Vector3(w, 0.05f, 0.07f), 4, 8);
+                }
+            foreach (float s in new[] { -1f, 1f })
+            {
+                // eyes: dark and glossy, the big pair in front, three smaller pairs up and back, a spark in each big one
+                b.Ellipsoid(Black, head + new Vector3(s * 0.12f, 0.05f, 0.255f), new Vector3(0.115f, 0.115f, 0.10f), 7, 10);
+                b.Sphere(White, head + new Vector3(s * 0.095f, 0.095f, 0.345f), 0.022f, 4, 6);
+                b.Sphere(Black, head + new Vector3(s * 0.27f, 0.13f, 0.17f), 0.052f, 5, 7);
+                b.Sphere(Black, head + new Vector3(s * 0.22f, 0.20f, -0.02f), 0.04f, 5, 7);
+                b.Sphere(Black, head + new Vector3(s * 0.26f, 0.14f, -0.14f), 0.04f, 5, 7);
+                // chelicerae: two plates under the eyes with dark fang tips; pedipalps
+                b.Ellipsoid(fang, new Vector3(s * 0.095f, 0.74f, 0.37f), new Vector3(0.095f, 0.16f, 0.075f), 6, 10);
+                b.Sphere(tip, new Vector3(s * 0.095f, 0.57f, 0.38f), 0.03f, 4, 6);
+                if (!old) b.Ellipsoid(Black, new Vector3(s * 0.23f, 0.72f, 0.40f), new Vector3(0.06f, 0.07f, 0.09f), 5, 8);   // the old Bob's palps are PlushPalpSegment, not in this mesh
+            }
+            if (old)
+            {
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    // the old Bob's big front eyes: larger, with a big and a small glint, and a little eye between them
+                    b.Ellipsoid(Black, head + new Vector3(s * 0.125f, 0.055f, 0.29f), new Vector3(0.145f, 0.145f, 0.11f), 8, 12);
+                    b.Sphere(White, head + new Vector3(s * 0.10f, 0.115f, 0.395f), 0.036f, 4, 6);
+                    b.Sphere(White, head + new Vector3(s * 0.155f, 0.02f, 0.40f), 0.017f, 4, 6);
+                    b.Sphere(Black, head + new Vector3(s * 0.04f, 0.08f, 0.36f), 0.032f, 4, 6);
+                }
+            }
+            Action<Vector3, Vector3> Dash = (p, q) => b.Tube(thread, t => Vector3.Lerp(p, q, t), t => 0.02f, 2, 4, false);
+            // the seam down the middle of the back and of the head (dashes on the surface)
+            Action<Vector3, Vector3, float, float> TopSeam = (c, r, z0, z1) =>
+            {
+                Func<float, Vector3> P = zz => new Vector3(0f, c.y + r.y * 1.02f * Mathf.Sqrt(Mathf.Max(0.02f, 1f - ((zz - c.z) / r.z) * ((zz - c.z) / r.z))), zz);
+                for (float z = z0; z < z1 - 0.1f; z += 0.13f) Dash(P(z), P(z + 0.075f));
+            };
+            TopSeam(abd, abdR, abd.z - abdR.z * 0.92f, abd.z + abdR.z * 0.9f);
+            TopSeam(head, headR, head.z - headR.z * 0.85f, head.z + headR.z * 0.6f);
+            // a ring seam where the head meets the abdomen
+            Func<float, Vector3> Ring = an => new Vector3(Mathf.Cos(an) * abdR.x * 0.93f, abd.y + Mathf.Sin(an) * abdR.y * 0.93f, abd.z + abdR.z * 0.36f);
+            for (int k = 0; k < 18; k++)
+            {
+                float a0 = 2f * Mathf.PI * k / 18f;
+                Dash(Ring(a0), Ring(a0 + 0.16f));
+            }
+            // legs (the four pairs' joints from jumper_parts.txt): thick stuffed tubes root -> knee -> foot, pale bands, a seam along the top
+            float[][] legs =
+            {
+                new[] { 0.26f, 0.7045f, 0.22f,   0.44140f, 0.9555f, 0.51907f,   0.42660f, 0.03f, 0.88267f },
+                new[] { 0.30f, 0.6945f, 0.07f,   0.68680f, 0.8655f, 0.21817f,   0.84220f, 0.03f, 0.43633f },
+                new[] { 0.29f, 0.6945f, -0.09f,  0.65200f, 0.8655f, -0.32362f,  0.82220f, 0.03f, -0.65086f },
+                new[] { 0.23f, 0.7045f, -0.23f,  0.49280f, 0.9455f, -0.60634f,  0.58900f, 0.03f, -1.12447f },
+            };
+            for (int i = 0; i < 4; i++)
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    float[] l = legs[i];
+                    Vector3 root = new Vector3(s * l[0], l[1], l[2]), knee = new Vector3(s * l[3], l[4], l[5]), foot = new Vector3(s * l[6], l[7], l[8]);
+                    if (i == 0 && s > 0f) { knee = new Vector3(0.52f, 1.12f, 0.50f); foot = new Vector3(0.40f, 1.34f, 0.90f); }     // the wave
+                    Func<float, Vector3> Path = t => (1f - t) * (1f - t) * root + 2f * (1f - t) * t * knee + t * t * foot;
+                    Func<float, float> Rad = t => Mathf.Lerp(0.085f, 0.06f, t);
+                    if (old)   // the live one: amber upper leg (femur), russet below the knee
+                    {
+                        b.Tube(Amber, t => Path(0.5f * t), t => Rad(0.5f * t), 4, 8, false);
+                        b.Tube(Russet, t => Path(0.5f + 0.5f * t), t => Rad(0.5f + 0.5f * t), 4, 8, true);
+                    }
+                    else b.Tube(leg, Path, Rad, 8, 8, true);
+                    float bandAt = old ? 0.74f : 0.62f;
+                    b.Tube(band, t => Path(bandAt + 0.1f * t), t => Rad(bandAt + 0.1f * t) * 1.13f, 2, 8, false);                  // the pale band
+                    if (old) b.Tube(Pale, t => Path(0.14f + 0.07f * t), t => Rad(0.14f + 0.07f * t) * 1.1f, 2, 8, false);               // and a thin pale ring on the upper leg
+                    if (old) b.Tube(BlueGrey, t => Path(0.90f + 0.10f * t), t => Rad(0.90f + 0.10f * t) * 1.08f, 2, 8, true);       // blue-grey feet
+                    for (float t = 0.12f; t < 0.58f; t += 0.14f)
+                    {
+                        Vector3 p0 = Path(t) + Vector3.up * Rad(t) * 1.02f, p1 = Path(t + 0.07f) + Vector3.up * Rad(t + 0.07f) * 1.02f;
+                        Dash(p0, p1);
+                    }
+                }
+            return b.Done(old ? "HungToDry_plushie_old" : "HungToDry_plushie");
         }
 
         // not a hat: the locust the jumper holds in its mouth (JumpingSpiderLocusts.cs). Metres, +z its head, about 0.26 long.
@@ -693,6 +833,28 @@ namespace SpiderCocoon
                     {
                         Vector3 a = S(i, k, lat, lon), b = S(i, k + 1, lat, lon), c = S(i + 1, k, lat, lon), d = S(i + 1, k + 1, lat, lon);
                         Quad(colour, at + a * r, at + b * r, at + c * r, at + d * r, a, b, c, d);
+                    }
+            }
+            // a sphere stretched by r on each axis (plush bodies)
+            internal void Ellipsoid(int colour, Vector3 at, Vector3 r, int lat = 8, int lon = 14)
+            {
+                EllipsoidPatches(patch => colour, at, r, lat, lon);
+            }
+            // the same, each patch coloured from a lat x lon grid of letters (row 0 at the top, column = longitude)
+            internal void EllipsoidMap(string map, Func<char, int> colourOf, Vector3 at, Vector3 r, int lat, int lon)
+            {
+                EllipsoidPatches(patch => colourOf(map[patch]), at, r, lat, lon);
+            }
+            // colourOfPatch gets the patch's index, row * lon + column
+            private void EllipsoidPatches(Func<int, int> colourOfPatch, Vector3 at, Vector3 r, int lat, int lon)
+            {
+                Vector3 inv = new Vector3(1f / r.x, 1f / r.y, 1f / r.z);
+                for (int i = 0; i < lat; i++)
+                    for (int k = 0; k < lon; k++)
+                    {
+                        Vector3 a = S(i, k, lat, lon), b = S(i, k + 1, lat, lon), c = S(i + 1, k, lat, lon), d = S(i + 1, k + 1, lat, lon);
+                        Quad(colourOfPatch(i * lon + k), at + Vector3.Scale(a, r), at + Vector3.Scale(b, r), at + Vector3.Scale(c, r), at + Vector3.Scale(d, r),
+                            Vector3.Scale(a, inv), Vector3.Scale(b, inv), Vector3.Scale(c, inv), Vector3.Scale(d, inv));
                     }
             }
             private static Vector3 S(int i, int k, int lat, int lon)

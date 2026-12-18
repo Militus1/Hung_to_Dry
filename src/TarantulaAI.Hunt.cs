@@ -94,7 +94,7 @@ namespace SpiderCocoon
 
         private void StartHunt(bool charge, string why)
         {
-            Now = State.Hunt; dayCharge = charge; chargeAt = Time.time; lostAt = -1f; target = null; hasGoal = false;
+            Now = State.Hunt; dayCharge = charge; chargeAt = Time.time; lostAt = -1f; target = null; hasGoal = false; ResetStalk();
             Plugin.Log.LogInfo("[TAIHUNT] " + why + ": it leaves home to hunt.");
         }
 
@@ -238,13 +238,18 @@ namespace SpiderCocoon
             bool night = TarantulaHunt.Night();
             if (night) dayCharge = false;                       // night fell during a charge: it stays out
 
-            PlayerControllerB best = null; float bd = float.MaxValue;
+            PlayerControllerB menace = Menaced();
+            if (menace != null) { BeginThreat(menace); return; }
+            PlayerControllerB best = null, slinkFrom = null; float bd = float.MaxValue, sd = float.MaxValue;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
                 if (!TarantulaHunt.Prey(this, p) || TarantulaVenom.Busy(p) || Cocoon.IsImmune(p)) continue;   // (the bite refuses the immune)
                 if (dayCharge && Vector3.Distance(p.transform.position, home) > TarantulaSit.Leash) continue;
                 float d = Vector3.Distance(p.transform.position, transform.position);
-                if (d < bd && Notices(p, d)) { bd = d; best = p; }
+                if (d >= bd && d >= sd) continue;
+                if (!Notices(p, d)) continue;
+                if (Fair(p)) { if (d < bd) { bd = d; best = p; } }
+                else if (d < sd) { sd = d; slinkFrom = p; }   // noticed, but a group or someone it is wary of
             }
             if (dayCharge)
             {
@@ -255,13 +260,13 @@ namespace SpiderCocoon
             if (Dazzled()) return;
             if (best != target)
             {
-                Vector3 out_ = transform.position - home; out_.y = 0f;
-                if (target == null && best != null && out_.magnitude <= HomeWithin + 2f) Roar();    // setting off from its burrow
+                ResetStalk();   // (no roar leaving the burrow any more: it hunts quietly, Matthew 16 Dec 2026)
                 target = best;
                 if (best != null) Plugin.Log.LogInfo("[TAIHUNT] hunting player " + best.playerClientId + " (" + bd.ToString("0") + " m away).");
             }
             if (best == null)
             {
+                if (slinkFrom != null && (night || dayCharge)) { Slink(slinkFrom); return; }
                 // nobody to hunt: at night it wanders round its home
                 if (night && !hasGoal && RoundManager.Instance != null) GoTo(RoundManager.Instance.GetRandomNavMeshPositionInRadius(home, TarantulaHunt.RoamRadius), Gait.Walk);
                 else if (!night && !dayCharge) GoHome("day");
@@ -270,7 +275,9 @@ namespace SpiderCocoon
             }
             bool aboard = best.isInHangarShipRoom;              // only ever as far as the doors: it reaches in
             Vector3 goal = aboard ? Stowaway.DoorOutside() : best.transform.position;
-            GoTo(goal, Gait.Run);
+            Gait pace = Gait.Run;
+            if (!aboard) Stalk(best, ref goal, ref pace);
+            GoTo(goal, pace);
 
             Vector3 to = best.transform.position - transform.position; float dy = Mathf.Abs(to.y); to.y = 0f;
             if (to.magnitude > (aboard ? TarantulaHunt.ShipReach + 1.5f : TarantulaHunt.PounceRange) || dy > 3f) return;
@@ -326,6 +333,7 @@ namespace SpiderCocoon
         // Owner, every frame: the rear-up and the leap, and the mending.
         private void HuntFrame(float dt)
         {
+            FaceThreat(dt);
             if (Retreating && enemyHP < TarantulaHunt.FullHP && Time.time >= nextHeal)
             {
                 nextHeal = Time.time + healTick; enemyHP++;
@@ -339,7 +347,7 @@ namespace SpiderCocoon
                 // rearing up: it turns to face them, then leaps at where they are standing THEN, so a sidestep makes it miss
                 Vector3 look = target.transform.position - transform.position; look.y = 0f;
                 if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), dt * 12f);
-                if (Time.time - phaseAt < TarantulaHunt.TellTime) return;
+                if (Time.time - phaseAt < TellSeconds) return;
                 pounceFrom = transform.position;
                 Vector3 to = target.transform.position - pounceFrom; to.y = 0f;
                 float far = to.magnitude; Vector3 dir = far > 0.01f ? to / far : transform.forward;
@@ -382,6 +390,7 @@ namespace SpiderCocoon
         // Owner: a leap has just landed (hit or miss).
         private void CountLeap(bool caught)
         {
+            Stats.Pounce(caught);
             if (Time.time - lastLeapAt > TarantulaHunt.LeapForget) leaps = 0;
             lastLeapAt = Time.time; leaps++;
             if (caught) { leaps = 0; return; }       // it has its prey: the dragging is its rest
@@ -617,7 +626,8 @@ namespace SpiderCocoon
                 legs.AirW = Mathf.MoveTowards(legs.AirW, Phase == Attack.Pounce || SpiderFight.Lunging(this) ? 1f : 0f, dt * 8f);
             }
             FlickLegs(dt);
-            if (Phase != Attack.Pounce) return SpiderFight.LungeHeight(this, IsOwner ? 0f : PlayBehind);
+            TellPose(dt);
+            if (Phase != Attack.Pounce) return SpiderFight.LungeHeight(this, IsOwner ? 0f : PlayBehind) + tellDip;
             return Mathf.Sin(Mathf.Clamp01((Time.time - phaseAt) / TarantulaHunt.PounceTime) * Mathf.PI) * TarantulaHunt.PounceHigh;
         }
     }

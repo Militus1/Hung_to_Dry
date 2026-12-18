@@ -1,0 +1,11 @@
+# Trapdoor spider burrow with hinged lid. Unity axes, metres, origin on the ground under the middle of the mouth. obj x is negated.
+# mouth <centre x y z> <outward axis x y z> <inside radius>
+mouth 0.000 0.000 0.000 0.0000 1.0000 0.0000 1.030
+# hinge <point x y z> <axis x y z> <open degrees>: the object Lid swings about this axis; positive turns the front edge UP (lid opens away from the spider's strike side)
+hinge 0.000 0.075 -0.929 1.0 0.0 0.0 105
+# lid radius
+lid_radius 1.020
+# sit <x y z>: where the spider's body waits under the lid (just under the underside, facing up out of the mouth)
+sit 0.000 -0.55 0.000
+# material <object> r g b smooth
+# (materials are named in the obj: soil lidtop lidedge lidunder silk dark moss)

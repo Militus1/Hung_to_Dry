@@ -6,10 +6,16 @@
     <RootNamespace>SpiderCocoon</RootNamespace>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <!-- no debug symbols: otherwise the DLL carries the full path of the build folder -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- no debug symbols: otherwise the DLL carries the full path of the build folder (and the Windows user name in it) -->
     <DebugType>none</DebugType>
   </PropertyGroup>
+
+  <!-- Thunderstore rule for AI-made mods: the assembly must name the AI used (wiki: llms-and-ai-generated-files) -->
+  <ItemGroup>
+    <AssemblyMetadata Include="AI_Assisted_Creation" Value="Code and 3D models generated with generative AI (Claude Code), directed and tested by hand" />
+    <AssemblyMetadata Include="AI_Model_Vendor" Value="Anthropic" />
+  </ItemGroup>
 
   <!-- ============ EDIT THESE TWO LINES ============ -->
   <PropertyGroup>
@@ -20,7 +26,8 @@
   </PropertyGroup>
   <!-- ============================================== -->
 
-  <!-- With Publicize="true" on Assembly-CSharp below, the game's private members can be used directly (no reflection). -->
+  <!-- With Publicize="true" on a reference below, its private members (the game's, BepInEx's) can be used directly (no reflection), as Thunderstore's quality rules ask.
+       The game DLL itself is not changed: a public copy is only used while compiling. -->
   <ItemGroup>
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
   </ItemGroup>
@@ -29,20 +36,22 @@
     <!-- BepInEx and Harmony (from your mod profile) -->
     <Reference Include="$(BepInExCore)\BepInEx.dll" Private="false" Publicize="true" />
     <Reference Include="$(BepInExCore)\0Harmony.dll" Private="false" />
-    <!-- Optional: LethalConfig (the in-game settings menu). The mod works without it. -->
     <Reference Include="$(BepInExCore)\..\plugins\AinaVT-LethalConfig\LethalConfig\LethalConfig.dll" Private="false" />
-    <!-- LethalLib: the jumping spider is registered as an enemy of its own through it (optional at run time) -->
+    <!-- LethalLib: registers the jumping spider as an enemy of its own (optional at run time) -->
     <Reference Include="$(BepInExCore)\..\plugins\Evaisa-LethalLib\LethalLib\LethalLib.dll" Private="false" />
+
     <!-- InputUtils: the rebindable key to act scared (optional at run time) -->
     <Reference Include="$(BepInExCore)\..\plugins\Rune580-LethalCompany_InputUtils\LethalCompanyInputUtils\LethalCompanyInputUtils.dll" Private="false" />
-    <!-- DawnLib: the festive hats and the per-save stowaway memory go through it (optional at run time) -->
-    <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.dll" Private="false" />
-    <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.interfaces.dll" Private="false" />
 
     <!-- The game's own code and the Unity / Netcode libraries it uses -->
+    <!-- DawnLib: registers the festive hats as scrap -->
+    <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\..\plugins\TeamXiaolan-DawnLib\DawnLib\com.github.teamxiaolan.dawnlib.interfaces.dll" Private="false" />
+    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Assembly-CSharp.dll" Private="false" Publicize="true" />
     <!-- DunGen: the interior's rooms (tiles), so spiders can tell catwalk rooms apart (NestRooms.cs) -->
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\DunGen.dll" Private="false" />
-    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Assembly-CSharp.dll" Private="false" Publicize="true" />
+    <!-- Newtonsoft.Json, shipped with the game: writes the play stats summary (Stats.cs) -->
+    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Newtonsoft.Json.dll" Private="false" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\UnityEngine*.dll" Private="false" />
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.*.dll" Exclude="$(GameDir)\Lethal Company_Data\Managed\Unity.Netcode.Runtime.dll" Private="false" />
     <!-- Netcode is publicized too, so the festive hats can set NetworkObject.GlobalObjectIdHash (internal) directly -->

@@ -13,7 +13,7 @@ namespace SpiderCocoon
     {
         // Sent over the network as a byte (its place in this list): add new moods at the end only, never reorder or remove one,
         // or games on different builds read each other's moods wrongly.
-        internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch, Dance, Jam, Hide, Hidden, Unhide, Threat, Guard, Jig, Droop, Lurk, Boo }
+        internal enum Mood : byte { Calm, Annoyed, Tell, Air, Landed, Greet, Help, Drop, Aim, Hop, Stalk, Coil, Pounce, Eat, Ready, Mount, Latch, Climb, Perch, Dance, Jam, Hide, Hidden, Unhide, Threat, Guard, Jig, Droop, Lurk, Boo, Touch }
         // tuning, live with the kit on the host: 'set JumpingSpiderAI.SnakeRange 20'
         internal static float TellTime = 0.85f;      // the rearing-up warning
         internal static float HelpTell = 0.35f;      // the shorter one before it goes for a tulip snake
@@ -211,6 +211,8 @@ namespace SpiderCocoon
         internal static float GreetCooldown = 60f;       // 1 minute
         internal static float GreetSeconds = 9f, LookSeconds = 2.5f, SocialRange = 6f;
         private float greetReadyAt, lookUntil, greetGone, ignoreSince;
+        private float plushReadyAt;                       // after waving at a plushie it will not wave at one again for this long
+        internal const float PlushCooldown = 45f;
         private PlayerControllerB looking, ignored;
         // The first time a spider greets a player it only stops and looks up at them; it waves from its next greeting of them on.
         // The named pet knows the crew, so it always waves. The host decides; the mood message carries it (greetWave, last field).
@@ -230,10 +232,14 @@ namespace SpiderCocoon
             }
             PlayerControllerB p = Nearest(SocialRange);
             if (SpiderPet.Is(this)) { PlayerControllerB f = SpiderFavourite.Near(transform.position, SocialRange); if (f != null && f != ignored && Fair(f)) p = f; }   // the named one: its favourite first
+            PlayerControllerB plush = Plushie.HolderNear(transform.position, SocialRange);       // someone holding a plush of it: it stops and waves, whatever the cooldown
+            bool plushWave = plush != null && plush != ignored && Fair(plush) && !Avoiding(plush) && Time.time >= plushReadyAt;
+            if (plushWave) p = plush;
             if (p == null || p == ignored || Avoiding(p)) return null;
-            if (Time.time >= greetReadyAt)
+            if (plushWave || Time.time >= greetReadyAt)
             {
-                greetWave = SpiderPet.Is(this) || greetedBefore.Contains(p.playerClientId); greetedBefore.Add(p.playerClientId);
+                greetWave = plushWave || SpiderPet.Is(this) || greetedBefore.Contains(p.playerClientId); greetedBefore.Add(p.playerClientId);
+                if (plushWave) plushReadyAt = Time.time + PlushCooldown;
                 victim = p; greetGone = 0f; SetMood(Mood.Greet);
                 Plugin.Dbg("Jumping Spider: greets " + p.playerUsername + (greetWave ? " (waves)." : " for the first time (looks, no wave)."));
             }
@@ -270,7 +276,7 @@ namespace SpiderCocoon
 
         private void MaybeHop()
         {
-            if (Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f) return;
+            if (Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f || CatLooking) return;      // (CatLooking: JumpingSpiderCats.cs)
             if (nextHop <= 0f) { nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax); return; }
             // flood water over its feet: it does not wait for the next hop
             if (Time.time < nextHop && Time.time >= wetCheckAt) { wetCheckAt = Time.time + 2f; if (StowWeather.Wet(transform.position)) { nextHop = Time.time; Plugin.Dbg("Jumping Spider: the flood water is at its feet, it hops to higher ground."); } }
@@ -439,6 +445,7 @@ namespace SpiderCocoon
             if (QuakeUpdate()) return;                                      // an earth leviathan close: it leaps clear (JumpingSpiderHide.cs)
             if (MooseUpdate()) return;                                      // a moose ramming or charging its way (MooseCompat.cs)
             if (MineUpdate()) return;                                       // a mine beeping close: it leaps clear (JumpingSpiderMines.cs)
+            MimicWatch();                                                   // a mimic door close: it hisses at it (JumpingSpiderMimics.cs)
             if (GuardUpdate()) return;                                      // guarding its rider's body in the facility (JumpingSpiderGuard.cs)
             if (HideUpdate()) return;                                       // a forest keeper, puma, dog... about: it hides
             if (BugUpdate()) return;                                        // a hoarding bug close: it hops out of its way (JumpingSpiderHide.cs)
@@ -448,6 +455,7 @@ namespace SpiderCocoon
             if (JumpQueueUpdate()) return;                                  // a queue of jumps under way (JumpingSpiderJumps.cs)
             if (ShelterUpdate()) return;                                    // a storm: it shelters under the ship or something else (JumpingSpiderWeather.cs)
             if (FetchUpdate()) return;                                      // the named spider fetching scrap for the crew (JumpingSpiderFetch.cs)
+            if (TouchUpdate()) return;                                      // the named spider touching a pointing player's fingertip (JumpingSpiderTouch.cs)
             switch (mood)
             {
                 case Mood.Calm:
@@ -619,6 +627,7 @@ namespace SpiderCocoon
             if (RecallInterval()) return true;
             if (HideInterval()) return true;
             if (FetchInterval()) return true;
+            if (TouchInterval()) return true;                               // (JumpingSpiderTouch.cs)
             if (InDance)                                                    // dancing: it stays where it is
             {
                 moveTowardsDestination = false; movingTowardsTargetPlayer = false;
@@ -626,6 +635,7 @@ namespace SpiderCocoon
                 base.DoAIInterval();
                 return true;
             }
+            if (CatInterval()) return true;                                 // a cat meowed close by: look, head tilt, move off (JumpingSpiderCats.cs)
             if (HuntInterval()) return true;
             if (LocustInterval()) return true;
             if (Time.time < fleeUntil)
@@ -682,6 +692,7 @@ namespace SpiderCocoon
                 life.Air = InFlight; life.AirT = InFlight ? Mathf.Clamp01((Time.time - moodAt) / leapDur) : 0f;
                 life.LandedFor = mood == Mood.Landed ? Time.time - moodAt : -1f;
             }
+            TouchDraw();                                                    // a front leg reaching for a fingertip (JumpingSpiderTouch.cs)
         }
 
         // hit: it turns to warn whoever is nearest off

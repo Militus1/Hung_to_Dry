@@ -1,0 +1,9 @@
+# Funnel-web nest. Unity axes, metres, origin on the ground in the middle of the front plane (mouth), +z out into the room, wall at z = -1.40. obj x is negated.
+# mouth <centre x y z> <outward axis x y z> <half width> <height>
+mouth 0.000 0.000 0.000 0.0000 0.0000 1.0000 1.200 2.400
+# hinge <point x y z> <axis x y z> <open degrees>: the objects Sheet and SheetTorn swing about this axis (same as the trapdoor lid); positive lifts the bottom edge out and up
+hinge 0.000 2.420 0.050 1.0 0.0 0.0 80
+# SheetTorn replaces Sheet after a rescue (same hinge)
+# sit <x y z>: where the spider waits behind the sheet, facing out
+sit 0.000 0.000 -0.80
+# trip-lines: object Lines, up to 2.8 m out from the front plane. Materials named in the obj: silk silkdirty dark sheet line

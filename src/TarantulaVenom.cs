@@ -18,7 +18,17 @@ namespace SpiderCocoon
     internal static partial class TarantulaVenom
     {
         private const float StaggerSeconds = 4f;
-        private const float BurrowSeconds = 60f;
+        // How long it holds them at the burrow mouth before it eats them (Matthew, 16 Dec 2026): 60 s with company, 30 s when the player is
+        // alone in the game, so a solo player is not left waiting for ages. Both are settings.
+        private static float BurrowSeconds
+        {
+            get
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                bool solo = nm != null && nm.ConnectedClientsIds.Count <= 1;
+                return solo ? Plugin.TarantulaHoldSolo.Value : Plugin.TarantulaHoldSeconds.Value;
+            }
+        }
         private const float GetUpSeconds = 5f;
         private const float UnheldSeconds = 45f;      // collapsed, but the spider never brought them to its burrow: it has let go
         private const float SelfRecoverSeconds = 30f; // let go and nobody pulls them out (or nobody is left to): they come round
@@ -349,6 +359,7 @@ namespace SpiderCocoon
             CocoonState state;
             if (!Active.TryGetValue(id, out state) || state.StandIn == null) return false;
             state.Venom = true;
+            state.Catcher = "tarantula_venom";
             state.MaskTrap = false;
             if (IsLocal(victim)) CocoonRunner.Run(VenomDownLook(victim, state));
             return true;

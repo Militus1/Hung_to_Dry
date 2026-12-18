@@ -76,6 +76,7 @@ namespace SpiderCocoon
             CocoonState state;
             if (!Cocoon.ActiveStates.TryGetValue(id, out state) || state.StandIn == null) return;
             state.Flick = true;
+            state.Catcher = "tarantula_flick";
             state.MaskTrap = false;
             foreach (Rigidbody part in state.StandIn.GetComponentsInChildren<Rigidbody>())
                 part.velocity = speed;

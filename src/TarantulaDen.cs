@@ -47,13 +47,14 @@ namespace SpiderCocoon
             int mask = sor.collidersAndRoomMaskAndDefault;
             RaycastHit hit;
             if (!Physics.Raycast(home + Vector3.up * 3f, Vector3.down, out hit, 10f, mask, QueryTriggerInteraction.Ignore))
-            { Plugin.Log.LogWarning("[TAIDEN] no ground under " + home.ToString("F1") + ": no burrow."); return; }
+            { Stats.Placed("tarantula_burrow", false); Plugin.Log.LogWarning("[TAIDEN] no ground under " + home.ToString("F1") + ": no burrow."); return; }
 
             // a seed from the spot itself, as the old burrow has, so every game picks the same way for the mouth
             int seed = unchecked(Mathf.RoundToInt(hit.point.x * 10f) * 73856093 ^ Mathf.RoundToInt(hit.point.z * 10f) * 19349663);
             Vector3 n = hit.normal.y > 0.5f ? hit.normal : Vector3.up;
             homeYaw = yaw ?? TarantulaMound.BestYaw(hit.point, new System.Random(seed));   // (before the mound is there to be seen by its rays)
 
+            Stats.Placed("tarantula_burrow", true);
             den = new GameObject("HungToDry_TarantulaDen");
             den.transform.position = hit.point + n * 0.05f;
             den.transform.rotation = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0f, homeYaw, 0f);

@@ -1,0 +1,328 @@
+// The orb weaver's own model (same format as the trapdoor and funnel models): orbweaver_spider.obj + orbweaver_parts.txt (+ skin png)
+// next to the mod's DLL. One "o" per part with its vertices relative to the part's joint; parts.txt gives each joint (Unity axes, model
+// units, ground at y = 0) and its parent, and each material's colour. Same file rules as the tarantula's (TarantulaModel.Load): the
+// OBJ is mirrored on X, so vertices and normals are negated and the triangle order reversed.
+//
+// It is drawn in its rest pose as a hierarchy of static meshes. With no files the spider wears the placeholder body made of
+// primitives (OrbWeaverAI.Build).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace SpiderCocoon
+{
+    internal static class OrbWeaverModel
+    {
+        internal const string ObjFile = "orbweaver_spider.obj", PartsFile = "orbweaver_parts.txt";
+
+        private sealed class Part
+        {
+            public string Name, Parent; public Vector3 Joint;
+            public List<Vector3> V = new List<Vector3>(), N = new List<Vector3>(); public List<Vector2> UV = new List<Vector2>();
+            public List<List<int>> Subs = new List<List<int>>(); public List<string> Mats = new List<string>();
+        }
+        private struct Look { public Color C; public float Smooth, Metal; }
+
+        private static List<Part> parts;
+        private static readonly Dictionary<string, Look> looks = new Dictionary<string, Look>();
+        private static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
+        private static Texture2D skin; private static string skinFile;
+        private static bool tried;
+        internal static readonly Dictionary<string, Vector3> footEnd = new Dictionary<string, Vector3>();
+        // Hair cards (same idea as the tarantula's): "card <material> <picture>" in parts.txt. Faces of that material are flat strips painted
+        // with clumps of strands: drawn from both sides, clipped by the picture's alpha, tinted by the material's colour.
+        private static readonly List<string> cardMats = new List<string>();
+        private static string cardFile; private static Texture2D cardTex; private static bool cardTried;
+        internal static float CardCut = 0.5f;
+
+        // the feet span the model was drawn at (leg 3's feet, x), used to size it to a wanted span
+        internal static float FeetAcross { get; private set; }
+        // how high the highest joint of the legs stands above the ground, in model units (the knees)
+        internal static float KneeHeight { get; private set; }
+
+        internal static bool Ready { get { Load(); return parts != null; } }
+
+        private static void Load()
+        {
+            if (tried) return;
+            tried = true;
+            string dir = "?";
+            try
+            {
+                dir = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+                string obj = Path.Combine(dir, ObjFile), txt = Path.Combine(dir, PartsFile);
+                if (!File.Exists(obj) || !File.Exists(txt)) { Plugin.Log.LogInfo("Orb weaver model: no " + ObjFile + " / " + PartsFile + " next to the mod; it wears the placeholder body."); return; }
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                List<Part> list = new List<Part>(); Dictionary<string, Part> byName = new Dictionary<string, Part>();
+                float minX = 0f, maxX = 0f;
+                foreach (string raw in File.ReadAllLines(txt))
+                {
+                    string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (w.Length < 2 || w[0][0] == '#') continue;
+                    if (w[0] == "part" && w.Length >= 6)
+                    {
+                        Part q = new Part { Name = w[1], Parent = w[2], Joint = new Vector3(float.Parse(w[3], ci), float.Parse(w[4], ci), float.Parse(w[5], ci)) };
+                        list.Add(q); byName[q.Name] = q;
+                        if (w[1].EndsWith("_foot") && w.Length >= 9)
+                        {
+                            float x = float.Parse(w[6], ci); minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
+                            footEnd[w[1]] = new Vector3(x, float.Parse(w[7], ci), float.Parse(w[8], ci)) - q.Joint;   // the toe tip, relative to the ankle joint
+                        }
+                        if (w[1].EndsWith("_femur") && w.Length >= 9) KneeHeight = Mathf.Max(KneeHeight, float.Parse(w[7], ci));
+                    }
+                    else if (w[0] == "skin") skinFile = w[1];
+                    else if (w[0] == "card" && w.Length > 2) { if (!cardMats.Contains(w[1])) cardMats.Add(w[1]); cardFile = w[2]; }
+                    else if (w[0] == "material" && w.Length >= 7)
+                        looks[w[1]] = new Look { C = new Color(float.Parse(w[2], ci), float.Parse(w[3], ci), float.Parse(w[4], ci), 1f), Smooth = float.Parse(w[5], ci), Metal = float.Parse(w[6], ci) };
+                }
+                FeetAcross = Mathf.Max(0.5f, maxX - minX);
+                List<Vector3> pos = new List<Vector3>(), nrm = new List<Vector3>(); List<Vector2> tex = new List<Vector2>();
+                Part cur = null; Dictionary<long, int> map = null; List<int> sub = null;
+                foreach (string raw in File.ReadAllLines(obj))
+                {
+                    string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (w.Length < 2) continue;
+                    if (w[0] == "v") pos.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci)));
+                    else if (w[0] == "vn") nrm.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci)));
+                    else if (w[0] == "vt") tex.Add(new Vector2(float.Parse(w[1], ci), float.Parse(w[2], ci)));
+                    else if (w[0] == "o") { byName.TryGetValue(w[1], out cur); map = new Dictionary<long, int>(); sub = null; }
+                    else if (w[0] == "usemtl" && cur != null) { sub = new List<int>(); cur.Subs.Add(sub); cur.Mats.Add(w[1]); }
+                    else if (w[0] == "f" && cur != null && sub != null)
+                    {
+                        int[] ids = new int[w.Length - 1];
+                        for (int k = 1; k < w.Length; k++)
+                        {
+                            string[] t = w[k].Split('/');
+                            int vi = int.Parse(t[0], ci) - 1, ti = t.Length > 1 && t[1].Length > 0 ? int.Parse(t[1], ci) - 1 : -1, ni = t.Length > 2 && t[2].Length > 0 ? int.Parse(t[2], ci) - 1 : -1;
+                            long key = (vi * 4001L + (ti + 1)) * 4000037L + (ni + 1);
+                            int id;
+                            if (!map.TryGetValue(key, out id))
+                            {
+                                id = cur.V.Count; map[key] = id;
+                                cur.V.Add(pos[vi]); cur.N.Add(ni >= 0 ? nrm[ni] : Vector3.up); cur.UV.Add(ti >= 0 ? tex[ti] : Vector2.zero);
+                            }
+                            ids[k - 1] = id;
+                        }
+                        for (int k = 1; k + 1 < ids.Length; k++) { sub.Add(ids[0]); sub.Add(ids[k + 1]); sub.Add(ids[k]); }   // mirrored: reverse
+                    }
+                }
+                int tris = 0; foreach (Part q in list) foreach (List<int> sm in q.Subs) tris += sm.Count / 3;
+                parts = list;
+                Plugin.Log.LogInfo("Orb weaver model: loaded " + list.Count + " parts, " + tris + " triangles, feet " + FeetAcross.ToString("0.00") + " across (skin " + (skinFile ?? "none") + ").");
+            }
+            catch (Exception e) { parts = null; Plugin.Log.LogWarning("Orb weaver model: could not read it from " + dir + " (" + e.Message + "); it wears the placeholder body."); }
+        }
+
+        private static Material Mat(string name)
+        {
+            Material m;
+            if (mats.TryGetValue(name, out m) && m != null) return m;
+            Look l; if (!looks.TryGetValue(name, out l)) l = new Look { C = new Color(0.1f, 0.06f, 0.05f), Smooth = 0.3f };
+            Shader sh = Shader.Find("HDRP/Lit");
+            m = sh != null ? new Material(sh) : new Material(Shader.Find("Standard"));
+            m.name = "HungToDry_orbweaver_spider_" + name;
+            if (cardMats.Contains(name) && Cards() != null) { SetupCard(m, l); mats[name] = m; return m; }
+            m.SetColor("_BaseColor", l.C); m.color = l.C; m.SetFloat("_Smoothness", l.Smooth); m.SetFloat("_Metallic", l.Metal);
+            if (skinFile != null)
+            {
+                if (skin == null)
+                {
+                    try
+                    {
+                        string path = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), skinFile);
+                        Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_orbweaver_skin", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+                        if (File.Exists(path) && ImageConversion.LoadImage(t, File.ReadAllBytes(path), false)) skin = t;
+                    }
+                    catch (Exception) { }
+                }
+                // the skin picture carries every colour (a swatch per material), so it replaces the flat colour
+                if (skin != null) { m.SetTexture("_BaseColorMap", skin); m.SetColor("_BaseColor", Color.white); m.color = Color.white; }
+            }
+            mats[name] = m;
+            return m;
+        }
+
+        private static Texture2D Cards()
+        {
+            if (cardTex != null || cardTried || cardFile == null) return cardTex;
+            cardTried = true;                                        // one try
+            try
+            {
+                string path = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), cardFile);
+                if (!File.Exists(path)) { Plugin.Log.LogInfo("Orb weaver model: hair card picture " + cardFile + " not found next to the mod; the hair strips are not drawn."); return null; }
+                Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_orbweaver_cards", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, mipMapBias = -0.5f };
+                if (!ImageConversion.LoadImage(t, File.ReadAllBytes(path), false)) { Plugin.Log.LogInfo("Orb weaver model: could not read " + cardFile + "; the hair strips are not drawn."); return null; }
+                cardTex = t;
+                Plugin.Log.LogInfo("Orb weaver model: hair card picture " + cardFile + " loaded (" + t.width + " x " + t.height + ").");
+            }
+            catch (Exception e) { Plugin.Log.LogInfo("Orb weaver model: hair card picture failed (" + e.Message + ")."); }
+            return cardTex;
+        }
+
+        // Two-sided, alpha-clipped material for the hair strips (same settings as TarantulaModel's card material, tested in game 7 Dec).
+        private static void SetupCard(Material m, Look l)
+        {
+            foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
+                try { if (m.HasProperty(tex)) m.SetTexture(tex, cardTex); } catch (Exception) { }
+            m.SetColor("_BaseColor", new Color(l.C.r, l.C.g, l.C.b, 1f));   // its colour times the near-white picture
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.05f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_AlphaCutoffEnable", 1f); m.SetFloat("_AlphaCutoff", CardCut);
+            if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", CardCut);
+            m.SetFloat("_DoubleSidedEnable", 1f);
+            if (m.HasProperty("_DoubleSidedNormalMode")) m.SetFloat("_DoubleSidedNormalMode", 0f);
+            if (m.HasProperty("_CullMode")) m.SetFloat("_CullMode", 0f);
+            if (m.HasProperty("_CullModeForward")) m.SetFloat("_CullModeForward", 0f);
+            try { UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(m); }
+            catch (Exception e) { Plugin.Log.LogInfo("Orb weaver model: hair card material could not be set up (" + e.Message + ")."); }
+        }
+
+        // The whole spider in its rest pose, 'scale' metres per model unit, as a child of 'parent'. The root sits on the ground at the model's origin.
+        internal static Transform Build(Transform parent, float scale)
+        {
+            GameObject rootObj = new GameObject("OrbWeaverModel");
+            rootObj.transform.SetParent(parent, false);
+            rootObj.transform.localScale = Vector3.one * scale;
+            Dictionary<string, Transform> made = new Dictionary<string, Transform>();
+            Dictionary<string, Part> byName = new Dictionary<string, Part>();
+            foreach (Part q in parts) byName[q.Name] = q;
+            // (parents are listed before their children in parts.txt)
+            foreach (Part q in parts)
+            {
+                Transform up = rootObj.transform; Vector3 at = q.Joint;
+                Transform p;
+                if (q.Parent != "-" && made.TryGetValue(q.Parent, out p)) { up = p; at = q.Joint - byName[q.Parent].Joint; }
+                GameObject g = new GameObject(q.Name);
+                g.transform.SetParent(up, false); g.transform.localPosition = at;
+                if (q.V.Count > 0)
+                {
+                    Mesh mesh = new Mesh { name = "HungToDry_orbweaver_" + q.Name };
+                    mesh.vertices = q.V.ToArray(); mesh.normals = q.N.ToArray(); mesh.uv = q.UV.ToArray();
+                    mesh.subMeshCount = q.Subs.Count;
+                    for (int i = 0; i < q.Subs.Count; i++) mesh.SetTriangles(cardMats.Contains(q.Mats[i]) && Cards() == null ? new List<int>() : q.Subs[i], i);   // no card picture: the strips would be solid slabs, so they are left out
+                    mesh.RecalculateBounds();
+                    g.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    Material[] ms = new Material[q.Mats.Count];
+                    for (int i = 0; i < ms.Length; i++) ms[i] = Mat(q.Mats[i]);
+                    MeshRenderer r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = ms;
+                }
+                made[q.Name] = g.transform;
+            }
+            return rootObj.transform;
+        }
+    }
+
+    // Feet on the web (Matthew, 15 Dec): each of the eight feet is put on the nearest web strand and eased there softly. The model is a rest-pose
+    // hierarchy, so this is a small IK: every frame the femur, shin and foot are set back to rest, then the toe is moved to its target. The
+    // ankle moves by the same step as the toe (the foot keeps its rest angle), femur and shin reach it with a two-bone solve whose knee keeps
+    // bending the way it does at rest, and the foot is turned to put its tip exactly on the target. Target = rest toe blended to the strand point.
+    internal sealed class OrbLegs
+    {
+        private sealed class Leg
+        {
+            public int Pair; public bool Right;   // Pair: 1 (front) to 4 (back); Right: the right-hand side
+            public Transform Femur, Shin, Foot; public Vector3 End;   // End: toe tip in the foot's local space
+            public Vector3 Planted, Cur; public bool Init;
+            public bool Swing, GroupA; public float U; public Vector3 From, To;   // a step in the air: where it began and where it lands
+        }
+        private readonly List<Leg> legs = new List<Leg>();
+        private float weight, missMax, moveMax, nextLog;
+        private Transform spiderRoot; private Vector3 lastRoot, vel; private bool haveRoot;
+        internal const float StepSecs = 0.16f, LiftMeters = 0.3f;   // how long a foot is in the air, and how high it is lifted (model metres, times the spider's scale)
+        internal const float StepMeters = 0.35f;   // a foot is lifted and put on a new strand when its rest spot is this far from the strand it holds
+        internal const float Softness = 14f;       // how fast a foot eases onto its strand (1 / second)
+
+        internal OrbLegs(Transform root)
+        {
+            spiderRoot = root;
+            var all = new Dictionary<string, Transform>();
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) all[t.name] = t;
+            for (int n = 1; n <= 4; n++)
+                foreach (string side in new[] { "L", "R" })
+                {
+                    string b = "leg" + n + "_" + side + "_";
+                    Transform f, s, o; Vector3 end;
+                    if (all.TryGetValue(b + "femur", out f) && all.TryGetValue(b + "shin", out s) && all.TryGetValue(b + "foot", out o) && OrbWeaverModel.footEnd.TryGetValue(b + "foot", out end))
+                        legs.Add(new Leg { Pair = n, Right = side == "R", GroupA = ((n + (side == "L" ? 0 : 1)) % 2) == 0, Femur = f, Shin = s, Foot = o, End = end });
+                }
+        }
+
+        // Wrapping the prey: the two front pairs of legs work the roll by turns (after Solve, which has put every joint back to rest).
+        // 'amount' 0..1 fades the motion in and out; each leg is a little out of step with the next.
+        internal void Work(float time, float amount)
+        {
+            if (amount <= 0f) return;
+            for (int i = 0; i < legs.Count; i++)
+            {
+                Leg g = legs[i];
+                if (g.Pair > 2) continue;
+                float ph = time * 7f + (g.Pair == 1 ? 0f : 1.6f) + (g.Right ? Mathf.PI : 0f);
+                float s = Mathf.Sin(ph) * amount;
+                g.Femur.localRotation = Quaternion.Euler(-28f * s, 0f, 10f * s);
+                g.Shin.localRotation = Quaternion.Euler(22f * s, 0f, 0f);
+            }
+        }
+
+        internal bool Any { get { return legs.Count > 0; } }
+
+        // snap: world point on the sheet -> nearest strand point. on: standing on the sheet (blend to 1) or not (blend to 0).
+        internal void Solve(bool on, float dt, System.Func<Vector3, Vector3> snap)
+        {
+            weight = Mathf.MoveTowards(weight, on ? 1f : 0f, dt * 5f);
+            Vector3 now = spiderRoot.position;   // how fast the spider is going, to place each landing ahead
+            vel = haveRoot && dt > 1e-4f ? Vector3.Lerp(vel, (now - lastRoot) / dt, 0.3f) : Vector3.zero;
+            lastRoot = now; haveRoot = true;
+            foreach (Leg g in legs)
+            {
+                g.Femur.localRotation = Quaternion.identity; g.Shin.localRotation = Quaternion.identity; g.Foot.localRotation = Quaternion.identity;
+                if (weight <= 0f) { g.Init = false; g.Swing = false; continue; }
+                Vector3 p1 = g.Femur.position, restKnee = g.Shin.position, restAnkle = g.Foot.position, restEnd = g.Foot.TransformPoint(g.End);
+                float scale = g.Femur.lossyScale.x;
+                if (!g.Init) { g.Planted = snap(restEnd); g.Cur = restEnd; g.Init = true; g.Swing = false; }
+                else if (!g.Swing && (Flat(restEnd) - Flat(g.Planted)).magnitude > StepMeters * scale && !OppositeSwinging(g))
+                { g.Swing = true; g.U = 0f; g.From = g.Cur; g.To = snap(restEnd + Flat(vel) * StepSecs); }   // lift it and put it down ahead, on a strand
+                if (g.Swing)
+                {
+                    g.U += dt / StepSecs;
+                    if (g.U >= 1f) { g.Swing = false; g.Planted = g.To; g.Cur = g.To; }
+                    else g.Cur = Vector3.Lerp(g.From, g.To, g.U * g.U * (3f - 2f * g.U)) + spiderRoot.up * (LiftMeters * scale * Mathf.Sin(Mathf.PI * g.U));   // lifted off the silk towards the body
+                }
+                else
+                {
+                    Vector3 want = Vector3.Lerp(restEnd, g.Planted, weight);
+                    g.Cur = Vector3.Lerp(g.Cur, want, 1f - Mathf.Exp(-Softness * dt));
+                }
+                Vector3 toe = g.Cur, ankle = restAnkle + (toe - restEnd);
+                float l1 = (restKnee - p1).magnitude, l2 = (restAnkle - restKnee).magnitude;
+                Vector3 axis0 = (restAnkle - p1).normalized, pole = restKnee - p1; pole -= axis0 * Vector3.Dot(pole, axis0);
+                Vector3 reach = ankle - p1; float d = Mathf.Clamp(reach.magnitude, Mathf.Abs(l1 - l2) + 0.01f, (l1 + l2) * 0.999f);
+                Vector3 axis = reach.sqrMagnitude > 1e-6f ? reach.normalized : axis0;
+                pole -= axis * Vector3.Dot(pole, axis);
+                if (pole.sqrMagnitude < 1e-6f) pole = Vector3.up;
+                float a = (l1 * l1 - l2 * l2 + d * d) / (2f * d), h = Mathf.Sqrt(Mathf.Max(0f, l1 * l1 - a * a));
+                Vector3 knee = p1 + axis * a + pole.normalized * h;
+                g.Femur.rotation = Quaternion.FromToRotation(restKnee - p1, knee - p1) * g.Femur.rotation;
+                g.Shin.rotation = Quaternion.FromToRotation(g.Foot.position - g.Shin.position, p1 + axis * d - g.Shin.position) * g.Shin.rotation;
+                g.Foot.rotation = Quaternion.FromToRotation(g.Foot.TransformPoint(g.End) - g.Foot.position, toe - g.Foot.position) * g.Foot.rotation;
+                missMax = Mathf.Max(missMax, (g.Foot.TransformPoint(g.End) - toe).magnitude);   // how far the toe is from where it should be (reach limit)
+                moveMax = Mathf.Max(moveMax, (g.Planted - restEnd).magnitude);
+            }
+            if (weight >= 1f && Time.time > nextLog)
+            {
+                nextLog = Time.time + 4f;
+                Plugin.Log.LogInfo("[ORBFEET] " + legs.Count + " feet on the strands: largest move from the rest spot " + moveMax.ToString("0.00") + " m, toe miss (reach limit) " + missMax.ToString("0.000") + " m.");
+                missMax = 0f; moveMax = 0f;
+            }
+        }
+
+        // At most one group of four feet is in the air at a time: a foot waits while one of the other group is stepping (an alternating gait).
+        private bool OppositeSwinging(Leg g)
+        {
+            foreach (Leg o in legs) if (o.GroupA != g.GroupA && o.Swing) return true;
+            return false;
+        }
+
+        private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
+    }
+}

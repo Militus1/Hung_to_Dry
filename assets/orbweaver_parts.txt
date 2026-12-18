@@ -1,0 +1,58 @@
+# Hung to Dry Orb Weaver Spider. part <name> <parent> <joint x y z> [<leg end x y z>]   (Unity axes, model units, ground at y = 0)
+part body - 0.00000 0.66000 0.30000
+part abdomen body 0.00000 0.63000 -0.04040
+part chelicera_L body -0.04500 0.65500 0.58300
+part palp_L body -0.15000 0.62000 0.55300
+part chelicera_R body 0.04500 0.65500 0.58300
+part palp_R body 0.15000 0.62000 0.55300
+part leg1_L_coxa body -0.10037 0.66000 0.48579 -0.13383 0.67000 0.52294
+part leg1_L_femur leg1_L_coxa -0.13383 0.67000 0.52294 -0.53530 1.05000 0.96883
+part leg1_L_shin leg1_L_femur -0.53530 1.05000 0.96883 -0.86652 0.50910 1.33669
+part leg1_L_foot leg1_L_shin -0.86652 0.50910 1.33669 -1.13752 0.01200 1.63766
+part leg1_R_coxa body 0.10037 0.66000 0.48579 0.13383 0.67000 0.52294
+part leg1_R_femur leg1_R_coxa 0.13383 0.67000 0.52294 0.53530 1.05000 0.96883
+part leg1_R_shin leg1_R_femur 0.53530 1.05000 0.96883 0.86652 0.50910 1.33669
+part leg1_R_foot leg1_R_shin 0.86652 0.50910 1.33669 1.13752 0.01200 1.63766
+part leg2_L_coxa body -0.14095 0.66000 0.38551 -0.18794 0.67000 0.40261
+part leg2_L_femur leg2_L_coxa -0.18794 0.67000 0.40261 -0.69537 0.95000 0.58730
+part leg2_L_shin leg2_L_femur -0.69537 0.95000 0.58730 -1.11401 0.46410 0.73967
+part leg2_L_foot leg2_L_shin -1.11401 0.46410 0.73967 -1.45652 0.01200 0.86433
+part leg2_R_coxa body 0.14095 0.66000 0.38551 0.18794 0.67000 0.40261
+part leg2_R_femur leg2_R_coxa 0.18794 0.67000 0.40261 0.69537 0.95000 0.58730
+part leg2_R_shin leg2_R_femur 0.69537 0.95000 0.58730 1.11401 0.46410 0.73967
+part leg2_R_foot leg2_R_shin 1.11401 0.46410 0.73967 1.45652 0.01200 0.86433
+part leg3_L_coxa body -0.15000 0.66000 0.30000 -0.20000 0.67000 0.30000
+part leg3_L_femur leg3_L_coxa -0.20000 0.67000 0.30000 -0.64000 0.90000 0.30000
+part leg3_L_shin leg3_L_femur -0.64000 0.90000 0.30000 -1.00300 0.44160 0.30000
+part leg3_L_foot leg3_L_shin -1.00300 0.44160 0.30000 -1.30000 0.01200 0.30000
+part leg3_R_coxa body 0.15000 0.66000 0.30000 0.20000 0.67000 0.30000
+part leg3_R_femur leg3_R_coxa 0.20000 0.67000 0.30000 0.64000 0.90000 0.30000
+part leg3_R_shin leg3_R_femur 0.64000 0.90000 0.30000 1.00300 0.44160 0.30000
+part leg3_R_foot leg3_R_shin 1.00300 0.44160 0.30000 1.30000 0.01200 0.30000
+part leg4_L_coxa body -0.13703 0.66000 0.19832 -0.18271 0.67000 0.17798
+part leg4_L_femur leg4_L_coxa -0.18271 0.67000 0.17798 -0.71257 1.00000 -0.05793
+part leg4_L_shin leg4_L_femur -0.71257 1.00000 -0.05793 -1.14970 0.48660 -0.25255
+part leg4_L_foot leg4_L_shin -1.14970 0.48660 -0.25255 -1.50735 0.01200 -0.41179
+part leg4_R_coxa body 0.13703 0.66000 0.19832 0.18271 0.67000 0.17798
+part leg4_R_femur leg4_R_coxa 0.18271 0.67000 0.17798 0.71257 1.00000 -0.05793
+part leg4_R_shin leg4_R_femur 0.71257 1.00000 -0.05793 1.14970 0.48660 -0.25255
+part leg4_R_foot leg4_R_shin 1.14970 0.48660 -0.25255 1.50735 0.01200 -0.41179
+# material <name> <r g b (sRGB)> <smoothness> <metallic> <glow>
+material band 0.8600 0.8000 0.6400 0.35 0.00 0.00
+material card_grey 0.4200 0.3900 0.3600 0.10 0.00 0.00
+material card_pale 0.8000 0.7800 0.7000 0.10 0.00 0.00
+material chel 0.1600 0.1300 0.1100 0.50 0.00 0.00
+material eye 0.0150 0.0150 0.0150 0.97 0.10 0.00
+material fang 0.0600 0.0350 0.0200 0.90 0.10 0.00
+material hair 0.0500 0.0400 0.0350 0.30 0.00 0.00
+material leg 0.5600 0.0700 0.0450 0.30 0.00 0.00
+material legblack 0.0350 0.0320 0.0300 0.40 0.00 0.00
+material palp 0.2200 0.1900 0.1600 0.45 0.00 0.00
+material shell 0.2000 0.1700 0.1500 0.35 0.00 0.00
+material spin 0.3000 0.2500 0.2000 0.35 0.00 0.00
+material velvet 0.0400 0.0350 0.0300 0.40 0.00 0.00
+# skin <png>: every vt maps into this picture (abdomen painted at the top, one flat swatch per material along the bottom strip, v 0..0.10)
+skin orbweaver_skin.png
+# card <material> <texture>: faces of that material are flat hair strips; draw them two-sided, cut out by that texture alpha (their vt map into it), its colour multiplied by the material colour
+card card_grey orbweaver_cards.png
+card card_pale orbweaver_cards.png
