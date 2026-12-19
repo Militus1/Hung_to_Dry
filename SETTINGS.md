@@ -287,6 +287,12 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `AbandonedCocoons` | true | Something happens to a cocoon that is left hanging when the ship takes off. Off = it does not. |
+| `AbandonedCocoonSpiders` | 3 | Advanced. The fewest spiders that burst out of an abandoned cocoon when it is cut open (1 to 10). Each cocoon holds a random number between this and `AbandonedCocoonSpidersMax`. |
+| `AbandonedCocoonSpidersMax` | 10 | Advanced. The most spiders that burst out of an abandoned cocoon (1 to 10). Same as `AbandonedCocoonSpiders` for a fixed number. |
+| `AbandonedCocoonLootChance` | 50 | Advanced. The chance (in percent) that an abandoned cocoon holds a good piece of scrap instead of spiders (0 to 100). 0 = always spiders. |
+| `AbandonedCocoonScaleToCrew` | true | Advanced. Fewer spiders burst out when fewer players are alive: at most 2 + 2 per living player (so 4 for one player, 10 for four). Off = the full range every time. |
+| `AbandonedCocoonSpiderScale` | 0.3 | Advanced. How big the spiders that burst out of an abandoned cocoon are, as a share of a normal spider (0.15 to 1). |
+| `AbandonedCocoonSpiderBite` | 8 | Advanced. How much damage a bite from one of the small spiders that burst out of an abandoned cocoon does (0 to 100). They only bite: they cannot wrap or hang anyone. |
 
 ### Manticoil (`[Manticoil]`)
 
@@ -494,6 +500,7 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `OwnTrapdoorSpider` | false | Work in progress, off by default. The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
+| `TrapdoorMinimumPerMoon` | 2 | How many trapdoor spiders are always waiting outside on every moon (not the Company, and none in the `TrapdoorNoSpawnWeather` weathers). They are placed while the ship is still landing, already dug in at their burrow spots, on top of the moon's normal monsters. 0 = off (0 to 10). Only the host's setting matters. |
 | `TrapdoorSpiderMoons` | Experimentation=Trapdoor,Offense=Tarantula | Which burrow spider a moon gets: a comma-separated list of Moon=Trapdoor, Moon=Tarantula or Moon=Mixed (the moon's name or part of it, any case). A moon that is not listed is Mixed: its burrows alternate, trapdoor spider first. |
 
 ### Orb weaver (`[OrbWeaver]`)

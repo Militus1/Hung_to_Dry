@@ -463,12 +463,6 @@
     "Webs/WebMinSpacing": "3"
   },
   "undocumented_settings": [
-    "AbandonedCocoonLootChance",
-    "AbandonedCocoonScaleToCrew",
-    "AbandonedCocoonSpiderBite",
-    "AbandonedCocoonSpiderScale",
-    "AbandonedCocoonSpiders",
-    "AbandonedCocoonSpidersMax",
     "DebugClearEnemiesKey",
     "DebugCollapseKey",
     "DebugFakeBiteKey",
@@ -479,8 +473,7 @@
     "DebugSpawnLootBugKey",
     "LogAllSounds",
     "VerboseLogs",
-    "WebEvenIfWatched",
-    "TrapdoorMinimumPerMoon"
+    "WebEvenIfWatched"
   ],
-  "undocumented_settings_note": "Baseline taken from 1.22.1: these had no SETTINGS.md row. Review whether each should be documented."
+  "undocumented_settings_note": "Baseline from 1.22.1: debug keys and logging switches, left undocumented on purpose (Matthew, 19 Dec)."
 }
