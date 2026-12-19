@@ -1,0 +1,44 @@
+# Release gate: checks a release's zip against release_manifest.json (what Matthew approved).
+# Called first by the Thunderstore and Nexus upload workflows; their upload jobs `need` this job,
+# so a failing gate uploads nothing. Can also be run by hand: Actions > Release gate > Run workflow, with a tag.
+# Rules and the manifest format: tools/release_gate/README.md.
+
+name: Release gate
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to check (e.g. v1.23.0)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Download the release zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag '$TAG' is not vX.Y.Z"; exit 1; }
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Militus-Hung_to_Dry-${TAG#v}.zip" --dir release
+          echo "ZIP_PATH=release/Militus-Hung_to_Dry-${TAG#v}.zip" >> "$GITHUB_ENV"
+
+      - name: Check the zip against release_manifest.json
+        run: |
+          python3 -I tools/release_gate/gate.py check \
+            --manifest release_manifest.json --zip "$ZIP_PATH" \
+            --source src/Plugin.cs --settings SETTINGS.md

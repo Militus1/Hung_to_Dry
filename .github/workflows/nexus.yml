@@ -36,7 +36,14 @@ env:
   NEXUS_FILE_ID: '8548242'
 
 jobs:
+  gate:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+
   upload:
+    needs: gate
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
@@ -109,3 +116,11 @@ jobs:
             echo "::error::Adding the changelog failed (HTTP $status)."
             exit 1
           fi
+
+      # The gate checks the zip before upload; this checks the result after it, so a release that never
+      # reached the site (1.22.0 on Nexus failed unnoticed) turns the run red.
+      - name: Check the site shows this version
+        if: ${{ !inputs.changelog_only }}
+        env:
+          NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+        run: python3 .github/scripts/verify_published.py nexus "${{ steps.version.outputs.version }}"
