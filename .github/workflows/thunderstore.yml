@@ -28,7 +28,14 @@ env:
   LISTING_API: 'https://thunderstore.io/api/cyberstorm/listing/lethal-company/Militus/Hung_to_Dry'
 
 jobs:
+  gate:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+
   upload:
+    needs: gate
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     steps:
@@ -100,3 +107,8 @@ jobs:
           if [ "$extra" != "[]" ]; then
             echo "::warning::Tags on the Thunderstore page that this release does not want: $extra. Remove them by hand."
           fi
+
+      # The gate checks the zip before upload; this checks the result after it, so a release that never
+      # reached the site (1.22.0 on Nexus failed unnoticed) turns the run red.
+      - name: Check the site shows this version
+        run: python3 .github/scripts/verify_published.py thunderstore "${{ steps.version.outputs.version }}"
