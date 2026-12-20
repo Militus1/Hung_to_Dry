@@ -100,10 +100,10 @@ namespace SpiderCocoon
             if (parts != null) return null;
             string dir = System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
             string obj = System.IO.Path.Combine(dir, "tarantula_spider.obj"), txt = System.IO.Path.Combine(dir, "tarantula_parts.txt");
-            if (!System.IO.File.Exists(obj) || !System.IO.File.Exists(txt)) return "model files not found next to the mod";
+            if (!ModAssets.Exists(obj) || !ModAssets.Exists(txt)) return "model files not found next to the mod";
             var ci = System.Globalization.CultureInfo.InvariantCulture;
             var list = new List<Part>(); var byName = new Dictionary<string, Part>(); var mm = new Dictionary<string, Mat>();
-            foreach (string raw in System.IO.File.ReadAllLines(txt))
+            foreach (string raw in ModAssets.Lines(txt))
             {
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length < 2 || w[0] == "#") continue;
@@ -122,7 +122,7 @@ namespace SpiderCocoon
             }
             var pos = new List<Vector3>(); var nrm = new List<Vector3>(); var tex = new List<Vector2>();
             Part cur = null; Dictionary<(int, long), int> map = null; List<int> sub = null;
-            foreach (string raw in System.IO.File.ReadAllLines(obj))
+            foreach (string raw in ModAssets.Lines(obj))
             {
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length < 2) continue;
@@ -173,9 +173,9 @@ namespace SpiderCocoon
             try
             {
                 string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), file);
-                if (!System.IO.File.Exists(path)) { Plugin.Log.LogInfo("Tarantula model: skin picture " + file + " not found next to the mod; using the palette colours."); return null; }
+                if (!ModAssets.Exists(path)) { Plugin.Log.LogInfo("Tarantula model: skin picture " + file + " not found next to the mod; using the palette colours."); return null; }
                 Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_tarantula_skin", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
-                if (!ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(path), false)) { Plugin.Log.LogInfo("Tarantula model: could not read " + file + "; using the palette colours."); return null; }
+                if (!ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) { Plugin.Log.LogInfo("Tarantula model: could not read " + file + "; using the palette colours."); return null; }
                 skinTex = t;
                 Plugin.Log.LogInfo("Tarantula model: painted skin " + file + " loaded (" + t.width + " x " + t.height + "), " + furLen.Count + " fur materials.");
             }
@@ -190,9 +190,9 @@ namespace SpiderCocoon
             try
             {
                 string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), file);
-                if (!System.IO.File.Exists(path)) { Plugin.Log.LogInfo("Tarantula model: hair card picture " + file + " not found next to the mod; the hair strips are not drawn."); return null; }
+                if (!ModAssets.Exists(path)) { Plugin.Log.LogInfo("Tarantula model: hair card picture " + file + " not found next to the mod; the hair strips are not drawn."); return null; }
                 Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_tarantula_cards", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, mipMapBias = -0.5f };
-                if (!ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(path), false)) { Plugin.Log.LogInfo("Tarantula model: could not read " + file + "; the hair strips are not drawn."); return null; }
+                if (!ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) { Plugin.Log.LogInfo("Tarantula model: could not read " + file + "; the hair strips are not drawn."); return null; }
                 cardTex = t;
                 Plugin.Log.LogInfo("Tarantula model: hair card picture " + file + " loaded (" + t.width + " x " + t.height + ").");
             }

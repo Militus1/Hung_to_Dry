@@ -71,8 +71,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.KillPlayer))]
     internal static class WrappedNoGunshotKillPatch
     {
-        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath)
+        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 if (causeOfDeath == CauseOfDeath.Gunshots && Cocoon.IsCocooned(__instance))

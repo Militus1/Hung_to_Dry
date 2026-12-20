@@ -236,7 +236,7 @@ namespace SpiderCocoon
         internal const float FootSpan = 3f;          // Matthew's brief: about 3 m span
         internal const float HangHip = 2.0f;         // the cocoon's hip hangs this high over the floor the victim stood on (head and feet fold round it: top about 2.5 m)
         internal const float TipUp = 1.3f;           // where the dropping spider's body meets the prey (chest height)
-        internal const float RunSpeed = 5f, SpinSecs = 0.8f, DescendSpeed = 3f, LungeSecs = 0.4f, LungeRange = 3f, HoistSecs = 2.5f, RetractSecs = 2.2f, ReturnSecs = 1.4f, FleeSecs = 0.5f, BackSecs = 3.0f;
+        internal const float RunSpeed = 5f, SpinSecs = 0.8f, DescendSpeed = 3f, LungeSecs = 0.4f, LungeRange = 3f, HoistSecs = 5.0f, RetractSecs = 2.2f, ReturnSecs = 1.4f, FleeSecs = 0.5f, BackSecs = 3.0f;
         internal const float WrapSecs = 4.05f;       // the vanilla bunker spider's wrap: 4.05 s with the body held at the mouth (cocoon at 0.9 s)
         internal const float HoldMax = 25f;          // only stops a grip nobody answers (the tug of war decides how long a hit holds)
         internal const float ReachToGrab = 2.4f;     // prey this close to the tip when the drop lands is caught
@@ -252,10 +252,9 @@ namespace SpiderCocoon
         private Vector3 aim;          // the prey's feet at the strike; or, after a hit, the floor point the spider fell to
         private Vector3 from;         // where the spider was when it fled
         private PlayerControllerB prey;
-        private readonly Dictionary<int, float> unseen = new Dictionary<int, float>();
         private int webId = -1;
         private bool built;
-        private Vector3 lastPos; private bool deadSet; private Vector3 deadPos;
+        private Vector3 lastPos; private OrbDeath dying;
 
         private Transform root, body, dotHolder, collisionObj, scanObj, chelL, chelR, abdomen;
         private LineRenderer line;
@@ -296,6 +295,8 @@ namespace SpiderCocoon
             return abdomen.TransformPoint(spinnerLocal);
         }
         private Vector3 spinnerLocal; private bool spinnerLocalSet;
+        // Where the cocoon is clasped while the spider climbs with it: against its belly (the back faces the way it came), a little low.
+        internal Vector3 CarryPoint() { return body.position - body.up * 0.6f * body.localScale.x + Vector3.down * 0.4f * body.localScale.x; }
         internal Vector3 CrossWay { get { Vector3 r = body != null ? body.right : Vector3.right; r.y = 0f; return r.sqrMagnitude > 0.01f ? r.normalized : Vector3.right; } }
         internal bool DotOn { get { return mapDot != null && mapDot.enabled; } }
         internal OrbWeb Web
@@ -480,7 +481,14 @@ namespace SpiderCocoon
                     Vector3 dir = TipPos() - from; dir.y = 0f;
                     return Quaternion.LookRotation(dir.sqrMagnitude > 0.01f ? dir.normalized : way, Vector3.up);
                 case Phase.Hold: case Phase.Wrap: return Quaternion.LookRotation(Vector3.down, way);
-                case Phase.Hoist: case Phase.Retract: case Phase.Back: return Quaternion.LookRotation(Vector3.up, way);
+                case Phase.Hoist: case Phase.Retract: case Phase.Back:
+                    // Back up the line it keeps the pose it came down in (head down, rear first, facing the floor): no flip to face the ceiling (Matthew, 19 Dec).
+                    // Only for the last half second it eases round to the underside-of-the-sheet pose it walks off in (Return).
+                    float climbSecs = BackSecs;
+                    if (phase == Phase.Hoist) climbSecs = HoistSecs;
+                    else if (phase == Phase.Retract) climbSecs = RetractSecs;
+                    Quaternion onLine = Quaternion.LookRotation(Vector3.down, way), onSheet = Quaternion.LookRotation(-way, Vector3.down);
+                    return Quaternion.Slerp(onLine, onSheet, Ease((t - (climbSecs - 0.5f)) / 0.5f));
                 case Phase.Return: return Quaternion.LookRotation(-way, Vector3.down);
                 default: return Quaternion.LookRotation(w.Fwd, Vector3.down);
             }
@@ -497,8 +505,13 @@ namespace SpiderCocoon
             Quaternion rot;
             if (isEnemyDead)
             {
-                if (!deadSet) { deadSet = true; deadPos = FloorUnder(w, lastPos) + Vector3.up * 0.3f; }
-                pos = deadPos; rot = Quaternion.LookRotation(w.Right, Vector3.up) * Quaternion.Euler(0f, 0f, 180f);   // on its back, legs curled
+                if (dying == null)   // falls, tumbles onto its back, legs curl
+                {
+                    Vector3 start = lastPos == Vector3.zero ? FloorUnder(w, w.Hub) + Vector3.up * 0.3f : lastPos;
+                    Quaternion onBack = Quaternion.LookRotation(w.Right, Vector3.up) * Quaternion.Euler(0f, 0f, 180f);
+                    dying = new OrbDeath(body, start, body.rotation, onBack, FloorUnder(w, lastPos).y, 0.3f);
+                }
+                dying.Pose(out pos, out rot);
             }
             else
             {
@@ -516,7 +529,16 @@ namespace SpiderCocoon
                 float srun, sdesc; DropTimes(w, out srun, out sdesc);
                 bool onSheet = !isEnemyDead && (phase == Phase.Hub || phase == Phase.Return || (phase == Phase.Drop && t < srun + SpinSecs));
                 legs.Solve(onSheet, Time.deltaTime, w.NearestStrand);
+                if (phase == Phase.Drop && !isEnemyDead && t >= srun + SpinSecs) legs.Descend(Time.time, Mathf.Clamp01((t - srun - SpinSecs) / 0.4f), RimAbove(w, aim), CrossWay);   // hand over hand down its own line
+                if (phase == Phase.Hoist && !isEnemyDead) legs.Climb(Time.time, Mathf.Clamp01(t / 0.4f), CarryPoint(), RimAbove(w, aim), CrossWay);   // hand over hand up the line, the rest clasp the cocoon
                 if (phase == Phase.Wrap && !isEnemyDead) legs.Work(Time.time, Mathf.Clamp01(t / 0.4f) * Mathf.Clamp01((WrapSecs - t) / 0.4f));   // the front legs work the roll
+                if (isEnemyDead && dying != null) legs.Curl(dying.Curl01, body.position, -body.up, body.forward);   // the legs fold in over the belly
+            }
+            if (isEnemyDead && dying != null)
+            {
+                // the model's origin is mid-body, so the floor check works on the lowest vertex of the whole model (legs and hair included), every frame
+                Vector3 d = dying.Settle(body);
+                if (d != Vector3.zero) { pos += d; body.position = pos; }
             }
 
             if (line != null)
@@ -562,7 +584,7 @@ namespace SpiderCocoon
         {
             if (seq == fxSeq) return;
             fxSeq = seq;
-            if (phase != Phase.Drop && phase != Phase.Hoist && phase != Phase.Wrap) return;
+            if (phase != Phase.Lunge && phase != Phase.Hoist && phase != Phase.Wrap) return;   // the bite is heard at the lunge, not when it sets off down the line (Matthew, 19 Dec)
             try
             {
                 if (!clipsLooked)
@@ -576,11 +598,11 @@ namespace SpiderCocoon
                 AudioClip c;
                 switch (phase)
                 {
-                    case Phase.Drop: c = dropClip; break;
+                    case Phase.Lunge: c = dropClip; break;
                     case Phase.Wrap: c = spoolClip; break;
                     default: c = hoistClip; break;
                 }
-                if (c != null && creatureSFX != null) { creatureSFX.transform.position = lastPos; creatureSFX.PlayOneShot(c); }
+                if (c != null && creatureSFX != null) { creatureSFX.transform.position = lastPos; creatureSFX.PlayOneShot(c); Log("sound at phase " + phase + "."); }
             }
             catch (Exception e) { Plugin.Log.LogWarning("OrbWeaverAI: effects failed (" + e.Message + ")"); }
         }
@@ -607,26 +629,31 @@ namespace SpiderCocoon
                 && !Cocoon.IsCocooned(p) && !Cocoon.IsDormant(p) && !Cocoon.IsVenomed(p) && !Cocoon.IsImmune(p);
         }
 
-        // Who sets it off now: a player in the web (at once), or one near it who has not had it in view for OrbUnwatchedSeconds.
+        // Can the spider get down to this player? A linecast from the sheet straight above them (just under it) to their head must not hit the building:
+        // a catwalk, balcony or ceiling piece in between means they are not reachable from here (Matthew, 18 Dec).
+        private static bool Reachable(OrbWeb w, PlayerControllerB p)
+        {
+            Vector3 head = p.gameplayCamera != null ? p.gameplayCamera.transform.position : p.transform.position + Vector3.up * 1.6f;
+            Vector3 top = RimAbove(w, p.transform.position) + Vector3.down * 0.4f;
+            return !Physics.Linecast(top, head, StartOfRound.Instance.collidersAndRoomMask, QueryTriggerInteraction.Ignore);
+        }
+
+        // Who sets it off now: the nearest player in reach, under the sheet or in the web, the moment they are there (watching or not).
         private PlayerControllerB Look(OrbWeb w)
         {
             PlayerControllerB best = null; float bestScore = 0f;
-            float snatch = OrbWeaverSettings.SnatchMeters.Value, need = OrbWeaverSettings.UnwatchedSeconds.Value;
             float floorY = FloorY(w);
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                int id = p != null ? (int)p.playerClientId : -1;
-                if (!Eligible(p)) { unseen.Remove(id); continue; }
+                if (!Eligible(p)) continue;
                 Vector3 feet = p.transform.position;
                 if (OrbWebTouch.Touching(w, p)) { if (1000f > bestScore) { best = p; bestScore = 1000f; } continue; }
                 Vector3 d = feet - w.Hub;
                 float across = Vector3.Dot(d, w.Right), along = Vector3.Dot(d, w.Fwd);
                 bool inZone = across >= -w.HalfL - 1f && across <= w.HalfR + 1f && along >= -w.HalfB - 1f && along <= w.HalfF + 1f && feet.y <= w.Hub.y && feet.y >= floorY - 2.5f;   // under the sheet (or a metre past its edge)
-                if (!inZone || p.HasLineOfSightToPosition(w.Hub, 60f, 45, -1f)) { unseen.Remove(id); continue; }   // in view (or out of the zone): the clock resets
-                float s;
-                unseen.TryGetValue(id, out s);
-                s += 0.1f; unseen[id] = s;
-                if (s >= need && s > bestScore) { best = p; bestScore = s; }
+                if (!inZone || !Reachable(w, p)) continue;   // under the sheet, and nothing solid between the sheet and them
+                float near = 500f - d.magnitude;   // the nearest one first
+                if (near > bestScore) { best = p; bestScore = near; }
             }
             return best;
         }
@@ -653,7 +680,7 @@ namespace SpiderCocoon
                 case Phase.Wrap: if (t >= WrapSecs) Go(Phase.Hoist); break;
                 case Phase.Hoist: if (t >= HoistSecs) Go(Phase.Return); break;
                 case Phase.Retract: if (t >= RetractSecs) Go(Phase.Return); break;
-                case Phase.Return: if (t >= ReturnSecs) { restUntil = Time.time + OrbWeaverSettings.RestSeconds.Value; unseen.Clear(); Go(Phase.Hub); } break;
+                case Phase.Return: if (t >= ReturnSecs) { restUntil = Time.time + OrbWeaverSettings.RestSeconds.Value; Go(Phase.Hub); } break;
                 case Phase.Flee: if (t >= FleeSecs) Go(Phase.Hide); break;
                 case Phase.Hide: if (t >= OrbWeaverSettings.HideSeconds.Value) Go(Phase.Back); break;
                 case Phase.Back: if (t >= BackSecs) Go(Phase.Return); break;
@@ -663,7 +690,7 @@ namespace SpiderCocoon
         internal void Strike(PlayerControllerB p)
         {
             OrbWeb w = Web;
-            prey = p; aim = p.transform.position; unseen.Remove((int)p.playerClientId);
+            prey = p; aim = p.transform.position;
             Log("snatch at player " + p.playerClientId + " (" + (OrbWebTouch.Touching(w, p) ? "touched the web" : "not watching") + ", " + (aim - w.Hub).magnitude.ToString("0.0") + " m from the hub; feet y "
                 + aim.y.ToString("0.00") + ", eye y " + (p.gameplayCamera != null ? p.gameplayCamera.transform.position.y.ToString("0.00") : "?") + ", sheet y " + w.Hub.y.ToString("0.00") + ").");
             Go(Phase.Drop);
@@ -785,9 +812,15 @@ namespace SpiderCocoon
 
     // The catch: the victim is wrapped on the spot and hoisted up to hang on a silk line. Spider-neutral Cocoon code (no rope, no bunker
     // spider): Cocoon.OnBodyHung starts the 45 s death timer, and the ordinary cut-down (Cocoon.UpdateRescue) works on any hung cocoon.
+    internal partial class CocoonState
+    {
+        public bool OrbStuck;   // stuck flat to an orb web's sheet: not hung yet, so the safety release must leave them alone
+    }
+
     internal static class OrbCatch
     {
         internal const string Tag = "[ORBCATCH] ";
+        internal const float CocoonShownAt = 0.9f;   // the vanilla wrap turns the body into the cocoon mesh at 0.9 s
         internal static int HangLimb = 5;   // which body part the silk line holds (5 = hip, as the trapdoor drags); 0 = the head (to compare how the cocoon hangs)
 
         // Runs on EVERY game when the victim lost the tug of war (TrapdoorGrip.Apply).
@@ -806,6 +839,99 @@ namespace SpiderCocoon
         {
             CocoonState now;
             return st.Player != null && !st.Player.isPlayerDead && Cocoon.ActiveStates.TryGetValue(id, out now) && now == st;
+        }
+
+        // ---- stuck on the sheet (every game keeps the entry; the struggle runs on the victim's own game) ----
+        private sealed class StuckInfo { public float Since, Progress, Prompted = -1f; public bool Lower; }
+        private static readonly Dictionary<int, StuckInfo> Stuck = new Dictionary<int, StuckInfo>();
+        internal const string LowerRequestName = "HungToDry.OrbLowerRequest";
+        internal const string LowerName = "HungToDry.OrbLower";
+        private const float ClearOfHub = 2.5f;    // a cocoon sticks at least this far (flat) from the hub, where the spider rests
+        private const float SheetDrop = 0.45f;     // how far under the sheet the cocoon's hip sits while it is stuck flat to it
+        private const float LetGoAfter = 60f;      // a victim who never struggles is let down this long after the prompt
+
+        // The victim's own game: once they have hung there StuckSeconds, show the struggle bar (the bunker spider's bar and key); a full bar asks every game to lower them.
+        internal static void TickStruggle()
+        {
+            if (Stuck.Count == 0) return;
+            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            if (me == null) return;
+            int id = (int)me.playerClientId;
+            StuckInfo sk;
+            if (!Stuck.TryGetValue(id, out sk) || sk.Lower) return;
+            float wait = OrbWeaverSettings.StuckSeconds.Value;
+            if (Time.time - sk.Since < wait) return;
+            if (sk.Prompted < 0f) { sk.Prompted = Time.time; Plugin.Log.LogInfo(Tag + "player " + id + " is stuck on the sheet: the struggle prompt shows (key " + Plugin.StruggleKey.Value + ")."); }
+            if (Time.time - sk.Prompted > LetGoAfter) { sk.Lower = true; Plugin.Log.LogInfo(Tag + "player " + id + " never struggled: the web lets go."); RequestLower(id); return; }
+            if (me.isTypingChat || me.inTerminalMenu || (me.quickMenuManager != null && me.quickMenuManager.isMenuOpen)) return;
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            sk.Progress = Mathf.Max(0f, sk.Progress - Plugin.StruggleDecayPerSecond.Value * Time.deltaTime);
+            if (keyboard != null && keyboard[Plugin.StruggleKey.Value].wasPressedThisFrame) sk.Progress += 1f / Mathf.Max(3, Plugin.StrugglePresses.Value);
+            Cocoon.StruggleActive = true;
+            Cocoon.StruggleBar = Mathf.Clamp01(sk.Progress);
+            if (sk.Progress >= 1f)
+            {
+                sk.Lower = true; Cocoon.StruggleActive = false;
+                Plugin.Log.LogInfo(Tag + "player " + id + " struggled loose: the cocoon drops on a line.");
+                RequestLower(id);
+            }
+        }
+
+        // The host tells every game (itself included: it does not receive its own broadcast) to lower this player's cocoon.
+        internal static void RequestLower(int id)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) { ApplyLower(id); return; }
+            if (nm.IsServer) { BroadcastLower(id); return; }
+            using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(2, Unity.Collections.Allocator.Temp))
+            {
+                w.WriteByteSafe((byte)id);
+                nm.CustomMessagingManager.SendNamedMessage(LowerRequestName, Unity.Netcode.NetworkManager.ServerClientId, w);
+            }
+        }
+
+        private static void BroadcastLower(int id)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(2, Unity.Collections.Allocator.Temp))
+            {
+                w.WriteByteSafe((byte)id);
+                nm.CustomMessagingManager.SendNamedMessageToAll(LowerName, w);
+            }
+            ApplyLower(id);
+        }
+
+        internal static void OnLowerRequest(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer) return;
+                byte id; reader.ReadByteSafe(out id);
+                if (Net.SlotOf(sender) != id) { Plugin.Log.LogWarning(Tag + "lower request for player " + id + " from client " + sender + " ignored: only their own game may send it."); return; }
+                BroadcastLower(id);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning(Tag + "lower request failed: " + e.Message); }
+        }
+
+        internal static void OnLower(ulong sender, Unity.Netcode.FastBufferReader reader)
+        {
+            try { byte id; reader.ReadByteSafe(out id); ApplyLower(id); }
+            catch (Exception e) { Plugin.Log.LogWarning(Tag + "lower message failed: " + e.Message); }
+        }
+
+        private static void ApplyLower(int id)
+        {
+            StuckInfo sk;
+            if (Stuck.TryGetValue(id, out sk)) sk.Lower = true;
+        }
+
+        // The victim died or the body went before it was let down: let the stiff pose go and remove the anchor and the line.
+        private static void Abandon(DeadBodyInfo body, GameObject go, GameObject lg)
+        {
+            WrapSpin.Release(body);
+            UnityEngine.Object.Destroy(go);
+            UnityEngine.Object.Destroy(lg);
         }
 
         private static IEnumerator Hoist(CocoonState st, OrbWeb web, Vector3 floorSpot, OrbWeaverAI spider)
@@ -830,7 +956,7 @@ namespace SpiderCocoon
             Vector3 rim = web != null ? OrbWeaverAI.RimAbove(web, floorSpot) : floorSpot + Vector3.up * 8f;
             GameObject lg = new GameObject("HungToDry_OrbHangLine");
             LineRenderer line = OrbWeaverAI.SilkLine(lg);
-            line.enabled = false;   // the spider's own line carries it during the wrap
+            line.enabled = false;   // the spider's own line carries it during the wrap and the climb; this one is the line it is lowered on
 
             // The wrap, as the bunker spider's (4.05 s): the body is brought to the fangs, held stiff and rolled round its length across the spider,
             // turns into the vanilla cocoon at 0.9 s, and a strand runs to it from the spinnerets. The front legs work the roll (OrbLegs.Work).
@@ -840,30 +966,73 @@ namespace SpiderCocoon
             strand.startWidth = 0.03f; strand.endWidth = 0.05f;
             Vector3 cross = spider != null ? spider.CrossWay : Vector3.right;
             float turns = Mathf.Max(1f, Mathf.Round(Plugin.WrapExtraRolls.Value + 1f));
-            CocoonRunner.Run(WrapSpin.Free(body, a, cross, OrbWeaverAI.WrapSecs, turns));
+            CocoonRunner.Run(WrapSpin.Free(body, a, cross, OrbWeaverAI.WrapSecs, turns, CocoonShownAt + 0.1f, true));   // loose until the cocoon covers it, then stiff until Release
             bool swapped = false;
             for (float t = 0f; t < OrbWeaverAI.WrapSecs && Alive(id, st) && body != null; t += Time.deltaTime)
             {
                 bool there = spider != null && !spider.isEnemyDead;
                 Vector3 fang = there ? spider.FangPoint() : a.position;
                 a.position = Vector3.Lerp(from, fang, OrbWeaverAI.Ease(t / 0.5f));
-                if (!swapped && t >= 0.9f) { swapped = true; TrapdoorCatch.Wrap(body); }
+                if (!swapped && t >= CocoonShownAt) { swapped = true; TrapdoorCatch.Wrap(body); }
                 strand.SetPosition(0, there ? spider.SpinnerPoint() : a.position); strand.SetPosition(1, a.position);
                 yield return null;
             }
             UnityEngine.Object.Destroy(sg);
             if (Alive(id, st) && body != null && !swapped) TrapdoorCatch.Wrap(body);
+
+            // The climb: the spider carries the cocoon clasped to its belly, head up, up its own line to the sheet (the cocoon is turned flat for the last
+            // second) and leaves it stuck to the underside of the web with no line (Matthew, 19 Dec).
             from = a.position;
-            line.enabled = true;
-            const float secs = OrbWeaverAI.HoistSecs;
-            for (float t = 0f; t < secs && Alive(id, st) && body != null; t += Time.deltaTime)
+            // Where on the sheet it sticks: above the victim, but never on top of the spider's own resting place at the hub.
+            Vector3 sheetSpot = rim;
+            if (web != null)
             {
-                a.position = Vector3.Lerp(from, hang, OrbWeaverAI.Ease(t / secs));
-                line.SetPosition(0, rim); line.SetPosition(1, a.position);
+                Vector3 off = rim - web.Hub; off.y = 0f;
+                float away = off.magnitude;
+                if (away < ClearOfHub) sheetSpot = OrbWeaverAI.RimAbove(web, web.Hub + (away > 0.1f ? off / away : web.Fwd) * ClearOfHub);
+            }
+            Vector3 stuckAt = sheetSpot + Vector3.down * SheetDrop;
+            bool carried = true;
+            for (float t = 0f; t < OrbWeaverAI.HoistSecs && Alive(id, st) && body != null; t += Time.deltaTime)
+            {
+                if (spider == null || spider.isEnemyDead) { carried = false; Plugin.Log.LogInfo(Tag + "the spider is gone: the cocoon is let down where it is."); break; }
+                Vector3 carry = spider.CarryPoint();
+                Vector3 held = Vector3.Lerp(from, carry, OrbWeaverAI.Ease(t / 0.4f));
+                float settle = OrbWeaverAI.Ease(t - (OrbWeaverAI.HoistSecs - 1f));   // over the last second
+                a.position = Vector3.Lerp(held, stuckAt, settle);
+                float pitch = Mathf.Lerp(0f, 90f, Mathf.SmoothStep(0f, 1f, t / 0.6f)) * (1f - settle);   // head up the line while it is carried, level under the sheet
+                WrapSpin.Aim(body, Mathf.Cos(pitch * Mathf.Deg2Rad) * cross + Mathf.Sin(pitch * Mathf.Deg2Rad) * Vector3.up);
+                yield return null;
+            }
+            if (!Alive(id, st) || body == null) { Abandon(body, go, lg); yield break; }
+
+            if (carried)
+            {
+                StuckInfo sk = new StuckInfo { Since = Time.time };
+                a.position = stuckAt;
+                WrapSpin.Aim(body, cross);
+                Stuck[id] = sk; st.OrbStuck = true;   // the 'never hung up' safety release waits while they are stuck on the sheet
+                Plugin.Log.LogInfo(Tag + "player " + id + " is stuck to the sheet at " + stuckAt.ToString("F1") + " (struggle prompt in " + OrbWeaverSettings.StuckSeconds.Value.ToString("0") + " s).");
+                while (Alive(id, st) && body != null && body.attachedTo == a && !sk.Lower) yield return null;
+                Stuck.Remove(id);
+                if (!Alive(id, st) || body == null) { Abandon(body, go, lg); yield break; }
+            }
+
+            // Struggled loose: the body goes limp and the cocoon is let down a silk line to just above the floor.
+            WrapSpin.Release(body);
+            from = a.position;
+            float lowerSecs = Mathf.Clamp(Vector3.Distance(from, hang) / 6f, 1.2f, 4f);
+            line.enabled = true;
+            for (float t = 0f; t < lowerSecs && Alive(id, st) && body != null; t += Time.deltaTime)
+            {
+                float u = OrbWeaverAI.Ease(t / lowerSecs);
+                a.position = Vector3.Lerp(from, hang, u);
+                line.SetPosition(0, Vector3.Lerp(sheetSpot, rim, u)); line.SetPosition(1, a.position);   // the silk's top slides over the sheet to above the hang spot
                 yield return null;
             }
             if (!Alive(id, st) || body == null) { UnityEngine.Object.Destroy(go); UnityEngine.Object.Destroy(lg); yield break; }
             a.position = hang;
+            st.OrbStuck = false;
             Cocoon.OnBodyHung(body, null);   // the death timer: teammates can cut them down (the ordinary "Cut them down" prompt)
             Plugin.Log.LogInfo(Tag + "player " + id + " hangs at " + hang.ToString("F1") + " (" + OrbWeaverAI.HangHip.ToString("0.0") + " m over the floor).");
 

@@ -1,7 +1,7 @@
 // The spider plushie: a rare scrap item, a squeezable plush of the jumping spider ("Bob"). Squeeze it (the use button) for a squeak that
 // every player hears and that other monsters can hear too. A jumping spider that sees someone holding one stops and waves at them
-// (JumpingSpiderAttack.cs, SocialWatch). Like the festive hats and the fetch toy it is built in code and handed to DawnLib; its mesh
-// is HatModels.PlushBob (Bob's own shape, stitched, one palette picture), its squeak and icon are drawn in code. It is a big two-handed plush:
+// (JumpingSpiderAttack.cs, SocialWatch). Like the festive hats and the fetch toy it is handed to DawnLib; its mesh
+// comes from the htd_plush AssetBundle (Bob's own shape, stitched, one palette picture; PlushAssets below), its squeak and icon are drawn in code. It is a big two-handed plush:
 // as big as Bob is when he sits under the desk in the ship (the model's world scale times Stowaway.Size).
 using System;
 using System.Collections.Generic;
@@ -13,6 +13,31 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
+    // The plushies' meshes and palette picture, from the htd_plush AssetBundle next to the mod (built in Unity: unity\HtdEyeShader, HtdPlush.Build).
+    internal static class PlushAssets
+    {
+        private static AssetBundle bundle;
+        private static bool tried;
+        internal static bool Load()
+        {
+            if (bundle != null) return true;
+            if (tried) return false;
+            tried = true;
+            try
+            {
+                string modDir = System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+                string file = System.IO.Path.Combine(modDir, "htd_plush");
+                if (!System.IO.File.Exists(file)) { Plugin.Log.LogWarning("Spider plushies: no htd_plush file next to the mod, so there are no plushies."); return false; }
+                bundle = AssetBundle.LoadFromFile(file);
+                if (bundle == null) Plugin.Log.LogWarning("Spider plushies: htd_plush did not load, so there are no plushies.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Spider plushies: htd_plush could not be read (" + e.Message + ")."); }
+            return bundle != null;
+        }
+        internal static Mesh Mesh(string name) { return bundle != null ? bundle.LoadAsset<Mesh>(name) : null; }
+        internal static Texture2D Palette() { return bundle != null ? bundle.LoadAsset<Texture2D>("plush_palette") : null; }
+    }
+
     internal static class Plushie
     {
         internal static string NameOf(bool old) { return old ? "Bob plushie" : "Regal Bob plushie"; }
@@ -32,6 +57,7 @@ namespace SpiderCocoon
         internal static void Register()
         {
             if (!Enabled.Value || !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid)) return;
+            if (!PlushAssets.Load()) return;     // no htd_plush file next to the mod: no plushies (logged)
             try
             {
                 Item = PlushieMaker.Make(false); PlushieDawn.Define(Item, "spider_plushie");
@@ -129,7 +155,7 @@ namespace SpiderCocoon
             model.layer = p.layer;
             float k = Size;
             model.transform.localScale = Vector3.one * k;
-            Mesh mesh = HatModels.PlushBob(old);
+            Mesh mesh = PlushAssets.Mesh(old ? "plush_old" : "plush_regal");
             model.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer r = model.AddComponent<MeshRenderer>();
 
@@ -143,7 +169,7 @@ namespace SpiderCocoon
                         GameObject sg = new GameObject("palp_" + side + q);
                         sg.transform.SetParent(model.transform, false);
                         sg.layer = p.layer;
-                        sg.AddComponent<MeshFilter>().sharedMesh = HatModels.PlushPalpSegment(q);
+                        sg.AddComponent<MeshFilter>().sharedMesh = PlushAssets.Mesh("plush_palp" + q);
                         sg.AddComponent<MeshRenderer>();
                     }
             }
@@ -176,6 +202,10 @@ namespace SpiderCocoon
         {
             if (fabric != null) return fabric;
             fabric = new Material(shared) { name = "HungToDry_plush_fabric" };
+            Texture2D pal = PlushAssets.Palette();
+            if (pal != null)
+                foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
+                    if (fabric.HasProperty(tex)) fabric.SetTexture(tex, pal);
             if (fabric.HasProperty("_Smoothness")) fabric.SetFloat("_Smoothness", 0.04f);
             if (fabric.HasProperty("_Metallic")) fabric.SetFloat("_Metallic", 0f);
             return fabric;

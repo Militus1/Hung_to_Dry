@@ -75,8 +75,9 @@ namespace SpiderCocoon
     {
         internal static bool FromCocoon;   // true only while OilerFireAtCocoon itself is hurting the player
 
-        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath)
+        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 if (causeOfDeath != CauseOfDeath.Burning || FromCocoon || __instance == null || !Cocoon.IsCocooned(__instance)) return true;

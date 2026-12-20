@@ -25,7 +25,7 @@ namespace SpiderCocoon
             "<size=130%>Hung to Dry: share anonymous play stats?</size>\n\n"
             + "After each in-game day, a small summary would be sent to the mod's author to help tune the spiders: "
             + "which spiders caught players, rescues, moon and group size, errors, frame times and which mod settings you changed.\n\n"
-            + "No names, no IDs, no chat. A copy of everything sent stays on your computer. "
+            + "It includes a random code that changes every day, so days can be counted by player but not followed from one day to the next. No names, no Steam ID, no chat. A copy of everything sent stays on your computer. "
             + "You can change your answer any time in the mod's settings (Stats, Consent).";
 
         internal static StatsConsentBox Open;

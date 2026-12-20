@@ -20,7 +20,7 @@ namespace SpiderCocoon
     internal static class OrbWeaverSettings
     {
         internal static BepInEx.Configuration.ConfigEntry<bool> Enabled, Slow, InCatwalkRooms;
-        internal static BepInEx.Configuration.ConfigEntry<float> MinCeiling, MinWidth, MaxWidth, Clearance, Visibility, SnatchMeters, UnwatchedSeconds, HideSeconds, RestSeconds;
+        internal static BepInEx.Configuration.ConfigEntry<float> MinCeiling, MinWidth, MaxWidth, Clearance, Visibility, SnatchMeters, UnwatchedSeconds, HideSeconds, RestSeconds, StuckSeconds;
         internal static BepInEx.Configuration.ConfigEntry<int> PerInterior;
 
         internal static void Bind(BepInEx.Configuration.ConfigFile c)
@@ -49,6 +49,8 @@ namespace SpiderCocoon
                 new BepInEx.Configuration.ConfigDescription("Seconds the spider hides curled up on the floor after being hit or stunned, before it climbs back.", new BepInEx.Configuration.AcceptableValueRange<float>(2f, 60f)));
             RestSeconds = c.Bind("OrbWeaver", "OrbRestSeconds", 12f,
                 new BepInEx.Configuration.ConfigDescription("Seconds the spider rests at the hub after a snatch before it will drop again.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 120f)));
+            StuckSeconds = c.Bind("OrbWeaver", "OrbStuckSeconds", 20f,
+                new BepInEx.Configuration.ConfigDescription("Seconds a snatched player stays stuck to the sheet in their cocoon before the struggle prompt appears. Fill the bar and the cocoon drops on a silk line to just above the floor, where the crew can cut it down (the death timer starts then). The stuck player's own setting counts; if they never struggle it lets go on its own 60 seconds after the prompt.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 120f)));
             Slow = c.Bind("OrbWeaver", "OrbWebSlow", true,
                 "Touching an orb web slows you by 30% for 2 seconds (it never holds you). Off = touching only sets off the spider.");
         }
@@ -137,6 +139,15 @@ namespace SpiderCocoon
 
         internal static bool Enabled { get { return OrbWeaverSettings.Enabled != null && OrbWeaverSettings.Enabled.Value; } }
 
+        // Vanilla's mineshaft is dungeon type 4, flow "Level3Flow" (the test kit's forced interiors keep only one flow, so the name is checked too).
+        private static bool InMineshaft()
+        {
+            RoundManager rm = RoundManager.Instance;
+            if (rm == null) return false;
+            if (rm.currentDungeonType == 4) return true;
+            var flow = rm.dungeonGenerator != null && rm.dungeonGenerator.Generator != null ? rm.dungeonGenerator.Generator.DungeonFlow : null;
+            return flow != null && flow.name == "Level3Flow";
+        }
         // ---------------- placing (host, once the level is built)
         internal static void PlaceAll()
         {
@@ -150,6 +161,11 @@ namespace SpiderCocoon
                 Clear();
                 levelKey = key;
                 if (!Enabled || !sor.currentLevel.spawnEnemiesAndScrap) { Send(null); return; }
+                if (InMineshaft())   // no orb weavers in the mineshaft (Matthew, 17 Dec)
+                {
+                    Plugin.Log.LogInfo("[ORBWEB] mineshaft interior: no orb webs or spiders.");
+                    Send(null); return;
+                }
                 List<OrbWeb> picked = Pick();
                 int id = 1;
                 foreach (OrbWeb w in picked) { w.Id = id++; w.Seed = UnityEngine.Random.Range(1, int.MaxValue); Build(w); All[w.Id] = w; }

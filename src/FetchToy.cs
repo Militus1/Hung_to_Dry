@@ -36,7 +36,7 @@ namespace SpiderCocoon
         // Plugin.Awake
         internal static void Register()
         {
-            if (!ForSale.Value || !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid)) return;
+            if (!ForSale.Value || !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid) || !PropAssets.Load()) return;     // (no htd_props file: no toy)
             try
             {
                 Item = FetchToyMaker.Make();

@@ -292,6 +292,7 @@ namespace SpiderCocoon
         {
             base.DoAIInterval();
             if (isEnemyDead || StartOfRound.Instance == null || agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+            if (Now >= State.Lurk && TornadoHide()) return;  // a Tornado Watch tornado: down the burrow, over everything else (TarantulaAI.Tornado.cs)
             if (FightHasIt) return;                         // squaring up to a jumping spider (TarantulaAI.Fight.cs)
             if (Regain()) return;                           // its route was wiped under it (TarantulaFeelers.cs)
             if (Feeling) { FeelInterval(); return; }    // recoiling or on a detour (TarantulaFeelers.cs)
@@ -586,7 +587,16 @@ namespace SpiderCocoon
                 if (dieT >= DeadTime) laid = true;
                 return;
             }
-            model.transform.localPosition = new Vector3(0f, lift + (StandHigh * (1f - w) - DeadDrop * w) * TarantulaModel.WearScale, 0f);
+            model.transform.localPosition = new Vector3(0f,
+                lift + (StandHigh * (1f - w) - DeadDrop * w) * TarantulaModel.WearScale + deadLift / Mathf.Max(0.0001f, transform.lossyScale.y), 0f);
+            TarantulaPalps palps = model.GetComponent<TarantulaPalps>();
+            if (palps != null && palps.Left != null && palps.Right != null)
+            {
+                // the pedipalps stop moving when it dies and would hang below the floor from the sinking head,
+                // so they are drawn up and in over the face
+                palps.Left.localRotation = Quaternion.Slerp(palps.Left.localRotation, Quaternion.Euler(-DeadPalpUp, -DeadPalpOut, 0f), w);
+                palps.Right.localRotation = Quaternion.Slerp(palps.Right.localRotation, Quaternion.Euler(-DeadPalpUp, DeadPalpOut, 0f), w);
+            }
             if (legs != null)
             {
                 legs.FollowW = w;
@@ -594,6 +604,7 @@ namespace SpiderCocoon
                 for (int i = 0; i < 8; i++) legs.FollowFeet[i] = model.transform.TransformPoint(legs.Curled(i, DeadCurlSide, DeadCurlLong, DeadDrop * w - StandHigh * (1f - w)));
                 legs.Tick();
             }
+            DeadProbe();   // also lifts the model so its lowest vertex stays on or above the floor
             if (dieT < DeadTime + 0.3f) return;
             laid = true;
             float floor = transform.position.y, y;
@@ -603,6 +614,54 @@ namespace SpiderCocoon
             Plugin.Log.LogInfo(BodyHeights(model.transform, out belly, out top)
                 ? "[TAIDEAD] lying the right way up: body underside " + (belly - floor).ToString("0.00") + " m, body top " + (top - floor).ToString("0.00") + " m from the floor"
                 : "[TAIDEAD] lying the right way up (the model has no body part to measure)");
+        }
+
+        // Death pose: bake the skinned mesh each frame of the death and raise the model so its lowest vertex (legs, abdomen, everything drawn)
+        // sits on the floor under it.
+        internal static float DeadClearance = 0.01f, DeadPalpUp = 70f, DeadPalpOut = 10f;
+        private float deadLift;
+        private Mesh probeMesh;
+        private void DeadProbe()
+        {
+            SkinnedMeshRenderer r = model != null ? model.GetComponentInChildren<SkinnedMeshRenderer>() : null;
+            if (r == null) return;
+            if (probeMesh == null) probeMesh = new Mesh();
+            r.BakeMesh(probeMesh, true);
+            Matrix4x4 mx = r.transform.localToWorldMatrix;
+            Vector3[] pv = probeMesh.vertices;
+            // the lowest vertex in each 0.4 m square, against the floor under that square
+            // (on a slope the downhill legs stand lower than the floor under the body)
+            var cells = new Dictionary<long, Vector3>();
+            foreach (Vector3 v in pv)
+            {
+                Vector3 w = new Vector3(
+                    mx.m00 * v.x + mx.m01 * v.y + mx.m02 * v.z + mx.m03,
+                    mx.m10 * v.x + mx.m11 * v.y + mx.m12 * v.z + mx.m13,
+                    mx.m20 * v.x + mx.m21 * v.y + mx.m22 * v.z + mx.m23);
+                long key = ((long)Mathf.FloorToInt(w.x / 0.4f) << 32) ^ (uint)Mathf.FloorToInt(w.z / 0.4f);
+                Vector3 old;
+                if (!cells.TryGetValue(key, out old) || w.y < old.y) cells[key] = w;
+            }
+            // low = height of the vertex that is closest to its own floor; floor = that floor
+            float low = float.MaxValue, floor = transform.position.y;
+            StartOfRound sor = StartOfRound.Instance;
+            foreach (Vector3 c in cells.Values)
+            {
+                float fy;
+                if (sor == null || !Under(c, sor.collidersAndRoomMaskAndDefault, out fy)) fy = transform.position.y;
+                if (c.y - fy < low - floor || low == float.MaxValue)
+                {
+                    low = c.y;
+                    floor = fy;
+                }
+            }
+            // world metres to raise the model so its lowest vertex sits on the floor (nothing may sink in)
+            float newLift = Mathf.Max(0f, floor + DeadClearance - (low - deadLift));
+            if (Mathf.Abs(newLift - deadLift) > 0.0005f)
+            {
+                model.transform.localPosition += Vector3.up * ((newLift - deadLift) / Mathf.Max(0.0001f, transform.lossyScale.y));
+                deadLift = newLift;
+            }
         }
 
         // Where the underside and the top of its body (front body and abdomen) are, world height. From the model's own parts: the drawn

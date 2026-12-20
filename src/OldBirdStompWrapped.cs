@@ -16,8 +16,9 @@ namespace SpiderCocoon
     internal static class OldBirdStompWrappedPatch
     {
         // false = skip the game's own stomp (this one is done here instead)
-        private static bool Prefix(RadMechAI __instance, Transform stompTransform, ParticleSystem particle, ParticleSystem particle2, float radius)
+        private static bool Prefix(RadMechAI __instance, Transform stompTransform, ParticleSystem particle, ParticleSystem particle2, float radius, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;

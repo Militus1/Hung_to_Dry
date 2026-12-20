@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.23.0
+
+- **Ogre-faced spider (new, indoors).** It clings to the ceiling above doorways and in dark corners, drops on its line when you walk under it and stretches a net over your head. You are blinded and start to suffocate until you tear the net off by mashing the struggle key; teammates can help. A hit or a stun while it drops makes it fall back, and killing it frees you. Settings: `OgreSpiders`, `OgreSpidersPerMoon` (2 per moon by default).
+- **Tornado Watch support.** Jumping spiders shelter from its tornado (under a roof or clinging under the ship's hull), trapdoor spiders ignore its push, and the tarantula goes home and sinks down its burrow while the tornado is up.
+- **Death poses.** Dead spiders no longer sink into the floor or hang in the air. A bunker spider that dies up a ceiling or a tree falls to the floor with its legs folded in; the tarantula, the trapdoor spider, the orb weaver (it tumbles onto its back and curls its legs up) and the jumping spider now all lie on the floor, seen the same by every player.
+- **Trapdoor spider is on by default now.** It was off in 1.22.1. New body, a round burrow with a lid that blends into the ground, it peeks and can be stunned, and it grabs a Masked that walks over its lid (`OwnTrapdoorSpider`, `TrapdoorMinimumPerMoon`).
+- **Bob has a new face.** Bigger, softer eyes with round highlights, smooth violet-blue jaws and a white moustache band.
+- **Funnel web spiders are gone for now.** The `FunnelWebs` and `FunnelWebsPerMoon` settings no longer do anything.
+- **README.** New short sections for the trapdoor spider, the orb weaver and the ogre-faced spider.
+- **Smaller download.** The spider textures were re-compressed without changing how they look.
+- **Also new.** The jumping spider can hunt Explosive Damselflies and web a hoarding bug or snare flea that is going for a player (`JumpingSpiderDamselflies`, `JumpingSpiderWebShot`); `CullHiddenSpiders` saves some frame time; `OrbStuckSeconds` sets how long the orb weaver's web holds someone.
+- **Tarantula.** It can now better sense crew members being too noisy near its home, and when too many are near it will retreat deeper into its burrow.
+- **Orb weaver.** A snatched player is now stuck to the web in a cocoon until a struggle prompt appears; fill the bar and the cocoon drops on a silk line to just above the floor. The spider's wrap, descent and climb back were reworked (`OrbStuckSeconds`).
+- **Fixes.** The camera comes back if the game or another mod (Imperium's god mode, for example) refuses the death when the timer runs out. A hung player carried to a spot with no solid ground no longer falls out of the world and dies of Gravity. Combined and progressing weathers from WeatherTweaks and Combined Weathers Toolkit are read correctly for the jumping spiders and the trapdoor spider.
+- **Play stats.** The stats web address changed (the old one stopped working). Same rules as before: nothing is sent unless you said Yes.
+- Play stats (only if you said Yes): each daily summary now carries a random code that changes every day, so unique players per day can be counted. It can't be linked from one day to the next, and no Steam ID, name, IP address or hardware detail is sent. The README explains it.
+
 ## 1.22.1
 A small fix on 1.22.0. The funnel web spider and the own trapdoor spider are still work in progress, so they are now off by default.
 

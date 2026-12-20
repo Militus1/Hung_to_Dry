@@ -23,8 +23,9 @@ namespace SpiderCocoon
         private const float Reach = 3f;                     // a puddle's trigger is about 2 m across; a little slack for where the body sits
         private static readonly Collider[] Hits = new Collider[64];
 
-        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath)
+        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 if (causeOfDeath != CauseOfDeath.Burning && causeOfDeath != CauseOfDeath.Stabbing) return true;

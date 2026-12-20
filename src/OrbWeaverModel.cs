@@ -52,11 +52,11 @@ namespace SpiderCocoon
             {
                 dir = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
                 string obj = Path.Combine(dir, ObjFile), txt = Path.Combine(dir, PartsFile);
-                if (!File.Exists(obj) || !File.Exists(txt)) { Plugin.Log.LogInfo("Orb weaver model: no " + ObjFile + " / " + PartsFile + " next to the mod; it wears the placeholder body."); return; }
+                if (!ModAssets.Exists(obj) || !ModAssets.Exists(txt)) { Plugin.Log.LogInfo("Orb weaver model: no " + ObjFile + " / " + PartsFile + " next to the mod; it wears the placeholder body."); return; }
                 var ci = System.Globalization.CultureInfo.InvariantCulture;
                 List<Part> list = new List<Part>(); Dictionary<string, Part> byName = new Dictionary<string, Part>();
                 float minX = 0f, maxX = 0f;
-                foreach (string raw in File.ReadAllLines(txt))
+                foreach (string raw in ModAssets.Lines(txt))
                 {
                     string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (w.Length < 2 || w[0][0] == '#') continue;
@@ -79,7 +79,7 @@ namespace SpiderCocoon
                 FeetAcross = Mathf.Max(0.5f, maxX - minX);
                 List<Vector3> pos = new List<Vector3>(), nrm = new List<Vector3>(); List<Vector2> tex = new List<Vector2>();
                 Part cur = null; Dictionary<long, int> map = null; List<int> sub = null;
-                foreach (string raw in File.ReadAllLines(obj))
+                foreach (string raw in ModAssets.Lines(obj))
                 {
                     string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (w.Length < 2) continue;
@@ -132,7 +132,7 @@ namespace SpiderCocoon
                     {
                         string path = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), skinFile);
                         Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_orbweaver_skin", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
-                        if (File.Exists(path) && ImageConversion.LoadImage(t, File.ReadAllBytes(path), false)) skin = t;
+                        if (ModAssets.Exists(path) && ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) skin = t;
                     }
                     catch (Exception) { }
                 }
@@ -150,9 +150,9 @@ namespace SpiderCocoon
             try
             {
                 string path = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), cardFile);
-                if (!File.Exists(path)) { Plugin.Log.LogInfo("Orb weaver model: hair card picture " + cardFile + " not found next to the mod; the hair strips are not drawn."); return null; }
+                if (!ModAssets.Exists(path)) { Plugin.Log.LogInfo("Orb weaver model: hair card picture " + cardFile + " not found next to the mod; the hair strips are not drawn."); return null; }
                 Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_orbweaver_cards", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, mipMapBias = -0.5f };
-                if (!ImageConversion.LoadImage(t, File.ReadAllBytes(path), false)) { Plugin.Log.LogInfo("Orb weaver model: could not read " + cardFile + "; the hair strips are not drawn."); return null; }
+                if (!ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) { Plugin.Log.LogInfo("Orb weaver model: could not read " + cardFile + "; the hair strips are not drawn."); return null; }
                 cardTex = t;
                 Plugin.Log.LogInfo("Orb weaver model: hair card picture " + cardFile + " loaded (" + t.width + " x " + t.height + ").");
             }
@@ -248,7 +248,7 @@ namespace SpiderCocoon
                 }
         }
 
-        // Wrapping the prey: the two front pairs of legs work the roll by turns (after Solve, which has put every joint back to rest).
+        // Wrapping the prey: all eight legs work the roll by turns, each pair a beat behind the one in front (after Solve, which has put every joint back to rest).
         // 'amount' 0..1 fades the motion in and out; each leg is a little out of step with the next.
         internal void Work(float time, float amount)
         {
@@ -256,11 +256,86 @@ namespace SpiderCocoon
             for (int i = 0; i < legs.Count; i++)
             {
                 Leg g = legs[i];
-                if (g.Pair > 2) continue;
-                float ph = time * 7f + (g.Pair == 1 ? 0f : 1.6f) + (g.Right ? Mathf.PI : 0f);
-                float s = Mathf.Sin(ph) * amount;
+                float ph = time * 7f + (g.Pair - 1) * 1.6f + (g.Right ? Mathf.PI : 0f);   // each pair a beat behind the one in front, the sides opposite
+                float s = Mathf.Sin(ph) * amount * (g.Pair > 2 ? 0.75f : 1f);   // the rear pairs work a little less
                 g.Femur.localRotation = Quaternion.Euler(-28f * s, 0f, 10f * s);
                 g.Shin.localRotation = Quaternion.Euler(22f * s, 0f, 0f);
+            }
+        }
+
+        // Puts one leg on a toe target (joints must be at rest first): two-bone solve, knee bending as it does at rest, foot turned onto the target.
+        private void Reach(Leg g, Vector3 toe)
+        {
+            Vector3 p1 = g.Femur.position, restKnee = g.Shin.position, restAnkle = g.Foot.position, restEnd = g.Foot.TransformPoint(g.End);
+            Vector3 ankle = restAnkle + (toe - restEnd);
+            float l1 = (restKnee - p1).magnitude, l2 = (restAnkle - restKnee).magnitude;
+            Vector3 axis0 = (restAnkle - p1).normalized, pole = restKnee - p1; pole -= axis0 * Vector3.Dot(pole, axis0);
+            Vector3 reach = ankle - p1; float d = Mathf.Clamp(reach.magnitude, Mathf.Abs(l1 - l2) + 0.01f, (l1 + l2) * 0.999f);
+            Vector3 axis = reach.sqrMagnitude > 1e-6f ? reach.normalized : axis0;
+            pole -= axis * Vector3.Dot(pole, axis);
+            if (pole.sqrMagnitude < 1e-6f) pole = Vector3.up;
+            float a = (l1 * l1 - l2 * l2 + d * d) / (2f * d), h = Mathf.Sqrt(Mathf.Max(0f, l1 * l1 - a * a));
+            Vector3 knee = p1 + axis * a + pole.normalized * h;
+            g.Femur.rotation = Quaternion.FromToRotation(restKnee - p1, knee - p1) * g.Femur.rotation;
+            g.Shin.rotation = Quaternion.FromToRotation(g.Foot.position - g.Shin.position, p1 + axis * d - g.Shin.position) * g.Shin.rotation;
+            g.Foot.rotation = Quaternion.FromToRotation(g.Foot.TransformPoint(g.End) - g.Foot.position, toe - g.Foot.position) * g.Foot.rotation;
+            missMax = Mathf.Max(missMax, (g.Foot.TransformPoint(g.End) - toe).magnitude);   // how far the toe is from where it should be (reach limit)
+        }
+
+        // One hand-over-hand step on the silk line ('cycles' counts steps; the left leg is half a step behind the right): how far from the body the toe
+        // grips, in leg scales. It slides from 1.8 in to 0.5 for most of the step as the body moves past it, then reaches back out for the next hold.
+        private static float HandOverHand(float cycles, bool right)
+        {
+            float u = Mathf.Repeat(cycles + (right ? 0.5f : 0f), 1f);
+            return u < 0.7f ? Mathf.Lerp(1.8f, 0.5f, u / 0.7f) : Mathf.Lerp(0.5f, 1.8f, (u - 0.7f) / 0.3f);
+        }
+
+        // Going down its own silk line head first (after Solve): the front pair go hand over hand down the line (grip, are pulled up past the body as it
+        // sinks, reach down for the next hold, the left half a beat behind the right) and the other six tuck in round the line close to the body.
+        // 'line' is a point on the silk (only its x and z are used), 'cross' the level way across the spider.
+        internal void Descend(float time, float amount, Vector3 line, Vector3 cross)
+        {
+            if (amount <= 0f) return;
+            Vector3 mid = spiderRoot.position;
+            foreach (Leg g in legs)
+            {
+                float scale = g.Femur.lossyScale.x;
+                Vector3 restEnd = g.Foot.TransformPoint(g.End), target;
+                if (g.Pair == 1)
+                {
+                    target = new Vector3(line.x, mid.y - HandOverHand(time * 0.9f, g.Right) * scale, line.z);
+                }
+                else
+                {
+                    float side = Mathf.Sign(Vector3.Dot(restEnd - mid, cross));
+                    Vector3 around = new Vector3(line.x, 0f, line.z) + cross * (side * 0.45f * scale);
+                    target = new Vector3(around.x, mid.y + (g.Pair - 2.5f) * 0.45f * scale, around.z);
+                }
+                Reach(g, Vector3.Lerp(restEnd, target, amount));
+            }
+        }
+
+        // Climbing back up the silk line with the prey (after Solve, which has put every joint back to rest): the two rear legs go hand over hand on the
+        // line (grip and be pulled down past the body as it rises, then reach up for the next hold, the left half a beat behind the right), and the six
+        // others clasp the cocoon. 'cocoon' is the cocoon's middle, 'line' a point on the silk (only its x and z are used), 'cross' the level way across.
+        internal void Climb(float time, float amount, Vector3 cocoon, Vector3 line, Vector3 cross)
+        {
+            if (amount <= 0f) return;
+            Vector3 mid = spiderRoot.position;
+            foreach (Leg g in legs)
+            {
+                float scale = g.Femur.lossyScale.x;
+                Vector3 restEnd = g.Foot.TransformPoint(g.End), target;
+                if (g.Pair == 4)
+                {
+                    target = new Vector3(line.x, mid.y + HandOverHand(time * 1.1f, g.Right) * scale, line.z);
+                }
+                else
+                {
+                    float side = Mathf.Sign(Vector3.Dot(restEnd - mid, cross));
+                    target = cocoon + cross * (side * 0.3f) + Vector3.up * ((2f - g.Pair) * 0.5f);
+                }
+                Reach(g, Vector3.Lerp(restEnd, target, amount));
             }
         }
 
@@ -293,19 +368,7 @@ namespace SpiderCocoon
                     Vector3 want = Vector3.Lerp(restEnd, g.Planted, weight);
                     g.Cur = Vector3.Lerp(g.Cur, want, 1f - Mathf.Exp(-Softness * dt));
                 }
-                Vector3 toe = g.Cur, ankle = restAnkle + (toe - restEnd);
-                float l1 = (restKnee - p1).magnitude, l2 = (restAnkle - restKnee).magnitude;
-                Vector3 axis0 = (restAnkle - p1).normalized, pole = restKnee - p1; pole -= axis0 * Vector3.Dot(pole, axis0);
-                Vector3 reach = ankle - p1; float d = Mathf.Clamp(reach.magnitude, Mathf.Abs(l1 - l2) + 0.01f, (l1 + l2) * 0.999f);
-                Vector3 axis = reach.sqrMagnitude > 1e-6f ? reach.normalized : axis0;
-                pole -= axis * Vector3.Dot(pole, axis);
-                if (pole.sqrMagnitude < 1e-6f) pole = Vector3.up;
-                float a = (l1 * l1 - l2 * l2 + d * d) / (2f * d), h = Mathf.Sqrt(Mathf.Max(0f, l1 * l1 - a * a));
-                Vector3 knee = p1 + axis * a + pole.normalized * h;
-                g.Femur.rotation = Quaternion.FromToRotation(restKnee - p1, knee - p1) * g.Femur.rotation;
-                g.Shin.rotation = Quaternion.FromToRotation(g.Foot.position - g.Shin.position, p1 + axis * d - g.Shin.position) * g.Shin.rotation;
-                g.Foot.rotation = Quaternion.FromToRotation(g.Foot.TransformPoint(g.End) - g.Foot.position, toe - g.Foot.position) * g.Foot.rotation;
-                missMax = Mathf.Max(missMax, (g.Foot.TransformPoint(g.End) - toe).magnitude);   // how far the toe is from where it should be (reach limit)
+                Reach(g, g.Cur);
                 moveMax = Mathf.Max(moveMax, (g.Planted - restEnd).magnitude);
             }
             if (weight >= 1f && Time.time > nextLog)
@@ -313,6 +376,23 @@ namespace SpiderCocoon
                 nextLog = Time.time + 4f;
                 Plugin.Log.LogInfo("[ORBFEET] " + legs.Count + " feet on the strands: largest move from the rest spot " + moveMax.ToString("0.00") + " m, toe miss (reach limit) " + missMax.ToString("0.000") + " m.");
                 missMax = 0f; moveMax = 0f;
+            }
+        }
+
+        // Dying (after Solve): every leg folds in towards the belly, the tips ending above it ('amount' 0..1; 'belly' points from the body out through its belly).
+        // Starts from the rest pose, so it works wherever the legs were; a little out of step from leg to leg, front pair first.
+        internal void Curl(float amount, Vector3 centre, Vector3 belly, Vector3 fwd)
+        {
+            foreach (Leg g in legs) { g.Femur.localRotation = Quaternion.identity; g.Shin.localRotation = Quaternion.identity; g.Foot.localRotation = Quaternion.identity; }
+            if (amount <= 0f) return;
+            foreach (Leg g in legs)
+            {
+                float s = g.Femur.lossyScale.x, a = Mathf.Clamp01(amount * 1.25f - (g.Pair - 1) * 0.08f);
+                a = a * a * (3f - 2f * a);
+                Vector3 side = g.Femur.position - centre; side -= belly * Vector3.Dot(side, belly);
+                side = side.sqrMagnitude > 1e-6f ? side.normalized : Vector3.up;
+                Vector3 tip = centre + belly * (0.25f * s) + side * (0.1f * s) + fwd * ((2.5f - g.Pair) * 0.12f * s);   // front pair forward, rear pair back
+                Reach(g, Vector3.Lerp(g.Foot.TransformPoint(g.End), tip, a));
             }
         }
 
