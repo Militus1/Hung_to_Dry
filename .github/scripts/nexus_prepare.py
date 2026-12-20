@@ -3,7 +3,7 @@
 Usage: python nexus_prepare.py <version> <thunderstore_zip> <out_zip> <out_changelog>
 
 - Repacks the Thunderstore zip so its files sit in BepInEx/plugins/Hung_to_Dry/
-  (unzip into the game folder). manifest.json and icon.png are left out.
+  (unzip into the game folder). manifest.json and icon.png are left out; every other file is packed.
 - Writes that version's CHANGELOG section as plain text, one entry per line
   (Nexus's changelog takes one line per entry).
 """
@@ -13,37 +13,18 @@ import sys
 import zipfile
 
 PLUGIN_DIR = "BepInEx/plugins/Hung_to_Dry/"
-FILES = [
-    "HungToDry.dll",
-    "jumper_spider.obj",
-    "jumper_parts.txt",
-    "jumper_skin.png",
-    "jumper_cards.png",
-    "htd_eyes",
-    "jumper_classic_spider.obj",
-    "jumper_classic_parts.txt",
-    "tarantula_spider.obj",
-    "tarantula_parts.txt",
-    "tarantula_skin.png",
-    "tarantula_cards.png",
-    "tarantula_burrow.obj",
-    "tarantula_burrow.txt",
-    "tarantula_burrow.png",
-    "trapdoor_burrow.obj",
-    "trapdoor_spots.txt",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE",
-]
+REQUIRED = ["HungToDry.dll", "README.md", "CHANGELOG.md", "LICENSE"]
+LEFT_OUT = {"manifest.json", "icon.png"}   # Thunderstore only
 
 
 def repack(src: str, dst: str) -> None:
     with zipfile.ZipFile(src) as zin:
-        missing = [n for n in FILES if n not in zin.namelist()]
+        names = [n for n in zin.namelist() if not n.endswith("/") and n not in LEFT_OUT]
+        missing = [n for n in REQUIRED if n not in names]
         if missing:
             sys.exit(f"Thunderstore zip is missing: {', '.join(missing)}")
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
-            for name in FILES:
+            for name in names:   # every file in the zip (models, asset bundles, ...), so a new asset needs no edit here
                 zout.writestr(PLUGIN_DIR + name, zin.read(name))
 
 
