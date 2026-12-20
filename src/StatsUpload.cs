@@ -22,7 +22,7 @@ namespace SpiderCocoon
         internal static void Bind(ConfigFile config)
         {
             Entry = config.Bind(Section, "Consent", StatsAnswer.Unset,
-                "Anonymous play stats. Yes: after each in-game day, one small summary (which spiders caught players, rescues, moon, group size, errors, frame times, which settings you changed) is sent to the mod's author to help tune the mod. No names, no IDs, no chat. A copy of everything sent is kept in the HungToDry-stats folder next to this file. No: nothing is recorded or sent. Unset: the main menu asks you. This setting is yours alone: a host's settings never change it.");
+                "Anonymous play stats. Yes: after each in-game day, one small summary (which spiders caught players, rescues, moon, group size, errors, frame times, which settings you changed) is sent to the mod's author to help tune the mod. It also carries a random code that changes every day, so days can be counted by player; it can't be linked from one day to the next. No names, no Steam ID, no chat. A copy of everything sent is kept in the HungToDry-stats folder next to this file. No: nothing is recorded or sent. Unset: the main menu asks you. This setting is yours alone: a host's settings never change it.");
             // a change made while the game runs is the player's own (a config file loaded at start does not raise this)
             Entry.SettingChanged += (sender, args) =>
             {
@@ -34,6 +34,7 @@ namespace SpiderCocoon
         private static void Remember(bool yes)
         {
             PlayerPrefs.SetInt(PrefKey, yes ? 1 : 0);
+            if (!yes) StatsId.Forget();
             PlayerPrefs.Save();
         }
 
@@ -58,7 +59,7 @@ namespace SpiderCocoon
     {
         // The receiving web app (a Google Apps Script, see handoff_stats). Empty = uploads off, and nobody is asked anything.
         // A constant in the code on purpose: no config file or modpack can point the stats somewhere else.
-        internal static string Url = "https://script.google.com/macros/s/AKfycbzZYo_H6yNLTZuCZTzUFpAqbX3eLVbhaNci5ZSQVwNQbDHl0lBBTS-S4pgYIYlqGt9v/exec";
+        internal static string Url = "https://script.google.com/macros/s/AKfycbz9P5YuhMlX20tke83YZCxJZxgIJJCNHYVSee1-CtV8OncntqAv4UWcOgRDNNlGHn6A/exec";
         internal static string AnswerFrom = "https://script.googleusercontent.com/";   // where Apps Script's redirect goes
 
         private const int MaxWaiting = 20;

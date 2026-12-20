@@ -3,9 +3,8 @@
 // units, ground at y = 0) and its parent, and each material's colour. Same file rules as the tarantula's (TarantulaModel.Load): the
 // OBJ is mirrored on X, so vertices and normals are negated and the triangle order reversed.
 //
-// It is drawn in its rest pose as a hierarchy of static meshes: the trapdoor spider never walks, it only sits and lunges, and the
-// whole body moves as one (TrapdoorSpiderAI.Visuals). Posing the legs for the strike and the grab is stage 4. With no files the spider
-// wears the placeholder body made of primitives.
+// It is built in its rest pose as a hierarchy of static meshes; TrapdoorSpiderPose turns the joints for every phase.
+// With no files the spider wears the placeholder body made of primitives.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -18,7 +17,7 @@ namespace SpiderCocoon
 
         private sealed class Part
         {
-            public string Name, Parent; public Vector3 Joint;
+            public string Name, Parent; public Vector3 Joint, End; public bool HasEnd;
             public List<Vector3> V = new List<Vector3>(), N = new List<Vector3>(); public List<Vector2> UV = new List<Vector2>();
             public List<List<int>> Subs = new List<List<int>>(); public List<string> Mats = new List<string>();
         }
@@ -32,10 +31,15 @@ namespace SpiderCocoon
 
         // the feet span the model was drawn at (leg 3's feet, x), used to size it to a wanted span
         internal static float FeetAcross { get; private set; }
-        // how high the highest joint of the legs stands above the ground, in model units (the knees)
-        internal static float KneeHeight { get; private set; }
-
         internal static bool Ready { get { Load(); return parts != null; } }
+
+        // The folder the mod's DLL is in, where the model files sit.
+        private static string ModDir() { return System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location); }
+
+        private static Vector3 ParseVector(string[] w, int at, IFormatProvider ci)
+        {
+            return new Vector3(float.Parse(w[at], ci), float.Parse(w[at + 1], ci), float.Parse(w[at + 2], ci));
+        }
 
         private static void Load()
         {
@@ -44,22 +48,22 @@ namespace SpiderCocoon
             string dir = "?";
             try
             {
-                dir = System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+                dir = ModDir();
                 string obj = System.IO.Path.Combine(dir, ObjFile), txt = System.IO.Path.Combine(dir, PartsFile);
-                if (!System.IO.File.Exists(obj) || !System.IO.File.Exists(txt)) { Plugin.Log.LogInfo("Trapdoor spider model: no " + ObjFile + " / " + PartsFile + " next to the mod; it wears the placeholder body."); return; }
+                if (!ModAssets.Exists(obj) || !ModAssets.Exists(txt)) { Plugin.Log.LogInfo("Trapdoor spider model: no " + ObjFile + " / " + PartsFile + " next to the mod; it wears the placeholder body."); return; }
                 var ci = System.Globalization.CultureInfo.InvariantCulture;
                 List<Part> list = new List<Part>(); Dictionary<string, Part> byName = new Dictionary<string, Part>();
                 float minX = 0f, maxX = 0f;
-                foreach (string raw in System.IO.File.ReadAllLines(txt))
+                foreach (string raw in ModAssets.Lines(txt))
                 {
                     string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (w.Length < 2 || w[0][0] == '#') continue;
                     if (w[0] == "part" && w.Length >= 6)
                     {
-                        Part q = new Part { Name = w[1], Parent = w[2], Joint = new Vector3(float.Parse(w[3], ci), float.Parse(w[4], ci), float.Parse(w[5], ci)) };
+                        Part q = new Part { Name = w[1], Parent = w[2], Joint = ParseVector(w, 3, ci) };
                         list.Add(q); byName[q.Name] = q;
-                        if (w[1].EndsWith("_foot") && w.Length >= 9) { float x = float.Parse(w[6], ci); minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x); }
-                        if (w[1].EndsWith("_femur") && w.Length >= 9) KneeHeight = Mathf.Max(KneeHeight, float.Parse(w[7], ci));
+                        if (w.Length >= 9) { q.End = ParseVector(w, 6, ci); q.HasEnd = true; }
+                        if (w[1].EndsWith("_foot") && q.HasEnd) { minX = Mathf.Min(minX, q.End.x); maxX = Mathf.Max(maxX, q.End.x); }
                     }
                     else if (w[0] == "skin") skinFile = w[1];
                     else if (w[0] == "material" && w.Length >= 7)
@@ -68,7 +72,7 @@ namespace SpiderCocoon
                 FeetAcross = Mathf.Max(0.5f, maxX - minX);
                 List<Vector3> pos = new List<Vector3>(), nrm = new List<Vector3>(); List<Vector2> tex = new List<Vector2>();
                 Part cur = null; Dictionary<long, int> map = null; List<int> sub = null;
-                foreach (string raw in System.IO.File.ReadAllLines(obj))
+                foreach (string raw in ModAssets.Lines(obj))
                 {
                     string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (w.Length < 2) continue;
@@ -118,9 +122,9 @@ namespace SpiderCocoon
                 {
                     try
                     {
-                        string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), skinFile);
+                        string path = System.IO.Path.Combine(ModDir(), skinFile);
                         Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_trapdoor_skin", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
-                        if (System.IO.File.Exists(path) && ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(path), false)) skin = t;
+                        if (ModAssets.Exists(path) && ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) skin = t;
                     }
                     catch (Exception) { }
                 }
@@ -132,7 +136,10 @@ namespace SpiderCocoon
         }
 
         // The whole spider in its rest pose, 'scale' metres per model unit, as a child of 'parent'. The root sits on the ground at the model's origin.
-        internal static Transform Build(Transform parent, float scale)
+        internal static Transform Build(Transform parent, float scale) { TrapdoorSpiderPose unused; return Build(parent, scale, scale, out unused); }
+
+        // 'metresPerUnit': the size it ends up in the world (the caller may scale it again), for the pose.
+        internal static Transform Build(Transform parent, float scale, float metresPerUnit, out TrapdoorSpiderPose pose)
         {
             GameObject rootObj = new GameObject("TrapdoorSpiderModel");
             rootObj.transform.SetParent(parent, false);
@@ -162,6 +169,16 @@ namespace SpiderCocoon
                 }
                 made[q.Name] = g.transform;
             }
+            Dictionary<string, Vector3[]> legs = new Dictionary<string, Vector3[]>();
+            foreach (Part q in parts)
+            {
+                Part shin, foot;
+                if (!q.Name.EndsWith("_femur")) continue;
+                string leg = q.Name.Substring(0, q.Name.Length - "femur".Length);
+                if (byName.TryGetValue(leg + "shin", out shin) && byName.TryGetValue(leg + "foot", out foot) && foot.HasEnd)
+                    legs[leg] = new[] { q.Joint, shin.Joint, foot.Joint, foot.End };
+            }
+            pose = new TrapdoorSpiderPose(made, legs, metresPerUnit);
             return rootObj.transform;
         }
     }

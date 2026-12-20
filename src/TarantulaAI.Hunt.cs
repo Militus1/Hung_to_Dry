@@ -9,7 +9,7 @@ namespace SpiderCocoon
     // rules are the old tarantula's (TarantulaHunt, TarantulaSit), so it plays the same.
     public partial class TarantulaAI
     {
-        internal enum Attack : byte { None, Tell, Pounce, Threat, Flick }
+        internal enum Attack : byte { None, Tell, Pounce, Threat, Flick, Sink }
         internal Attack Phase { get; private set; }
         private float phaseAt;                              // when this game saw the phase start
 
@@ -65,6 +65,7 @@ namespace SpiderCocoon
         private void HuntInterval(bool arrived)
         {
             if (Phase == Attack.Threat) { HoldGround(); return; }
+            if (Phase == Attack.Sink) { if (!SinkFromGroup()) Lurk(arrived); return; }
             if (Phase != Attack.None) return;
             if (Now == State.Lurk) Lurk(arrived);
             else if (Now == State.Hunt) Hunt();
@@ -85,11 +86,13 @@ namespace SpiderCocoon
             hasGoal = false;
             if (Retreating || Time.time < coolUntil) return;
             if (StartStandoff()) return;
+            if (!TarantulaHunt.Night() && den != null && SinkFromGroup()) return;
             if (TarantulaHunt.Night()) { StartHunt(false, "night has come"); return; }
             Vector3 eye = transform.position + Vector3.up * 1.0f + transform.forward * 1.5f, look = transform.forward;
             if (den != null) { eye = MouthCentre + MouthAxis * 0.4f; look = den.transform.forward; }
             PlayerControllerB seen = TarantulaSit.Watch(this, eye, look, ref alert, ref lastLook, ref nextLook);
             if (seen != null) StartHunt(true, "it saw player " + seen.playerClientId);
+            else if ((seen = FeltAtHome()) != null) StartHunt(true, "it felt player " + seen.playerClientId + " walking nearby");
         }
 
         private void StartHunt(bool charge, string why)
@@ -203,7 +206,7 @@ namespace SpiderCocoon
                 else how = moving ? "motion" : "sight";
             }
             else if (talking && d <= Plugin.TarantulaHearVoice.Value) how = "voice";   // like the Eyeless Dog: someone speaking on the mic carries through walls
-            else if (moving && d <= Plugin.TarantulaFeelRange.Value * GaitScale(p, 2f, 0.2f)) how = "vibration";   // footsteps through the ground: walls do not matter
+            else if (moving && d <= FootstepReach(p)) how = "vibration";   // footsteps through the ground: walls do not matter
 
             float was;
             bool sensedLately = lastSensed.TryGetValue(id, out was) && Time.time - was <= NoticeKeep;
@@ -339,7 +342,7 @@ namespace SpiderCocoon
                 nextHeal = Time.time + healTick; enemyHP++;
                 Plugin.Log.LogInfo("[TAIHUNT] mending (" + enemyHP + " of " + TarantulaHunt.FullHP + ").");
             }
-            if (Phase == Attack.None || Phase == Attack.Threat) return;
+            if (Phase == Attack.None || Phase == Attack.Threat || Phase == Attack.Sink) return;
             if (Phase == Attack.Flick) { FlickFrame(dt); return; }
             if (stunNormalizedTimer > 0f || target == null || !TarantulaHunt.Prey(this, target)) { EndAttack(1f); return; }
             if (Phase == Attack.Tell)

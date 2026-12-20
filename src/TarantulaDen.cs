@@ -105,6 +105,8 @@ namespace SpiderCocoon
             Quaternion rot = Quaternion.LookRotation(MouthAxis, Vector3.up);
             Vector3 bodyJ; TarantulaModel.JointOf("body", out bodyJ);
             Vector3 at = den.transform.position + den.transform.rotation * TarantulaMound.Sit - rot * (bodyJ * TarantulaModel.WearScale);
+            sinkW = Mathf.MoveTowards(sinkW, Phase == Attack.Sink ? 1f : 0f, dt * 1.0f);
+            at -= MouthAxis * (SunkDepth * Mathf.SmoothStep(0f, 1f, sinkW));   // (a group at the burrow: down the tunnel, out of sight)
             at += MouthAxis * (ThreatOut * threatW);   // (standoff: forward, so its raised legs do not go up through the mound)
             // Flicking, it comes right out of the mouth and stands level in front of it: seated it is tipped up with its legs on the
             // rim, and the flick could not be seen at all (Matthew, 14 Dec 2026: "no animation plays for the leg flick").
@@ -115,7 +117,7 @@ namespace SpiderCocoon
             model.transform.rotation = Quaternion.Slerp(Quaternion.Slerp(model.transform.rotation, rot * Quaternion.Euler(ChewPose() - RearAngle * threatW, 0f, 0f), w), outRot, flick);
 
             if (legs == null) return;
-            legs.FollowW = w * (1f - Mathf.Max(rearW, flick));            // (rearing or flicking, the legs are free of the rim)
+            legs.FollowW = w * (1f - Mathf.Max(rearW, flick, sinkW));   // (rearing, flicking or sunk, the legs are free of the rim)
             Vector3 right = rot * Vector3.right, up = rot * Vector3.up, mouthC = MouthCentre, mouthA = MouthAxis;
             for (int i = 0; i < 8; i++)
             {

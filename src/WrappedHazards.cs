@@ -33,8 +33,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandWormAI), nameof(SandWormAI.OnCollideWithPlayer))]
     internal static class WrappedNoWormPatch
     {
-        private static bool Prefix(Collider other)
+        private static bool Prefix(Collider other, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 PlayerControllerB p = other != null ? other.gameObject.GetComponent<PlayerControllerB>() : null;

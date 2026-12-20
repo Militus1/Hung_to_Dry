@@ -99,40 +99,7 @@ namespace SpiderCocoon
             if (web != null) Destroy(web);
         }
 
-        // Scattered tufts of web: short fibres crossing each other round a few centres, clear in between. Wraps round both ways.
-        private static Texture2D Patches()
-        {
-            const int S = 256;
-            System.Random rnd = new System.Random(1213);
-            Color[] px = new Color[S * S];
-            for (int i = 0; i < px.Length; i++) px[i] = new Color(0.85f, 0.85f, 0.85f, 0f);
-            for (int tuft = 0; tuft < 9; tuft++)
-            {
-                Vector2 mid = new Vector2(rnd.Next(S), rnd.Next(S));
-                float size = 16f + 22f * (float)rnd.NextDouble();
-                for (int f = 0; f < 14; f++)
-                {
-                    float a = (float)rnd.NextDouble() * 6.283f;
-                    Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                    Vector2 from = mid + new Vector2(-dir.y, dir.x) * size * ((float)rnd.NextDouble() - 0.5f) - dir * size;
-                    float alpha = 0.6f + 0.4f * (float)rnd.NextDouble();
-                    for (float t = 0f; t < size * 2f; t += 0.5f)
-                    {
-                        Vector2 at = from + dir * t;
-                        int x = ((int)at.x % S + S) % S, y = ((int)at.y % S + S) % S;
-                        Set(px, y * S + x, alpha); // one pixel wide: a suit's small UV pieces stretch this a lot
-                    }
-                }
-            }
-            Texture2D tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "HungToDry web tufts", wrapMode = TextureWrapMode.Repeat };
-            tex.SetPixels(px);
-            tex.Apply(false, true);
-            return tex;
-        }
-
-        private static void Set(Color[] px, int i, float alpha)
-        {
-            if (alpha > px[i].a) px[i] = new Color(0.9f, 0.9f, 0.9f, alpha);
-        }
+        // Scattered tufts of web (the htd_props bundle's picture): short fibres crossing each other round a few centres, clear in between. Wraps round both ways.
+        private static Texture2D Patches() { return PropAssets.Texture("web_tufts"); }
     }
 }

@@ -54,67 +54,9 @@ namespace SpiderCocoon
             return gauze;
         }
 
-        // Fibre picture: along the line (x, wraps round) by across it (y). Many fine fibres wander along the band, crowded in the
-        // middle and thinning out towards the sides, where they break up into wisps; a few thicker clumps run down the middle.
-        private static Texture2D Fibres()
-        {
-            const int W = 512, H = 128;
-            System.Random rnd = new System.Random(1913);
-            Func<float> r = () => (float)rnd.NextDouble();
-            const int N = 42;
-            float[] centre = new float[N], amp = new float[N], ph = new float[N], amp2 = new float[N], ph2 = new float[N], thick = new float[N], gap = new float[N], gph = new float[N];
-            int[] freq = new int[N], gfreq = new int[N];
-            for (int i = 0; i < N; i++)
-            {
-                float g = (r() + r() + r() - 1.5f) / 1.5f;                        // roughly bell-shaped: most fibres near the middle
-                centre[i] = 0.5f + g * 0.46f;
-                amp[i] = 0.02f + 0.1f * r(); freq[i] = 1 + rnd.Next(3); ph[i] = r() * 6.283f;
-                amp2[i] = 0.015f * r(); ph2[i] = r() * 6.283f;
-                bool clump = i < 4;
-                thick[i] = clump ? 2.5f + 1.5f * r() : 1.1f + 0.8f * r();
-                if (clump) centre[i] = 0.5f + (r() - 0.5f) * 0.25f;
-                float side = Mathf.Abs(centre[i] - 0.5f) * 2f;                    // 0 middle .. 1 edge
-                gap[i] = clump ? -1f : Mathf.Lerp(-1f, 0.2f, side * side);              // edge fibres break up more
-                gfreq[i] = 2 + rnd.Next(5); gph[i] = r() * 6.283f;
-            }
-            Color[] px = new Color[W * H];
-            for (int x = 0; x < W; x++)
-            {
-                float u = (float)x / W;
-                for (int i = 0; i < N; i++)
-                {
-                    // a fibre is missing where its own slow wave is low: broken, wispy ends at the sides
-                    if (Mathf.Sin(u * 6.283f * gfreq[i] + gph[i]) < gap[i]) continue;
-                    float cy = (centre[i] + amp[i] * Mathf.Sin(u * 6.283f * freq[i] + ph[i]) + amp2[i] * Mathf.Sin(u * 6.283f * 7f + ph2[i])) * H;
-                    int y0 = Mathf.Max(0, Mathf.FloorToInt(cy - thick[i] - 1f)), y1 = Mathf.Min(H - 1, Mathf.CeilToInt(cy + thick[i] + 1f));
-                    for (int y = y0; y <= y1; y++)
-                    {
-                        float a = Mathf.Clamp01(thick[i] + 0.5f - Mathf.Abs(y + 0.5f - cy));
-                        int k = y * W + x;
-                        Color p = px[k];
-                        p.a = Mathf.Max(p.a, a);
-                        float b = 0.78f + 0.22f * a;
-                        if (b > p.r) p.r = p.g = p.b = b;
-                        px[k] = p;
-                    }
-                }
-            }
-            for (int k = 0; k < px.Length; k++) if (px[k].a <= 0f) px[k] = new Color(0.85f, 0.85f, 0.85f, 0f);
-            Texture2D t = new Texture2D(W, H, TextureFormat.RGBA32, true) { name = "HungToDry cobweb fibres", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
-            t.SetPixels(px);
-            t.Apply(true);
-            // Smaller mip levels average thin fibres away below the alpha cut-off, so a rope seen from afar would vanish:
-            // strengthen their alpha so the fibres stay visible at a distance.
-            for (int m = 1; m < t.mipmapCount; m++)
-            {
-                Color[] mp = t.GetPixels(m);
-                float boost = 1f + 0.9f * m;
-                for (int k = 0; k < mp.Length; k++) mp[k].a = Mathf.Clamp01(mp[k].a * boost);
-                t.SetPixels(mp, m);
-            }
-            t.Apply(false, true);
-            return t;
-        }
+        // Fibre picture (from the htd_props bundle): along the line (x, wraps round) by across it (y). Many fine fibres wander along the band, crowded in
+        // the middle and thinning out towards the sides, where they break up into wisps; a few thicker clumps run down the middle.
+        private static Texture2D Fibres() { return PropAssets.Texture("cobweb_fibres"); }
     }
 
     // Every hang rope (the game's own and this mod's: they all come from the spider's hangBodyPhysicsPrefab) gets the cobweb

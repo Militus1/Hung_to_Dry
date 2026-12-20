@@ -492,14 +492,14 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 
 | Setting | Default | What it does |
 |---|---|---|
-| `FunnelWebs` | false | Work in progress, off by default. Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Crew tear the victim out at the sheet (a knife is faster); a blow while it is still drawing you in makes it let go. A faint creak or click within 6 m is the only warning. Off = none. |
-| `FunnelWebsPerMoon` | 2 | How many funnel web spiders are placed in the facility when a moon with an interior is landed on (placed once the level has generated; fewer if the interior has too few good wall spots; none on moons without monsters). Range 0 to 6. |
+| `FunnelWebs` | (removed) | Removed in 1.23.0 (shelved), the setting no longer does anything. It was: work in progress, off by default. Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Crew tear the victim out at the sheet (a knife is faster); a blow while it is still drawing you in makes it let go. A faint creak or click within 6 m is the only warning. Off = none. |
+| `FunnelWebsPerMoon` | (removed) | Removed in 1.23.0, the setting no longer does anything. It was: How many funnel web spiders are placed in the facility when a moon with an interior is landed on (placed once the level has generated; fewer if the interior has too few good wall spots; none on moons without monsters). Range 0 to 6. |
 
 ### Trapdoor spider (`[Trapdoor]`)
 
 | Setting | Default | What it does |
 |---|---|---|
-| `OwnTrapdoorSpider` | false | Work in progress, off by default. The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
+| `OwnTrapdoorSpider` | true | (Off by default in 1.22.1, on from 1.23.0.) The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
 | `TrapdoorMinimumPerMoon` | 2 | How many trapdoor spiders are always waiting outside on every moon (not the Company, and none in the `TrapdoorNoSpawnWeather` weathers). They are placed while the ship is still landing, already dug in at their burrow spots, on top of the moon's normal monsters. 0 = off (0 to 10). Only the host's setting matters. |
 | `TrapdoorSpiderMoons` | Experimentation=Trapdoor,Offense=Tarantula | Which burrow spider a moon gets: a comma-separated list of Moon=Trapdoor, Moon=Tarantula or Moon=Mixed (the moon's name or part of it, any case). A moon that is not listed is Mixed: its burrows alternate, trapdoor spider first. |
 
@@ -565,4 +565,22 @@ This one is always your own. It is never taken from the host.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `Consent` | Unset | `Unset`: the main menu asks you. `Yes`: one anonymous summary is sent after each day (what's in it is in the README). `No`: nothing is recorded or sent. |
+| `Consent` | Unset | `Unset`: the main menu asks you. `Yes`: one anonymous summary is sent after each day, with a random code that changes daily so players can be counted (what's in it is in the README). `No`: nothing is recorded or sent, and the code's secret is deleted. |
+
+## Added in 1.23.0
+
+### Ogre-faced spider (indoors) (`[OgreSpider]`)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OgreSpiders` | true | Ogre-faced spiders: an indoor spider that clings to the ceiling above doorways and in dark corners. Walk underneath and it drops on its line and stretches its net over your head: you are blinded and start to suffocate until you tear the webbing off (mash the struggle key; teammates can help; hitting or stunning it as it drops makes it fall back). It then climbs back up, needs about 12 seconds to re-spin the net, and moves to another hiding place every minute or so. Off = none are placed. |
+| `OgreSpidersPerMoon` | 2 | How many ogre-faced spiders are placed in the facility when a moon with an interior is landed on (0 to 8; fewer if the interior has too few doorways and dark corners). |
+
+### More settings added in 1.23.0
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CullHiddenSpiders` (`[General]`) | true | Performance, only on your own game: a trapdoor spider hidden under its lid is not drawn or posed, and a tarantula sitting in its mound far from you updates its legs less often. Nothing about how they behave changes. Turn off if you ever see a spider missing. |
+| `JumpingSpiderDamselflies` (`[Jumping]`) | true | Needs the Explosive Damselfly mod (by AlterKI). The named jumping spider (Bob) hunts damselflies: it webs one, the web pulls it down, it sets it off and leaps clear. Other jumping spiders leap away from a damselfly that is chasing someone. Only the host's setting matters. |
+| `JumpingSpiderWebShot` (`[Jumping]`) | true | The named jumping spider (Bob) spits a web at a hoarding bug or snare flea that is going for a player next to it: the enemy is held in place for a few seconds. Only the host's setting matters. |
+| `OrbStuckSeconds` (`[OrbWeaver]`) | 20 | Seconds (0 to 120) a player snatched by an orb weaver stays stuck to the web in their cocoon before the struggle prompt appears. Fill the bar and the cocoon drops on a silk line to just above the floor, where the crew can cut it down. The stuck player's own setting counts. |

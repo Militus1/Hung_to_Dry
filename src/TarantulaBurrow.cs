@@ -29,9 +29,9 @@ namespace SpiderCocoon
             {
                 string dir = System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
                 string obj = System.IO.Path.Combine(dir, "tarantula_burrow.obj"), txt = System.IO.Path.Combine(dir, "tarantula_burrow.txt");
-                if (!System.IO.File.Exists(obj) || !System.IO.File.Exists(txt)) { Plugin.Log.LogInfo("Tarantula burrow: mound files not found next to the mod; it keeps the lidded burrow."); return; }
+                if (!ModAssets.Exists(obj) || !ModAssets.Exists(txt)) { Plugin.Log.LogInfo("Tarantula burrow: mound files not found next to the mod; it keeps the lidded burrow."); return; }
                 var ci = System.Globalization.CultureInfo.InvariantCulture;
-                foreach (string raw in System.IO.File.ReadAllLines(txt))
+                foreach (string raw in ModAssets.Lines(txt))
                 {
                     string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (w.Length < 2 || w[0].StartsWith("#")) continue;
@@ -55,7 +55,7 @@ namespace SpiderCocoon
                     m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateBounds();
                     meshes[cur] = m;
                 };
-                foreach (string raw in System.IO.File.ReadAllLines(obj))
+                foreach (string raw in ModAssets.Lines(obj))
                 {
                     string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (w.Length < 2) continue;
@@ -102,10 +102,10 @@ namespace SpiderCocoon
                 try
                 {
                     string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), skinFile);
-                    if (System.IO.File.Exists(path))
+                    if (ModAssets.Exists(path))
                     {
                         Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_tarantula_burrow_skin", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
-                        if (ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(path), false)) skin = t;
+                        if (ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) skin = t;
                     }
                 }
                 catch (Exception e) { Plugin.Log.LogInfo("Tarantula burrow: picture failed (" + e.Message + ")."); }

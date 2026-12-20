@@ -1,11 +1,14 @@
 // Opt-in anonymous play stats: one small summary per in-game day, to see what needs tuning.
-// Nothing is counted or sent unless this player pressed Yes (StatsConsent). No names, IDs, positions, chat or free text go in a
-// packet, only the mod's own keys and numbers, moon and weather names, and names of settings.
+// Nothing is counted or sent unless this player pressed Yes (StatsConsent). No names, Steam IDs, positions, chat or free text go in a
+// packet (the one code in it, player_id, is StatsId's and changes every day), only the mod's own keys and numbers, moon and
+// weather names, and names of settings.
 // Almost everything is WATCHED from one object of our own (the cocoons, the spawned spiders, the stowaway), so the rest of the mod
 // only has a few one-line Stats.X calls, and each of those does nothing while no day is being recorded.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -17,7 +20,7 @@ namespace SpiderCocoon
 {
     internal static class Stats
     {
-        private const int Schema = 1;
+        private const int Schema = 2;   // 2 = adds "day" and "player_id" (StatsId)
 
         // one day's numbers; null while nothing is being recorded
         internal static StatsDay Day;
@@ -56,6 +59,9 @@ namespace SpiderCocoon
             p["moon"] = day.Moon;
             p["weather"] = day.Weather;
             p["ended"] = ended;
+            string today = StatsId.Today();
+            p["day"] = today;
+            p["player_id"] = StatsId.For(today);
             p["seconds"] = Mathf.RoundToInt(day.Seconds);
             p["counts"] = Numbers(day.Counts);
             p["catches"] = Numbers(day.Catches);
@@ -115,6 +121,44 @@ namespace SpiderCocoon
             string where = at.Groups[1].Value.Substring("SpiderCocoon.".Length).TrimEnd('.');
             return where + (type.Success ? " " + type.Groups[1].Value : "");
         }
+    }
+
+    // A code that tells "how many different players sent stats today" without telling who. Each computer keeps one random secret
+    // (the game's saved preferences, like the Yes answer); a summary carries only SHA-256(secret:date), cut to 16 hex
+    // characters. The secret never leaves the computer, and the codes of two days cannot be linked to each other or to a player.
+    // The secret is made when the first summary is built (so only after a Yes) and thrown away on a No.
+    internal static class StatsId
+    {
+        private const int SecretBytes = 32;
+
+        private static string SecretKey { get { return StatsConsent.PrefKey + ".Secret"; } }
+
+        internal static string Today() { return DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+
+        internal static string For(string day)
+        {
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(Secret() + ":" + day));
+                return Hex(hash, 8);
+            }
+        }
+
+        internal static void Forget() { PlayerPrefs.DeleteKey(SecretKey); }
+
+        private static string Secret()
+        {
+            string secret = PlayerPrefs.GetString(SecretKey, "");
+            if (secret.Length == SecretBytes * 2) return secret;
+            byte[] bytes = new byte[SecretBytes];
+            using (RandomNumberGenerator rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
+            secret = Hex(bytes, bytes.Length);
+            PlayerPrefs.SetString(SecretKey, secret);
+            PlayerPrefs.Save();
+            return secret;
+        }
+
+        private static string Hex(byte[] bytes, int count) { return BitConverter.ToString(bytes, 0, count).Replace("-", "").ToLowerInvariant(); }
     }
 
     // frame times, kept as totals
@@ -308,7 +352,7 @@ namespace SpiderCocoon
                 if (day.Wrapped.ContainsKey(kv.Key) || day.Settled.Contains(kv.Key) || kv.Value.Player == null || kv.Value.Player.isPlayerDead) continue;
                 CocoonState st = kv.Value;
                 // venom with no spider left to come for them: they lie down and get up again, which is neither a catch nor a rescue
-                if (st.NoLiveSpider && st.Catcher == null && !st.Funnel) { day.Add(day.Counts, "venom_collapse_no_spider"); day.Settled.Add(kv.Key); continue; }
+                if (st.NoLiveSpider && st.Catcher == null) { day.Add(day.Counts, "venom_collapse_no_spider"); day.Settled.Add(kv.Key); continue; }
                 day.Wrapped[kv.Key] = Time.time;
                 day.Add(day.Catches, Catcher(st));
             }
@@ -333,7 +377,6 @@ namespace SpiderCocoon
         private static string Catcher(CocoonState s)
         {
             if (s.Catcher != null) return s.Catcher;          // the spiders that wrap without a bunker spider say who they are
-            if (s.Funnel) return "funnel_web";
             if (s.Spider == null) return "other";
             if (TarantulaSpider.Is(s.Spider)) return "tarantula";
             return s.Spider.isOutside ? "bunker_outdoors" : "bunker";
@@ -358,7 +401,6 @@ namespace SpiderCocoon
         {
             if (e is TarantulaAI) return "tarantula";
             if (e is TrapdoorSpiderAI) return "trapdoor";
-            if (e is FunnelWebSpiderAI) return "funnel_web";
             if (e is OrbWeaverAI) return "orb_weaver";
             if (e is JumpingSpiderAI) return "jumper";
             SandSpiderAI s = e as SandSpiderAI;

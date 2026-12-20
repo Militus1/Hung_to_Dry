@@ -33,8 +33,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.SetHoverTipAndCurrentInteractTrigger))]
     internal static class CocoonHoverLockPatch
     {
-        private static bool Prefix(PlayerControllerB __instance)
+        private static bool Prefix(PlayerControllerB __instance, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             if (!CocoonInputLock.Locked(__instance)) return true;
             if (__instance.cursorIcon != null) __instance.cursorIcon.enabled = false;
             if (__instance.cursorTip != null) __instance.cursorTip.text = "";
@@ -66,8 +67,9 @@ namespace SpiderCocoon
         [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.Crouch_performed))]
         [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.PerformEmote))]                // both emote keys go through this
         [HarmonyPrefix]
-        private static bool Prefix(PlayerControllerB __instance)
+        private static bool Prefix(PlayerControllerB __instance, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             return !CocoonInputLock.Locked(__instance);
         }
     }

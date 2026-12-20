@@ -14,6 +14,18 @@ The spiders don't all behave the same way. Some walk around, some sit and wait, 
 
 Out on the moons there's a big hairy one that lives in a rocky burrow. From 6 PM it goes out looking for you. It doesn't wrap anyone. It bites, drags you home and eats you if nobody comes. Your crew can make it let go by hitting it, or by shining a torch in its eyes after dark.
 
+## The trapdoor spider
+
+On some moons the burrows hold a trapdoor spider instead. It waits under a hinged lid and strikes when anything touches the edge.
+
+## The orb weaver
+
+In the tall rooms inside, a spider sits in the middle of a huge web. Walk into the web and it comes for you, wraps you in silk and hangs you up.
+
+## The ogre-faced spider
+
+Indoors, look up at the doorways and dark corners. If you walk under one, it drops a net over your head. You can't see and you start to suffocate until you tear it off, and your crew can help.
+
 ## The jumping spider
 
 ![A jumping spider in a Santa hat waving from a dancing employee's head, with snow, presents and a Christmas tree](https://raw.githubusercontent.com/Militus1/Hung_to_Dry/main/images/jumping_spider_christmas.png)
@@ -58,8 +70,7 @@ The config file is `BepInEx/config/Militus.HungToDry.cfg`, and it shows up after
 | `TarantulaReplacesTrapdoor` | true | Turn off to get the old trapdoor spider back |
 | `TarantulaHuntHour` | 18 | When the tarantula comes out to hunt (24 = never) |
 | `ClassicLook` | false | The jumping spider's first, simpler model |
-| `FunnelWebs` | false | Work in progress: funnel web spiders in the facility walls. Turn on to try them |
-| `OwnTrapdoorSpider` | false | Work in progress: the real trapdoor spider in its burrow. Off = the tarantula holds every burrow |
+| `OwnTrapdoorSpider` | true | The real trapdoor spider in its burrow. Off = the tarantula holds every burrow |
 | `Consent` (under `Stats`) | Unset | Play stats: Yes or No. Unset means the main menu asks you (see Play stats) |
 
 [All the settings](https://github.com/Militus1/Hung_to_Dry/blob/main/SETTINGS.md) | [Changelog](https://github.com/Militus1/Hung_to_Dry/blob/main/CHANGELOG.md)
@@ -68,9 +79,11 @@ The config file is `BepInEx/config/Militus.HungToDry.cfg`, and it shows up after
 
 The first time you start the game with this version, a box on the main menu asks if you want to share anonymous play stats with me, so I can tune the spiders. Nothing is recorded or sent unless you press **Yes**. The mod works the same either way.
 
-If you say yes, it sends one small summary after each day: the mod and game version, moon, weather, how long the day lasted, group size and whether you were the host; which kinds of spider showed up and which caught people; rescues and deaths while wrapped; tarantula pounces that hit or missed; a few things the jumping spider did; this mod's errors (which part of the code, not the error text) and your frame times; which of the mods it has extra support for are installed; and which of this mod's settings you've changed, with the value for switches, numbers and choices.
+If you say yes, it sends one small summary after each day: the date, the mod and game version, moon, weather, how long the day lasted, group size and whether you were the host; which kinds of spider showed up and which caught people; rescues and deaths while wrapped; tarantula pounces that hit or missed; a few things the jumping spider did; this mod's errors (which part of the code, not the error text) and your frame times; which of the mods it has extra support for are installed; and which of this mod's settings you've changed, with the value for switches, numbers and choices.
 
-It doesn't send your name, Steam ID or any other ID, where anyone was standing, chat or anything you typed. It goes to a Google Sheet of mine. Like any web request, Google sees your IP address; it isn't put in the sheet.
+Each summary also carries a random code, so I can count how many different players there are each day. Your computer makes a random secret once and keeps it; the code is only a scrambled mix of that secret and the date, and the secret never leaves your computer. So the code is different every day, and the codes of two days can't be linked to each other or to you. Choosing No deletes the secret.
+
+It doesn't send your name, Steam ID, IP address or any hardware details, where anyone was standing, chat or anything you typed. It goes to a Google Sheet of mine. Like any web request, Google sees your IP address; it isn't put in the sheet.
 
 A copy of everything sent is kept in `BepInEx/config/HungToDry-stats/sent/` so you can read it. You can change your answer any time with **Stats > Consent** in the config or LethalConfig. The answer is yours alone: the host's settings don't change it, and a modpack's config can't say yes for you.
 

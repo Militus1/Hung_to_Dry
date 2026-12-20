@@ -22,19 +22,25 @@ namespace SpiderCocoon
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
                 if (!TarantulaHunt.Prey(this, p)) continue;
-                Vector3 chest = p.transform.position + Vector3.up, to = chest - eye;
-                float d = to.magnitude;
-                if (d >= TarantulaSit.SeeFar) continue;
-                if (d > TarantulaSit.FeelNear)
-                {
-                    Vector3 flat = to; flat.y = 0f;
-                    if (Mathf.Abs(to.y) > 5f || Vector3.Angle(ahead, flat) > TarantulaSit.SeeHalfAngle) continue;
-                    if (Physics.Linecast(eye, chest, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
-                }
+                float d;
+                if (!InLookOut(eye, ahead, p, out d)) continue;
                 if (Plugin.TarantulaTerritory.Value && TarantulaTerritory.Chased(p)) return p;
                 if (Menacing(p, d)) { WaryOfWeapon(p); return p; }
             }
             return null;
+        }
+
+        // Its look-out, as TarantulaSit.Watch has it: felt close up whatever the way; further out, only in the cone ahead (flat
+        // `ahead`) and with a clear line from the eye to the chest. d is the eye-to-chest distance.
+        private static bool InLookOut(Vector3 eye, Vector3 ahead, PlayerControllerB p, out float d)
+        {
+            Vector3 chest = p.transform.position + Vector3.up, to = chest - eye;
+            d = to.magnitude;
+            if (d >= TarantulaSit.SeeFar) return false;
+            if (d <= TarantulaSit.FeelNear) return true;
+            Vector3 flat = to; flat.y = 0f;
+            if (Mathf.Abs(to.y) > 5f || Vector3.Angle(ahead, flat) > TarantulaSit.SeeHalfAngle) return false;
+            return !Physics.Linecast(eye, chest, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
         }
 
         private bool StartStandoff()

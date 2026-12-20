@@ -26,10 +26,11 @@ namespace SpiderCocoon
     [BepInDependency(MimicDoors.Guid, BepInDependency.DependencyFlags.SoftDependency)]   // Mimics: its door list is read when needed
     [BepInDependency(BeanieCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]   // Beanie's Enemy Variants lib: the Oiler's CheckLOS is patched in Awake
     [BepInDependency(ButlerKnife.Guid, BepInDependency.DependencyFlags.SoftDependency)]   // ProperBritishButler: its cut step is patched in Awake
+    [BepInDependency(TornadoBridge.Guid, BepInDependency.DependencyFlags.SoftDependency)]   // Tornado Watch: its tornado is read when needed
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.22.1";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.23.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -40,6 +41,17 @@ namespace SpiderCocoon
         internal static void Verbose(string message)
         {
             if (Log != null && VerboseLogs != null && VerboseLogs.Value) Log.LogInfo(message);
+        }
+
+        // A warning from code that runs every frame: written at most once every 30 s per key, so a tick that keeps failing cannot flood the log.
+        private static readonly Dictionary<string, float> warnedAt = new Dictionary<string, float>();
+        internal static void WarnThrottled(string key, string message)
+        {
+            if (Log == null) return;
+            float now = Time.realtimeSinceStartup, last;
+            if (warnedAt.TryGetValue(key, out last) && now - last < 30f) return;
+            warnedAt[key] = now;
+            Log.LogWarning(message);
         }
 
         internal static void Dbg(string message)
@@ -173,8 +185,8 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> TrapdoorBurrowWebs;
         internal static ConfigEntry<bool> TrapdoorHandPickedSpots;
         internal static ConfigEntry<int> TrapdoorMinimumPerMoon;
-        internal static ConfigEntry<bool> FunnelWebs;
-        internal static ConfigEntry<int> FunnelWebsPerMoon;
+        internal static ConfigEntry<bool> OgreSpiders;
+        internal static ConfigEntry<int> OgreSpidersPerMoon;
         internal static ConfigEntry<bool> TrapdoorLidFollows;
         internal static ConfigEntry<bool> TrapdoorPeek;
         internal static ConfigEntry<bool> TrapdoorStunLetsGo;
@@ -217,6 +229,8 @@ namespace SpiderCocoon
         internal static ConfigEntry<int> JumpingSpiderChance;
         internal static ConfigEntry<int> JumpingSpiderRarity;
         internal static ConfigEntry<bool> JumpingSpiderPrey;
+        internal static ConfigEntry<bool> JumpingSpiderDamselflies;
+        internal static ConfigEntry<bool> JumpingSpiderWebShot;
         internal static ConfigEntry<float> JumpingSpiderCatCooldown;   // seconds between one cat reaction and the next (JumpingSpiderCats.cs)
         internal static ConfigEntry<bool> JumpingSpiderCatMeows;       // NeedyCats mod: a jumper looks at a meowing cat, tilts its head and moves off (JumpingSpiderCats.cs)
         internal static ConfigEntry<bool> ZapModsSpareJumpers;         // Ship Turret / Utility Drone mods: their stunners leave jumping spiders alone (ZapModsCompat.cs)
@@ -550,18 +564,18 @@ namespace SpiderCocoon
             TrapdoorMinimumPerMoon = Config.Bind(
                 "Trapdoor", "TrapdoorMinimumPerMoon", 2,
                 new ConfigDescription("How many trapdoor spiders are always waiting outside on every moon (not the Company, and none in the TrapdoorNoSpawnWeather weathers). They are placed while the ship is still landing, already dug in at their burrow spots, on top of the moon's normal monsters. 0 = off. Only the host's setting matters.", new AcceptableValueRange<int>(0, 10)));
-            FunnelWebs = Config.Bind(
-                "FunnelWeb", "FunnelWebs", false,
-                "WORK IN PROGRESS, OFF BY DEFAULT. Funnel web spiders: an indoor spider that lines a tunnel against a facility wall with silk and waits behind a hanging silk sheet. Brush one of the trip-lines in front of it and it bursts out, grabs you (the same tug of war as the trapdoor spider) and drags you in head first, then wraps you inside. Off = none.");
-            FunnelWebsPerMoon = Config.Bind(
-                "FunnelWeb", "FunnelWebsPerMoon", 2,
-                new ConfigDescription("How many funnel web spiders are placed in the facility when a moon with an interior is landed on (placed once the level has generated; fewer if the interior has too few good wall spots; none on moons without monsters).", new AcceptableValueRange<int>(0, 6)));
+            OgreSpiders = Config.Bind(
+                "OgreSpider", "OgreSpiders", true,
+                "Ogre-faced spiders: an indoor spider that clings to the ceiling above doorways and in dark corners. Walk underneath and it drops on its line and stretches its net over your head: you are blinded and start to suffocate until you tear the webbing off (mash the struggle key; teammates can help). It then climbs back up and needs about 12 seconds to re-spin the net. Off = none are placed.");
+            OgreSpidersPerMoon = Config.Bind(
+                "OgreSpider", "OgreSpidersPerMoon", 2,
+                new ConfigDescription("How many ogre-faced spiders are placed in the facility when a moon with an interior is landed on (above doorways and in dark corners; fewer if the interior has too few such spots).", new AcceptableValueRange<int>(0, 8)));
             TrapdoorLidFollows = Config.Bind(
                 "Trapdoor", "TrapdoorLidFollowsSpider", true,
                 "Advanced. The lid opens only as far as the spider is out of its burrow and rests on its back, and as the spider sinks a front leg reaches up and pulls the lid shut. Off = the lid snaps fully open or shut.");
             TrapdoorPeek = Config.Bind(
                 "Trapdoor", "TrapdoorPeek", true,
-                "Advanced. Now and then, while someone is near a burrow but not on its trip-lines, the spider lifts its lid a crack for a second or two: a warning for sharp-eyed players. Needs TrapdoorLidFollowsSpider.");
+                "Advanced. Now and then, while someone is close to a burrow but has not touched its lid, the spider lifts its lid a crack for a second or two: a warning for sharp-eyed players.");
             TrapdoorStunLetsGo = Config.Bind(
                 "Trapdoor", "TrapdoorStunLetsGo", true,
                 "Advanced. Stunning a trapdoor spider that is holding someone at its lid, or a stalking spider that has grabbed someone (zap gun, stun grenade), makes it let go, the same as hitting it with a weapon does.");
@@ -593,8 +607,8 @@ namespace SpiderCocoon
                 "The trapdoor spiders are burrowing tarantulas, a creature of their own, and outdoor bunker spiders only stalk or wait in trees. Off = the old trapdoor spider: an outdoor bunker spider that buries itself. Needs a restart. Needs LethalLib.");
             OrbWeaverSettings.Bind(Config);
             OwnTrapdoorSpider = Config.Bind(
-                "Trapdoor", "OwnTrapdoorSpider", false,
-                "WORK IN PROGRESS, OFF BY DEFAULT. The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow and strikes when anything touches the lid's edge. Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor.");
+                "Trapdoor", "OwnTrapdoorSpider", true,
+                "The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow and strikes when anything touches the lid's edge. Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor.");
             TrapdoorSpiderMoons = Config.Bind(
                 "Trapdoor", "TrapdoorSpiderMoons", "Experimentation=Trapdoor,Offense=Tarantula",
                 "Which burrow spider a moon gets: a comma-separated list of Moon=Trapdoor, Moon=Tarantula or Moon=Mixed (the moon's name or part of it, any case). A moon that is not listed is Mixed: its burrows alternate, trapdoor spider first.");
@@ -706,6 +720,12 @@ namespace SpiderCocoon
             JumpingSpiderRarity = Config.Bind(
                 "Jumping", "JumpingSpiderRarity", 30,
                 new ConfigDescription("Its spawn weight among the moon's daytime creatures on a day when it can turn up; the game picks it like any other creature (manticoils weigh about 60 to 100, bees 12 to 70). Higher = more likely and sooner. Only the host's setting matters.", new AcceptableValueRange<int>(0, 100)));
+            JumpingSpiderDamselflies = Config.Bind(
+                "Jumping", "JumpingSpiderDamselflies", true,
+                "The named jumping spider (Bob) hunts Explosive Damselflies (the mod by AlterKI, if installed): it webs one, the web pulls it down, it sets it off and leaps clear. Other jumping spiders leap away from a damselfly that is chasing someone. Does nothing without that mod. Only the host's setting matters.");
+            JumpingSpiderWebShot = Config.Bind(
+                "Jumping", "JumpingSpiderWebShot", true,
+                "The named jumping spider (Bob) spits a web at a hoarding bug or snare flea that is going for a player next to it: the enemy is held in place for a few seconds. Only the host's setting matters.");
             JumpingSpiderPrey = Config.Bind(
                 "Jumping", "JumpingSpiderPrey", true,
                 "A jumping spider hunts manticoils (and snare fleas that end up outdoors): it creeps up, pounces and eats its catch. (It takes tulip snakes off players either way.) Only the host's setting matters.");
@@ -1107,6 +1127,10 @@ namespace SpiderCocoon
                 "General", "MimicHiss", true,
                 "With the Mimics mod installed: the crew's named spider hisses at a mimic door when it gets close, a warning for the crew. The host's setting counts.");
 
+            BurrowCull.Enabled = Config.Bind(
+                "General", "CullHiddenSpiders", true,
+                "Performance, only on your own game: a trapdoor spider hidden under its lid is not drawn or posed, and a tarantula sitting in its mound far from you updates its legs less often. Nothing about how they behave changes. Turn off if you ever see a spider missing.");
+
             StatsConsent.Bind(Config);
 
             SafeStart.Step("dead settings cleanup", () => RemoveDeadSettings()); // every Config.Bind must be above this line: a setting bound later would be reset to its default
@@ -1128,7 +1152,7 @@ namespace SpiderCocoon
                 SafeStart.Step("jumping spider enemy", () => JumpingSpiderEntity.Register());
                 SafeStart.Step("tarantula enemy", () => TarantulaEntity.Register());
                 SafeStart.Step("trapdoor spider enemy", () => TrapdoorEntity.Register());
-                SafeStart.Step("funnel web spider enemy", () => FunnelEntity.Register());
+                SafeStart.Step("ogre-faced spider enemy", () => OgreSpiderEntity.Register());
             SafeStart.Step("orb weaver enemy", () => OrbWeaverEntity.Register());
                 SafeStart.Step("jumping spider gift prey", () => SpiderGift.Register());
             }
@@ -1444,6 +1468,7 @@ namespace SpiderCocoon
             try { DepthSync.Tick(); } catch (Exception e) { TickErr("DepthSync.Tick", e); }
             try { Cocoon.WatchSpiders(); } catch (Exception e) { TickErr("Cocoon.WatchSpiders", e); }
             try { Cocoon.TickStruggle(); } catch (Exception e) { TickErr("Cocoon.TickStruggle", e); }
+            try { OrbCatch.TickStruggle(); } catch (Exception e) { TickErr("OrbCatch.TickStruggle", e); }
             try { Stowaway.Tick(); } catch (Exception e) { TickErr("Stowaway.Tick", e); }
             try { SpiderDancing.Tick(); } catch (Exception e) { TickErr("SpiderDancing.Tick", e); }
             try { SpiderPointing.Tick(); } catch (Exception e) { TickErr("SpiderPointing.Tick", e); }
@@ -1728,12 +1753,11 @@ namespace SpiderCocoon
         public bool Dormant;         // the timer ran out: the victim is dead but the cocoon stays, the Masked waiting inside
         public int MaskTypeId;       // which mask (comedy / tragedy) it was
         public bool Buried;          // a trapdoor spider dragged this victim underground at DigSpot
+        internal TrapdoorSpiderAI Jaws; // the own-AI trapdoor spider holding the buried cocoon across its jaws
         public string Catcher;        // for the play stats: what wrapped them, when no bunker spider did
-        public bool Funnel;          // a funnel web spider dragged this victim into its wall tunnel (also Buried, DigSpot = in front of the sheet)
         public bool Ghosted;         // the real body has been moved to the cocoon once already
         public Vector3 GhostFor;     // where the cocoon was when that happened
         public Vector3 DigSpot;      // where they went under (teammates dig them out here)
-        public Vector3 ExitSpot;     // a funnel web's victim is set down here when freed: out of the trip-line zone, so the spider does not strike again
         public GameObject Marker;    // the patch of disturbed earth on that spot
 
         // Camera (only used on the victim's own game)
@@ -2793,7 +2817,7 @@ namespace SpiderCocoon
             yield return new WaitForSeconds(seconds);
             CocoonState s;
             // A victim who was dropped recently is busy struggling: give them time instead of cutting it short.
-            while (Active.TryGetValue(id, out s) && s == owner && !s.Hung && s.Dropped && Time.time - s.LastDropAt < 40f)
+            while (Active.TryGetValue(id, out s) && s == owner && !s.Hung && ((s.Dropped && Time.time - s.LastDropAt < 40f) || s.OrbStuck))
                 yield return new WaitForSeconds(5f);
             if (Active.TryGetValue(id, out s) && s == owner && !s.Hung && !s.Venom && !s.Flick)
             {
@@ -2913,6 +2937,11 @@ namespace SpiderCocoon
             PendingStandIns.Clear();
             ImmuneUntil.Clear();
             ForceCollapseIds.Clear();
+            VenomSpider.Clear();
+            HangSync.SessionOver();
+            VoiceMuffle.SessionOver();
+            TrapdoorGrip.SessionOver();
+            SpiderSideSyncPatch.SessionOver();
         }
 
         // Moves a hanging victim from the live list to the dormant list (the cocoon stays, the victim is dead or about to be).
@@ -2943,6 +2972,32 @@ namespace SpiderCocoon
             p.disableMoveInput = false;
             p.disableLookInput = false;
             p.KillPlayer(Vector3.zero, false, DeathCause(), s.MaskTypeId);
+            if (!p.isPlayerDead) FreeSurvivor(id, s, p);
+        }
+
+        // [CAMFIX] The kill was refused (Imperium's god mode, the game's allow-death switch, another mod) but StopCamera already
+        // ran, so the player would stay camera-locked inside a cocoon that now counts as dead. Put it back to the living state
+        // (Dormants -> Active), give them their own camera back and free them, same as Kill() does.
+        private static void FreeSurvivor(int id, CocoonState s, PlayerControllerB p)
+        {
+            Plugin.Log.LogWarning("[CAMFIX] Player " + id + " did not die when the time ran out (the game or another mod, for example Imperium's god mode, refused it). Giving the camera back and freeing them.");
+            StartOfRound sor = StartOfRound.Instance;
+            if (sor != null && p.gameplayCamera != null)
+            {
+                sor.SwitchCamera(p.gameplayCamera);
+                p.ChangeAudioListenerToObject(p.gameplayCamera.gameObject);
+            }
+            FreeFromDormant(id, s);
+            CocoonNet.RequestSurvive(id);
+        }
+
+        // [CAMFIX] Puts a dormant (counted-as-dead) cocoon back to the living state and frees the player in it.
+        private static void FreeFromDormant(int id, CocoonState s)
+        {
+            Dormants.Remove(id);
+            s.Dormant = false;
+            Active[id] = s;
+            End(id, true);
         }
 
         // Somebody cut open a dormant cocoon that held a Masked: the cocoon and the body go, the Masked takes their place (set up by MaskTrap).
@@ -3101,9 +3156,9 @@ namespace SpiderCocoon
                     spider.CancelSpoolingBody();
                     spider.turnBodyIntoWebCoroutine = null; // same game quirk as above
                 }
-                if (teleportToBody && (state.Hung || state.Dropped || state.Funnel) && IsLocal(p))
+                if (teleportToBody && (state.Hung || state.Dropped) && IsLocal(p))
                 {
-                    MoveVictimUnderBody(p, state.Spider, state.Funnel && state.ExitSpot != Vector3.zero ? (Vector3?)state.ExitSpot : state.Buried ? (Vector3?)state.DigSpot : null);
+                    MoveVictimUnderBody(p, state.Spider, state.Buried ? (Vector3?)state.DigSpot : null);
                 }
                 BrackenThief.ReleaseCarry(state, p.deadBody);
                 if (Webbing.IsWrapped(p.deadBody)) Webbing.Add(p, null, state.Spider);
@@ -3454,6 +3509,16 @@ namespace SpiderCocoon
             }
         }
 
+        // [CAMFIX] The victim's game could not kill them (god mode) and says so with its own message, so a normal cut-down can never
+        // land here. Other games put the dormant cocoon back to the living state and free the survivor.
+        internal static void ApplySurvive(int id)
+        {
+            CocoonState s;
+            if (!Dormants.TryGetValue(id, out s) || Active.ContainsKey(id)) return;
+            Plugin.Log.LogInfo("[CAMFIX] Player " + id + " survived the timer: freeing them from the dormant cocoon.");
+            FreeFromDormant(id, s);
+        }
+
         // Runs on EVERY player's game when someone finishes cutting a victim down.
         public static void ApplyRelease(int id)
         {
@@ -3512,6 +3577,31 @@ namespace SpiderCocoon
             return best;
         }
 
+        // [GRAVFIX] AI nodes are not always over floor (on one test seed 1 of 289 had none and 24 had a drop of 2.5 m or more): a hung
+        // player teleported onto one fell out of the world and died of Gravity. Nodes without solid ground just below are skipped.
+        internal static GameObject NearestNodeWithFloor(GameObject[] nodes, Vector3 pos)
+        {
+            if (nodes == null) return null;
+            StartOfRound sor = StartOfRound.Instance;
+            int mask = sor != null ? sor.collidersAndRoomMaskAndDefault : ~0;
+            GameObject best = null;
+            float bestDist = float.MaxValue;
+            foreach (GameObject n in nodes)
+            {
+                if (n == null) continue;
+                Vector3 nodePos = n.transform.position;
+                float d = Vector3.Distance(nodePos, pos);
+                // Distance first, so only a node that would win pays for the raycast.
+                if (d >= bestDist) continue;
+                // Ray from 0.8 m above the node, 3 m down: ground must be within 2.2 m below the node.
+                bool hasFloor = Physics.Raycast(nodePos + Vector3.up * 0.8f, Vector3.down, 3f, mask, QueryTriggerInteraction.Ignore);
+                if (!hasFloor) continue;
+                bestDist = d;
+                best = n;
+            }
+            return best;
+        }
+
         // The freed player's real body is wherever they were hit, so bring them to the cocoon.
         internal static void MoveVictimUnderBody(PlayerControllerB p, SandSpiderAI spider = null, Vector3? spot = null)
         {
@@ -3549,17 +3639,7 @@ namespace SpiderCocoon
                 // always on safe, walkable ground, unlike the floor under a carried cocoon (a pit, say).
                 if (spot.HasValue) { p.TeleportPlayer(spot.Value + Vector3.up * 0.3f); return; } // dug out: they come up right at the hole
                 GameObject[] nodes = rm != null ? (inside ? rm.insideAINodes : rm.outsideAINodes) : null;
-                GameObject bestNode = null;
-                float bestDist = float.MaxValue;
-                if (nodes != null)
-                {
-                    foreach (GameObject n in nodes)
-                    {
-                        if (n == null) continue;
-                        float d = Vector3.Distance(n.transform.position, pos);
-                        if (d < bestDist) { bestDist = d; bestNode = n; }
-                    }
-                }
+                GameObject bestNode = NearestNodeWithFloor(nodes, pos);
                 if (bestNode == null)
                 {
                     Plugin.Log.LogWarning("No AI node found near the cocoon; the hidden player stays where they are.");
@@ -3616,7 +3696,6 @@ namespace SpiderCocoon
         private const float DigRange = 3f;
         private static int cutTarget = -1;
         private static float cutProgress;
-        private static float lastKnifeLog = -99f;
         private static float lastRequestTime = -10f;
         private static bool promptShown;
 
@@ -3716,19 +3795,14 @@ namespace SpiderCocoon
             float need = Mathf.Max(0.5f, dig ? Plugin.DigOutSeconds.Value : Plugin.CutDownSeconds.Value);
             bool slowed = IsVenomed(me) && Plugin.VenomedCutMultiplier.Value > 1.01f;
             if (slowed) need *= Plugin.VenomedCutMultiplier.Value;
-            bool knife = (!dig || (tState != null && tState.Funnel)) && !pull && Plugin.KnifeCutMultiplier.Value < 0.99f && me.isHoldingObject && me.currentlyHeldObjectServer is KnifeItem;
-            if (knife)
-            {
-                float before = need;
-                need = Mathf.Max(0.5f, need * Plugin.KnifeCutMultiplier.Value);
-                if (tState != null && tState.Funnel && Time.time - lastKnifeLog > 3f) { lastKnifeLog = Time.time; Plugin.Log.LogInfo("[FUNNELKNIFE] knife in hand: tear-out needs " + need.ToString("0.0") + " s (" + before.ToString("0.0") + " s without)"); }
-            }
+            bool knife = !dig && !pull && Plugin.KnifeCutMultiplier.Value < 0.99f && me.isHoldingObject && me.currentlyHeldObjectServer is KnifeItem;
+            if (knife) need = Mathf.Max(0.5f, need * Plugin.KnifeCutMultiplier.Value);
             bool shovel = dig && Plugin.ShovelDigMultiplier.Value < 0.99f && IsShovel(me);
             if (shovel) need = Mathf.Max(0.5f, need * Plugin.ShovelDigMultiplier.Value);
             int percent = Mathf.Min(100, Mathf.RoundToInt(cutProgress / need * 100f));
             me.cursorTip.text = held
-                ? (pull ? "Pulling them out... " : dig ? (tState.Funnel ? "Tearing them out of the web... " : "Digging them out... ") : "Cutting them down... ") + percent + "%" + (slowed ? " (venom slows you)" : "") + (knife ? " (knife)" : "") + (shovel ? " (shovel)" : "") + TimeSuffix(target)
-                : "[Hold " + Plugin.CutDownKey.Value + "] " + (pull ? "Pull them out" : dig ? (tState.Funnel ? "Tear them out of the web" : "Dig them out") : "Cut them down") + TimeSuffix(target);
+                ? (pull ? "Pulling them out... " : dig ? "Digging them out... " : "Cutting them down... ") + percent + "%" + (slowed ? " (venom slows you)" : "") + (knife ? " (knife)" : "") + (shovel ? " (shovel)" : "") + TimeSuffix(target)
+                : "[Hold " + Plugin.CutDownKey.Value + "] " + (pull ? "Pull them out" : dig ? "Dig them out" : "Cut them down") + TimeSuffix(target);
             promptShown = true;
 
             if (cutProgress >= need)
@@ -4485,6 +4559,7 @@ namespace SpiderCocoon
                 AbandonedCocoons.SendAllTo(senderClientId);
                 OrbWebs.SendAllTo(senderClientId);
                 TrapdoorMinimum.SendAllTo(senderClientId); // a player who joins mid-round (late-join mods) learns them too
+                OgreSpiderAI.SendAllTo(senderClientId);
                 TarantulaAI.SendDensTo(senderClientId);
             }
             catch (Exception e) { Plugin.Log.LogError("Config sync request failed: " + e); }
@@ -4716,9 +4791,13 @@ namespace SpiderCocoon
                 TarantulaAI.ForgetSentHomes();
                 mm.RegisterNamedMessageHandler(TarantulaAI.DenName, TarantulaAI.OnDen);
                 mm.RegisterNamedMessageHandler(TrapdoorSpiderAI.StateName, TrapdoorSpiderAI.OnState);
-                mm.RegisterNamedMessageHandler(FunnelWebSpiderAI.StateName, FunnelWebSpiderAI.OnState);
+                mm.RegisterNamedMessageHandler(TrapdoorMasked.Name, TrapdoorMasked.OnMessage);
+                mm.RegisterNamedMessageHandler(OgreSpiderAI.StateName, OgreSpiderAI.OnState);
+                mm.RegisterNamedMessageHandler(OgreNet.MessageName, OgreNet.OnMessage);
                 mm.RegisterNamedMessageHandler(OrbWeaverAI.StateName, OrbWeaverAI.OnState);
                 mm.RegisterNamedMessageHandler(OrbWebs.Name, OrbWebs.OnWeb);
+                mm.RegisterNamedMessageHandler(OrbCatch.LowerRequestName, OrbCatch.OnLowerRequest);
+                mm.RegisterNamedMessageHandler(OrbCatch.LowerName, OrbCatch.OnLower);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.MoodName, JumpingSpiderAI.OnMood);
                 mm.RegisterNamedMessageHandler(JumperRagdoll.Name, JumperRagdoll.OnMessage);
                 mm.RegisterNamedMessageHandler(JumpingSpiderAI.GrabName, JumpingSpiderAI.OnGrab);
@@ -4763,8 +4842,11 @@ namespace SpiderCocoon
                 mm.RegisterNamedMessageHandler(MaskTrap.SpringName, MaskTrap.OnSpring);
                 mm.RegisterNamedMessageHandler(DormantReqName, OnDormantRequest);
                 mm.RegisterNamedMessageHandler(DormantName, OnDormant);
+                mm.RegisterNamedMessageHandler(SurviveReqName, OnSurviveRequest);
+                mm.RegisterNamedMessageHandler(SurviveName, OnSurvive);
                 mm.RegisterNamedMessageHandler(MaskTrap.MimicName, MaskTrap.OnMimic);
                 mm.RegisterNamedMessageHandler(TrapdoorMinimum.Name, TrapdoorMinimum.OnMessage);
+                mm.RegisterNamedMessageHandler(WebShot.Name, WebShot.OnShot);
                 mm.RegisterNamedMessageHandler(Cocoon.CollapseName, Cocoon.OnDebugCollapse);
                 TarantulaVenom.Register(mm);
                 TarantulaFlick.Register(mm);
@@ -4795,6 +4877,52 @@ namespace SpiderCocoon
                 w.WriteByteSafe((byte)victimId);
                 nm.CustomMessagingManager.SendNamedMessage(DormantReqName, Unity.Netcode.NetworkManager.ServerClientId, w);
             }
+        }
+
+        private const string SurviveReqName = "HungToDry.SurviveReq";
+        private const string SurviveName = "HungToDry.Survive";
+
+        // [CAMFIX] The victim's game could not kill them when the timer ran out: it asks the host, the host tells every game.
+        public static void RequestSurvive(int victimId)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) return;
+            if (nm.IsServer) { BroadcastSurvive(victimId); return; }
+            using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(2, Unity.Collections.Allocator.Temp))
+            {
+                w.WriteByteSafe((byte)victimId);
+                nm.CustomMessagingManager.SendNamedMessage(SurviveReqName, Unity.Netcode.NetworkManager.ServerClientId, w);
+            }
+        }
+
+        private static void BroadcastSurvive(int victimId)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(2, Unity.Collections.Allocator.Temp))
+            {
+                w.WriteByteSafe((byte)victimId);
+                nm.CustomMessagingManager.SendNamedMessageToAll(SurviveName, w);
+            }
+            Cocoon.ApplySurvive(victimId); // the host does not receive its own broadcast
+        }
+
+        private static void OnSurviveRequest(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try
+            {
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer) return;
+                byte id; reader.ReadByteSafe(out id);
+                if (Net.SlotOf(senderClientId) != id) { Plugin.Log.LogWarning("Survive request for player " + id + " from client " + senderClientId + " ignored: only their own game may send it."); return; }
+                BroadcastSurvive(id);
+            }
+            catch (Exception e) { Plugin.Log.LogError("Survive request failed: " + e); }
+        }
+
+        private static void OnSurvive(ulong senderClientId, Unity.Netcode.FastBufferReader reader)
+        {
+            try { if (Net.JoinerToHost(senderClientId)) return; byte id; reader.ReadByteSafe(out id); Cocoon.ApplySurvive(id); }
+            catch (Exception e) { Plugin.Log.LogError("Survive message failed: " + e); }
         }
 
         private static void BroadcastDormant(int victimId)
@@ -7252,8 +7380,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.DamagePlayer))]
     internal static class WrappedNoShotPatch
     {
-        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath)
+        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 if (causeOfDeath == CauseOfDeath.Gunshots && Cocoon.IsCocooned(__instance))
@@ -7280,8 +7409,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.KillPlayer))]
     internal static class WrappedNoKickPatch
     {
-        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath)
+        private static bool Prefix(PlayerControllerB __instance, CauseOfDeath causeOfDeath, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 if (causeOfDeath == CauseOfDeath.Kicking && Cocoon.IsCocooned(__instance))
@@ -7319,8 +7449,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.ShowNameBillboard))]
     internal static class NameBadgePatch
     {
-        private static bool Prefix(PlayerControllerB __instance)
+        private static bool Prefix(PlayerControllerB __instance, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             return !Cocoon.IsCocooned(__instance);
         }
     }
@@ -7381,7 +7512,7 @@ namespace SpiderCocoon
                     Plugin.Log.LogInfo("Freed the player from a web that was still slowing them after they had left it.");
                 }
                 if (OtherModWebs.StillHeld(p)) stillHeld = true; // other mods' webs too (Boom's Velvet spiders)
-                if (!stillHeld && !OrbSlow.Holding && !SlowedByGame(p) && (p.isMovementHindered != 0 || Mathf.Abs(p.hinderedMultiplier - 1f) > 0.01f))
+                if (!stillHeld && !OrbSlow.Holding && !OgreNet.Holding && !SlowedByGame(p) && (p.isMovementHindered != 0 || Mathf.Abs(p.hinderedMultiplier - 1f) > 0.01f))
                 {
                     Plugin.Log.LogInfo("Walking speed was stuck slow (hindered=" + p.isMovementHindered + ", x" + p.hinderedMultiplier.ToString("0.00") + "); put back to normal.");
                     p.isMovementHindered = 0;
@@ -7413,8 +7544,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.PlayerTripWebClientRpc))]
     internal static class WebTripRpcPatch
     {
-        private static bool Prefix(SandSpiderAI __instance, int playerNum)
+        private static bool Prefix(SandSpiderAI __instance, int playerNum, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             if (PlainSpider.Is(__instance)) return true;
             try
             {
@@ -8311,6 +8443,14 @@ namespace SpiderCocoon
                         a = go.transform; Upright[st] = a;
                         Plugin.Log.LogInfo("Trapdoor spider: buried cocoon of player " + st.Player.playerClientId + " turned upright in the tunnel (it was " + Vector3.Angle(dir, Vector3.down).ToString("0") + " deg off vertical, " + Mathf.Sqrt(fd).ToString("0.0") + " m long).");
                     }
+                    Vector3 jaws;
+                    if (st.Jaws != null && !st.Jaws.isEnemyDead && st.Jaws.JawsAt(out jaws))   // in its jaws, kept off the tunnel's walls
+                    {
+                        Vector3 off = Vector3.ClampMagnitude(new Vector3(jaws.x - st.DigSpot.x, 0f, jaws.z - st.DigSpot.z), 0.6f);
+                        Vector3 to = new Vector3(st.DigSpot.x + off.x, Mathf.Clamp(jaws.y, st.DigSpot.y - 2.3f, st.DigSpot.y - 0.7f), st.DigSpot.z + off.z);
+                        if ((a.position - to).sqrMagnitude > 0.25f) Plugin.Log.LogInfo("[TDCATCH] buried cocoon in the jaws: " + (st.DigSpot.y - jaws.y).ToString("0.00") + " m down, " + new Vector2(jaws.x - st.DigSpot.x, jaws.z - st.DigSpot.z).magnitude.ToString("0.00") + " m off the middle.");
+                        a.position = to;
+                    }
                     if (b.attachedTo != a) b.attachedTo = a;
                     // the victim died down here (dormant, DeadStayHanging): the spider must stop "holding"
                     // the body, or its AI step hands control back to the game's own AI (wander, try to hang the body).
@@ -8328,6 +8468,7 @@ namespace SpiderCocoon
                 {
                     Transform t = Upright[st]; Upright.Remove(st);
                     // this is the moment a dead buried body comes loose (collisions off): bring it up NOW, before it falls.
+                    if (st.Player != null) WrapSpin.Release(st.Player.deadBody);
                     if (st.Player != null && st.Player.isPlayerDead)
                     {
                         if (st.Player.deadBody != null) Cocoon.SurfaceIfBuried(st, st.Player.deadBody);
@@ -9257,17 +9398,39 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(RoundManager), nameof(RoundManager.FinishGeneratingNewLevelClientRpc))]
     internal static class TrapdoorMinimumPatch
     {
+        private static System.Collections.IEnumerator RelockWhenEffectsOn()
+        {
+            float t0 = Time.realtimeSinceStartup;
+            while (!WeatherParts.OwnEffectOn() && Time.realtimeSinceStartup - t0 < 10f) yield return new WaitForSeconds(0.25f);
+            try
+            {
+                TreePerch.LockWeather();
+                Plugin.Log.LogInfo("Trapdoor weather looked at again after " + (Time.realtimeSinceStartup - t0).ToString("F1") + " s (effects on: " + WeatherParts.EffectsOn() + "): " + (TreePerch.WeatherStopsTrapdoors() ? "no trapdoor spiders today." : "trapdoor spiders as usual."));
+                Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm != null && nm.IsServer) TrapdoorMinimum.PlaceAll();
+            }
+            catch (Exception e) { Plugin.Log.LogError("Guaranteed trapdoor spiders (weather effects) failed: " + e); }
+        }
+
         private static void Postfix()
         {
             try { CocoonRunner.Ensure(); } catch (Exception) { }   // insurance: the per-frame runner exists again if anything ever destroyed it
-            try { TreePerch.LockWeather(); } catch (Exception e) { Plugin.Log.LogWarning("Trapdoor weather lock failed: " + e.Message); } // every game
+            bool waiting = false;
+            try
+            {
+                TreePerch.LockWeather(); // every game
+                // a combined weather with a name of its own ("The Great Flood") shows its parts only as the game's weather effects, which come on a moment
+                // after the level is generated: look again then (every game), and the host places the guaranteed trapdoor spiders after that
+                if (WeatherParts.EffectsPending(TreePerch.WeatherStopsTrapdoors())) { waiting = true; CocoonRunner.Run(RelockWhenEffectsOn()); }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Trapdoor weather lock failed: " + e.Message); }
             try
             {
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 if (nm == null || !nm.IsServer) return;
-                TrapdoorMinimum.PlaceAll();
+                if (!waiting) TrapdoorMinimum.PlaceAll();
                 AbandonedCocoons.PlaceAll();
-                FunnelPlacement.PlaceAll();
+                OgrePlacement.PlaceAll();
                 OrbWebs.PlaceAll();
             }
             catch (Exception e) { Plugin.Log.LogError("Guaranteed trapdoor spiders (level loaded) failed: " + e); }
@@ -9540,7 +9703,7 @@ namespace SpiderCocoon
     // right-handed, Unity left-handed), so the triangle order is reversed too. Read once; no file = the code burrow.
     internal static class BurrowModel
     {
-        internal sealed class P { public List<Vector3> V = new List<Vector3>(); public List<Vector3> N = new List<Vector3>(); public List<List<int>> Subs = new List<List<int>>(); public List<string> Mats = new List<string>(); }
+        internal sealed class P { public List<Vector3> V = new List<Vector3>(); public List<Vector3> N = new List<Vector3>(); public List<List<int>> Subs = new List<List<int>>(); public List<string> Mats = new List<string>(); public List<Vector2> T = new List<Vector2>(); }
         private static Dictionary<string, P> parts;
         private static bool tried;
         internal const string FileName = "trapdoor_burrow.obj";
@@ -9557,12 +9720,12 @@ namespace SpiderCocoon
             try
             {
                 path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), FileName);
-                if (!System.IO.File.Exists(path)) { Plugin.Log.LogInfo("Trapdoor burrow model: no " + FileName + " next to the mod; using the burrow made in code."); return; }
+                if (!ModAssets.Exists(path)) { Plugin.Log.LogInfo("Trapdoor burrow model: no " + FileName + " next to the mod; using the burrow made in code."); return; }
                 var ci = System.Globalization.CultureInfo.InvariantCulture;
-                var pos = new List<Vector3>(); var nrm = new List<Vector3>();
+                var pos = new List<Vector3>(); var nrm = new List<Vector3>(); var tex = new List<Vector2>();
                 var res = new Dictionary<string, P>();
                 P cur = null; Dictionary<long, int> map = null; List<int> sub = null;
-                foreach (string raw in System.IO.File.ReadAllLines(path))
+                foreach (string raw in ModAssets.Lines(path))
                 {
                     string line = raw.Trim();
                     if (line.Length < 2 || line[0] == '#') continue;
@@ -9571,6 +9734,7 @@ namespace SpiderCocoon
                     {
                         case "v": pos.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci))); break;
                         case "vn": nrm.Add(new Vector3(-float.Parse(w[1], ci), float.Parse(w[2], ci), float.Parse(w[3], ci))); break;
+                        case "vt": tex.Add(new Vector2(float.Parse(w[1], ci), float.Parse(w[2], ci))); break;
                         case "o": cur = new P(); res[w[1]] = cur; map = new Dictionary<long, int>(); sub = null; break;
                         case "usemtl": if (cur != null) { sub = new List<int>(); cur.Subs.Add(sub); cur.Mats.Add(w.Length > 1 ? w[1] : ""); } break;
                         case "f":
@@ -9583,12 +9747,13 @@ namespace SpiderCocoon
                                 string[] t = w[k].Split('/');
                                 int vi = int.Parse(t[0], ci) - 1;
                                 int ni = t.Length > 2 && t[2].Length > 0 ? int.Parse(t[2], ci) - 1 : -1;
-                                long key = vi * 1000003L + ni;
+                                int ti = t.Length > 1 && t[1].Length > 0 ? int.Parse(t[1], ci) - 1 : -1;
+                                long key = (vi * 1000003L + ni) * 1000003L + ti;
                                 int id;
                                 if (!map.TryGetValue(key, out id))
                                 {
                                     id = cur.V.Count; map[key] = id;
-                                    cur.V.Add(pos[vi]); cur.N.Add(ni >= 0 ? nrm[ni] : Vector3.up);
+                                    cur.V.Add(pos[vi]); cur.N.Add(ni >= 0 ? nrm[ni] : Vector3.up); cur.T.Add(ti >= 0 && ti < tex.Count ? tex[ti] : Vector2.zero);
                                 }
                                 ids[k - 1] = id;
                             }
@@ -9620,12 +9785,30 @@ namespace SpiderCocoon
 
         internal static int SubCount(string name) { return parts[name].Subs.Count; }
 
-        // The lid's hinge: middle of its edge on the -Z side.
+        // The v6 burrow (19 Dec 2026, models\burrow\build_burrow_v6.py): a thick tapered lid with painted textures (the OBJ's own texture
+        // coordinates), a silk hinge on both sides, hair on the lid's underside and long feeler lines. Told apart by the fuzz part.
+        internal static bool V6 { get { return Has("Burrow_LidFuzz"); } }
+
+        // A part's mesh with the OBJ's own texture coordinates (v6 parts).
+        internal static Mesh BuildOwn(string name, Func<Vector3, Vector3> warp = null)
+        {
+            P q = parts[name];
+            Vector3[] v = new Vector3[q.V.Count];
+            for (int i = 0; i < v.Length; i++) v[i] = warp != null ? warp(q.V[i]) : q.V[i];
+            Mesh m = new Mesh { name = "HungToDry_" + name, indexFormat = v.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            m.vertices = v; m.normals = q.N.ToArray(); m.uv = q.T.ToArray();
+            m.subMeshCount = q.Subs.Count;
+            for (int i = 0; i < q.Subs.Count; i++) m.SetTriangles(q.Subs[i], i);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        // The lid's hinge: middle of its edge on the -Z side (v6: its axis is 0.14 up, in the thick lid's back edge).
         internal static Vector3 Hinge()
         {
             P q = parts["Burrow_Lid"];
             float minZ = float.MaxValue; foreach (Vector3 p in q.V) if (p.z < minZ) minZ = p.z;
-            return new Vector3(0f, 0.02f, minZ);
+            return new Vector3(0f, V6 ? 0.14f : 0.02f, minZ);
         }
     }
 
@@ -9661,9 +9844,9 @@ namespace SpiderCocoon
             try
             {
                 string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), f);
-                if (!System.IO.File.Exists(path)) { Plugin.Log.LogInfo("Jumping spider model: picture " + f + " not found next to the mod."); return null; }
+                if (!ModAssets.Exists(path)) { Plugin.Log.LogInfo("Jumping spider model: picture " + f + " not found next to the mod."); return null; }
                 Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, mipMapBias = mipBias };
-                if (!ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(path), false)) { Plugin.Log.LogInfo("Jumping spider model: could not read " + f + "."); return null; }
+                if (!ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) { Plugin.Log.LogInfo("Jumping spider model: could not read " + f + "."); return null; }
                 Plugin.Log.LogInfo("Jumping spider model: picture " + f + " loaded (" + t.width + " x " + t.height + ").");
                 return t;
             }
@@ -9710,13 +9893,13 @@ namespace SpiderCocoon
             if (classic)
             {
                 string cObj = System.IO.Path.Combine(dir, "jumper_classic_spider.obj"), cTxt = System.IO.Path.Combine(dir, "jumper_classic_parts.txt");
-                if (System.IO.File.Exists(cObj) && System.IO.File.Exists(cTxt)) { obj = cObj; txt = cTxt; }
+                if (ModAssets.Exists(cObj) && ModAssets.Exists(cTxt)) { obj = cObj; txt = cTxt; }
                 else { classic = false; Plugin.Log.LogWarning("Jumping spider model: ClassicLook is on but the jumper_classic files are not next to the mod; using the newer model."); }
             }
-            if (!System.IO.File.Exists(obj) || !System.IO.File.Exists(txt)) return "model files not found next to the mod";
+            if (!ModAssets.Exists(obj) || !ModAssets.Exists(txt)) return "model files not found next to the mod";
             var ci = System.Globalization.CultureInfo.InvariantCulture;
             var list = new List<Part>(); var byName = new Dictionary<string, Part>(); var mm = new Dictionary<string, Mat>();
-            foreach (string raw in System.IO.File.ReadAllLines(txt))
+            foreach (string raw in ModAssets.Lines(txt))
             {
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length < 2 || w[0] == "#") continue;
@@ -9729,7 +9912,7 @@ namespace SpiderCocoon
             }
             var pos = new List<Vector3>(); var nrm = new List<Vector3>(); var tex = new List<Vector2>();
             Part cur = null; Dictionary<(int, long), int> map = null; List<int> sub = null;
-            foreach (string raw in System.IO.File.ReadAllLines(obj))
+            foreach (string raw in ModAssets.Lines(obj))
             {
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length < 2) continue;
@@ -10519,7 +10702,9 @@ namespace SpiderCocoon
             // Silk trip-lines fanning out to the reach: the trigger, and a warning for sharp-eyed players.
             Material line = Plain(s, ref lineMat, new Color(0.6f, 0.58f, 0.53f));
             float reach = tripLocal > 0f ? tripLocal : Plugin.TrapdoorReachMeters.Value;
-            for (int k = 0; k < 7 && !open; k++)
+            bool feelers = model && !open && BurrowModel.V6 && BurrowModel.Has("Burrow_Lines");   // v6: the model's long forked feeler lines replace the seven code-drawn ones
+            if (feelers) Part(root.transform, "Feelers", BurrowModel.BuildOwn("Burrow_Lines"), line, false);
+            for (int k = 0; k < 7 && !open && !feelers; k++)
             {
                 float a = (k + (float)rnd.NextDouble() * 0.8f) * Mathf.PI * 2f / 7f;
                 float len = reach * (0.75f + (float)rnd.NextDouble() * 0.25f); // longer lines (were 0.6-1.0 of the reach)
@@ -10533,7 +10718,8 @@ namespace SpiderCocoon
             {
                 Vector3 hp = BurrowModel.Hinge();
                 hinge.transform.localPosition = hp;
-                GameObject lidM = Part(hinge.transform, "Lid", BurrowModel.Build("Burrow_Lid", null, p => UV(p.x, p.z)), ground, true);
+                bool v6 = BurrowModel.V6;
+                GameObject lidM = Part(hinge.transform, "Lid", v6 ? BurrowModel.BuildOwn("Burrow_Lid") : BurrowModel.Build("Burrow_Lid", null, p => UV(p.x, p.z)), ground, true);
                 lidM.transform.localPosition = -hp;
                 Renderer lmr = lidM.GetComponent<Renderer>();
                 if (lmr != null)
@@ -10542,10 +10728,20 @@ namespace SpiderCocoon
                     // (you see its underside then) looked as if it had vanished. A thin web layer sits just under it instead.
                     Material[] ms = new Material[BurrowModel.SubCount("Burrow_Lid")];
                     for (int i = 0; i < ms.Length; i++) ms[i] = ground;
+                    // v6: the lid wears its painted top and its dirtied silk underside; the hinge silk and the underside's hair ride on it
+                    Material topM = v6 ? TexMat(ground, "trapdoor_lid_top.png", 0f) : null, underM = v6 ? TexMat(ground, "trapdoor_lid_underside.png", 0.05f) : null;
+                    if (topM != null && ms.Length > 0) ms[0] = topM;
+                    if (underM != null && ms.Length > 1) ms[1] = underM;
                     lmr.sharedMaterials = ms;
-                    Part(lidM.transform, "LidSilk", Annulus(rad, 0f, 0.95f, -0.006f, -0.006f, true), silk, false);
+                    bool painted = topM != null && underM != null;
+                    if (v6)
+                    {
+                        if (BurrowModel.Has("Burrow_HingeLid")) Part(lidM.transform, "HingeLid", BurrowModel.BuildOwn("Burrow_HingeLid"), TexMat(ground, "trapdoor_hinge.png", 0f) ?? ground, false);
+                        Part(lidM.transform, "LidFuzz", BurrowModel.BuildOwn("Burrow_LidFuzz"), Plain(s, ref fuzzMat, new Color(0.62f, 0.57f, 0.48f)) ?? ground, false);
+                    }
+                    if (!painted) Part(lidM.transform, "LidSilk", Annulus(rad, 0f, 0.95f, -0.006f, -0.006f, true), silk, false);
                     // a few of the game's webs under the lid (seen when it stands open)
-                    if (Plugin.TrapdoorBurrowWebs.Value)
+                    if (Plugin.TrapdoorBurrowWebs.Value && !painted)
                     {
                         Mesh wm = WebMesh(s);
                         if (wm != null && silk != null)
@@ -10555,6 +10751,11 @@ namespace SpiderCocoon
                             Web(lidM.transform, wm, silk, new Vector3(-0.5f, -0.03f, -0.3f), Vector3.down, 0.55f, rnd.Next(360));
                         }
                     }
+                }
+                if (v6 && BurrowModel.Has("Burrow_HingeWeb"))   // the collar half of the silk hinge, lowered with the ground like the rim
+                {
+                    float lf2 = lift;
+                    Part(root.transform, "HingeWeb", BurrowModel.BuildOwn("Burrow_HingeWeb", p => { float rr = new Vector2(p.x, p.z).magnitude / R0; return new Vector3(p.x, p.y - lf2 * Mathf.Clamp01((rr - 0.97f) / 0.43f), p.z); }), TexMat(ground, "trapdoor_hinge.png", 0f) ?? ground, false);
                 }
                 // Underground: the tunnel, its silk lining and roots (seen by a buried victim; the ground hides them from above).
                 Material deep = Deep(ground);
@@ -10763,6 +10964,36 @@ namespace SpiderCocoon
         internal static bool ModelInUse { get { return Plugin.TrapdoorBurrowModel.Value && BurrowModel.Ready(); } }
         private static readonly Dictionary<Material, Material> DeepCache = new Dictionary<Material, Material>();
         // The tunnel walls: the ground's material, much darker (deep earth), its texture repeating every 3.5 m of wall.
+        // A copy of the ground's material wearing one of the burrow's painted pictures (next to the DLL); null if the picture is missing.
+        private static readonly Dictionary<string, Material> texMats = new Dictionary<string, Material>();
+        private static Material TexMat(Material g, string file, float smooth)
+        {
+            if (g == null) return null;
+            Material m;
+            if (texMats.TryGetValue(file, out m) && m != null) return m;
+            try
+            {
+                string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), file);
+                if (!ModAssets.Exists(path)) { Plugin.Log.LogInfo("Trapdoor burrow: picture " + file + " not found next to the mod."); return null; }
+                Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = file, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+                if (!ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) { Plugin.Log.LogInfo("Trapdoor burrow: could not read " + file + "."); return null; }
+                m = new Material(g) { name = "Burrow " + file };
+                if (m.HasProperty("_BaseColorMap")) m.SetTexture("_BaseColorMap", t);
+                // Matthew 20 Dec: the lid must blend with the moon's ground, so the pictures are darkened (the top most)
+                Color tint = file.Contains("lid_top") ? new Color(0.58f, 0.52f, 0.46f) : new Color(0.78f, 0.74f, 0.7f);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+                m.color = tint;
+                if (m.HasProperty("_BaseColorMap")) { m.SetTextureScale("_BaseColorMap", Vector2.one); m.SetTextureOffset("_BaseColorMap", Vector2.zero); }
+                if (m.HasProperty("_NormalMap")) m.SetTexture("_NormalMap", null);
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+                texMats[file] = m;
+                Plugin.Log.LogInfo("Trapdoor burrow: picture " + file + " loaded (" + t.width + " x " + t.height + ").");
+                return m;
+            }
+            catch (Exception e) { Plugin.Log.LogInfo("Trapdoor burrow: picture " + file + " failed (" + e.Message + ")."); return null; }
+        }
+        private static Material fuzzMat;
+
         private static Material Deep(Material g)
         {
             if (g == null) return null;
@@ -10909,6 +11140,8 @@ namespace SpiderCocoon
 
         internal class G { public int Victim = -1; public float Grip; public bool Active; public float Last; public float NextSend; public bool Mine; public bool FrozeMove; public bool Done; public bool Stalk; }
         private static readonly Dictionary<ulong, G> Grips = new Dictionary<ulong, G>();
+        // The player this spider holds right now, on every game; -1 = nobody.
+        internal static int VictimOf(ulong spider) { G g; return Grips.TryGetValue(spider, out g) && g.Active ? g.Victim : -1; }
 
         // The spider's 12 leg targets are named FrontLeft/Right, Tall, Second, Side, Middle and Back pairs. While it holds a victim:
         //   - the legs of the head section (Front, Tall, Second) do the grabbing, on their own side of the victim, high to low;
@@ -10967,6 +11200,8 @@ namespace SpiderCocoon
         // something (or is sinking with it) each shoulder is allowed to turn only so far per frame, so a flip becomes a quick swing.
         private class SJ { public Transform[] Bone; public Quaternion[] Prev; public bool Held; }
         private static readonly Dictionary<int, SJ> Shoulders = new Dictionary<int, SJ>();
+
+        internal static void SessionOver() { Shoulders.Clear(); }
         private static readonly string[] ShoulderNames = {
             "FrontLeftShoulder", "FrontRightShoulder", "SideLeftShoulder", "SideRightShoulder",
             "FrontLeftLeg", "FrontRightLeg", "SecondLeftLeg", "SecondRightLeg", "TallLeftLeg", "TallRightLeg",
@@ -11170,8 +11405,6 @@ namespace SpiderCocoon
             if (s != null) { at = s.transform; owner = s.OwnerClientId; dead = s.isEnemyDead; return true; }
             TrapdoorSpiderAI t = Net.Find<TrapdoorSpiderAI>(id, true);
             if (t != null) { at = t.transform; owner = t.OwnerClientId; dead = t.isEnemyDead; return true; }
-            FunnelWebSpiderAI f = Net.Find<FunnelWebSpiderAI>(id, true);
-            if (f != null) { at = f.transform; owner = f.OwnerClientId; dead = f.isEnemyDead; return true; }
             OrbWeaverAI o = Net.Find<OrbWeaverAI>(id, true);
             if (o != null) { at = o.transform; owner = o.OwnerClientId; dead = o.isEnemyDead; return true; }
             at = null; owner = 0UL; dead = true;
@@ -11231,17 +11464,14 @@ namespace SpiderCocoon
             if (s != null && s.IsOwner) { Trapdoor.GripEnded(s, victim, phase); Ceiling.GripEnded(s, victim, phase); }
             TrapdoorSpiderAI own = s == null ? Net.Find<TrapdoorSpiderAI>(spider, true) : null;
             if (own != null && own.IsOwner) own.GripEnded(victim, phase);
-            FunnelWebSpiderAI fun = (s == null && own == null) ? Net.Find<FunnelWebSpiderAI>(spider, true) : null;
-            if (fun != null && fun.IsOwner) fun.GripEnded(victim, phase);
             OrbWeaverAI orb = s == null && own == null ? Net.Find<OrbWeaverAI>(spider, true) : null;
             if (orb != null && orb.IsOwner) orb.GripEnded(victim, phase);
-            if (phase == Lost && (s != null || own != null || fun != null || orb != null))
+            if (phase == Lost && (s != null || own != null || orb != null))
             {
                 PlayerControllerB[] ps = StartOfRound.Instance.allPlayerScripts;
                 if (victim >= 0 && victim < ps.Length && ps[victim] != null && !ps[victim].isPlayerDead)
                 {
                     if (s != null) Cocoon.Begin(ps[victim], s);
-                    else if (fun != null) FunnelCatch.Begin(ps[victim], fun);   // the funnel web drags them into its tunnel, head first
                     else if (orb != null) OrbCatch.Begin(ps[victim], orb);   // the orb weaver wraps and hoists them
                     else TrapdoorCatch.Begin(ps[victim], own);   // no bunker spider underneath: it drags them under itself
                 }
@@ -11292,7 +11522,8 @@ namespace SpiderCocoon
                 // Held fast and pulled towards the hole (harder the tighter the grip).
                 if (!me.disableMoveInput) { me.disableMoveInput = true; g.FrozeMove = true; }
                 Vector3 to = holder.position - me.transform.position; to.y = 0f;
-                if (to.magnitude > 0.8f && me.thisController != null)
+                // (the own-AI trapdoor spider leans out of its hole: any closer and they would stand inside it)
+                if (to.magnitude > (TrapdoorSpiderAI.All.ContainsKey(kv.Key) ? 1.35f : 0.8f) && me.thisController != null)
                     me.thisController.Move(to.normalized * (0.25f + g.Grip * 1.1f) * dt);
                 Cocoon.StruggleActive = true;
                 Cocoon.StruggleBar = 1f - g.Grip;
@@ -11411,7 +11642,7 @@ namespace SpiderCocoon
     internal static class TrapdoorGripNoBitePatch
     {
         [HarmonyPriority(Priority.First)]
-        private static bool Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return true; return !TrapdoorGrip.Gripping(__instance); }
+        private static bool Prefix(SandSpiderAI __instance, bool __runOriginal) { if (!__runOriginal) return true; if (PlainSpider.Is(__instance)) return true; return !TrapdoorGrip.Gripping(__instance); }
     }
 
     // Outdoor spiders: the trees. Which spiders wait in trees is decided the same way on every player's game (by the
@@ -11463,6 +11694,7 @@ namespace SpiderCocoon
         {
             StartOfRound sor = StartOfRound.Instance;
             if (sor == null) return;
+            WeatherParts.ReadAgain();
             lockedStop = WeatherStopsNow();
             lockedLevel = sor.randomMapSeed * 31 + sor.currentLevelID;
             weatherFrame = -1;
@@ -11485,10 +11717,15 @@ namespace SpiderCocoon
                     : (StartOfRound.Instance != null && StartOfRound.Instance.currentLevel != null ? StartOfRound.Instance.currentLevel.currentWeather : LevelWeatherType.None);
                 string name = w.ToString();
                 bool stop = false;
+                // the weather's own name, any part of a combined weather ("Stormy + Flooded"), the first stage of a progressing one ("None > Stormy":
+                // what is on at landing; the answer is locked then), or a weather effect of the game that is on ("The Great Flood" runs flooded)
                 foreach (string part in list.Split(','))
-                    if (string.Equals(part.Trim(), name, StringComparison.OrdinalIgnoreCase)) { stop = true; break; }
+                {
+                    string p = part.Trim();
+                    if (string.Equals(p, name, StringComparison.OrdinalIgnoreCase) || WeatherParts.Has(w, p) || WeatherParts.EffectOn(p)) { stop = true; break; }
+                }
                 string key = name + stop + (StartOfRound.Instance != null ? StartOfRound.Instance.randomMapSeed : 0);
-                if (stop && key != weatherLogged) { weatherLogged = key; Plugin.Log.LogInfo("Trapdoor spiders: none today (weather " + name + "); they stalk instead."); }
+                if (stop && key != weatherLogged) { weatherLogged = key; Plugin.Log.LogInfo("Trapdoor spiders: none today (weather " + name + ", effects on: " + WeatherParts.EffectsOn() + "); they stalk instead."); }
                 return stop;
             }
             catch (Exception) { return false; }
@@ -13069,6 +13306,8 @@ namespace SpiderCocoon
     {
         private static readonly HashSet<int> Reported = new HashSet<int>();
 
+        internal static void SessionOver() { Reported.Clear(); }
+
         private static void Prefix(SandSpiderAI __instance)
         {
             if (PlainSpider.Is(__instance)) return;
@@ -13182,6 +13421,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance)
         {
+            try { DeadPose.Tick(__instance); } catch (Exception e) { Plugin.Log.LogWarning("[DEADPOSE] failed: " + e.Message); }
             if (PlainSpider.Is(__instance)) return;
             // Once every player is dead the game stops placing the spider's body each frame (LateUpdate returns early).
             // Our raise/sink offsets are added to the body's current position, so they would pile up frame after frame
@@ -13196,8 +13436,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(EnemyAI), nameof(EnemyAI.CheckLineOfSightForPosition))]
     internal static class TrapdoorNoSpottingPatch
     {
-        private static bool Prefix(EnemyAI __instance, ref bool __result)
+        private static bool Prefix(EnemyAI __instance, ref bool __result, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             SandSpiderAI sp = __instance as SandSpiderAI;
             if (sp != null && !PlainSpider.Is(sp) && (Trapdoor.Ambushing(sp) || Ceiling.Ambushing(sp) || Ceiling.Stalker(sp))) { __result = false; return false; }
             return true;
@@ -13263,8 +13504,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.SpawnWebTrapServerRpc))]
     internal static class WebSpacingPatch
     {
-        private static bool Prefix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition)
+        private static bool Prefix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             if (PlainSpider.Is(__instance)) return true;
             try { if (__instance != null && __instance.IsOwner && WebSpacing.TooClose(__instance, startPosition, endPosition)) return false; }
             catch (Exception) { }
@@ -13355,8 +13597,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.SpawnWebTrapServerRpc))]
     internal static class NearbyWebLimitPatch
     {
-        private static bool Prefix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition)
+        private static bool Prefix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             if (PlainSpider.Is(__instance)) return true;
             try
             {
@@ -13417,8 +13660,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.AttemptPlaceWebTrap))]
     internal static class TrapdoorNoWebPatch
     {
-        private static bool Prefix(SandSpiderAI __instance, ref bool __result)
+        private static bool Prefix(SandSpiderAI __instance, ref bool __result, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             if (PlainSpider.Is(__instance)) return true;
             if (Trapdoor.Ambushing(__instance) || Ceiling.Ambushing(__instance)) { __result = false; return false; }
             return true;
@@ -13430,8 +13674,9 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderWebTrap), nameof(SandSpiderWebTrap.CallPlayerLeaveWebOnDeath))]
     internal static class OutdoorWebHoldPatch
     {
-        private static bool Prefix(SandSpiderWebTrap __instance)
+        private static bool Prefix(SandSpiderWebTrap __instance, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 SandSpiderAI sp = __instance.mainScript;
@@ -13732,8 +13977,9 @@ namespace SpiderCocoon
         }
 
         // false = skip the trap's own code
-        internal static bool SpikePrefix(Collider other)
+        internal static bool SpikePrefix(Collider other, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try
             {
                 PlayerControllerB pc = other != null ? other.gameObject.GetComponent<PlayerControllerB>() : null;
@@ -13744,7 +13990,7 @@ namespace SpiderCocoon
         }
 
         // the cruiser's bumper: a wrapped player's hidden body is not there to hit (enemies and everyone else as normal)
-        internal static bool CruiserPrefix(Collider other) { return SpikePrefix(other); }
+        internal static bool CruiserPrefix(Collider other, bool __runOriginal) { return SpikePrefix(other, __runOriginal); }
     }
 
     // The game's landmine counts two things as "the local player": their real body (which this mod teleports around
@@ -13769,8 +14015,9 @@ namespace SpiderCocoon
         }
 
         // false = skip the mine's own code
-        internal static bool Prefix(Collider other)
+        internal static bool Prefix(Collider other, bool __runOriginal)
         {
+            if (!__runOriginal) return true;
             try { return !IsWrapped(other); }
             catch (Exception) { return true; }
         }
@@ -13850,6 +14097,7 @@ namespace SpiderCocoon
             public DeadBodyInfo Body; public float T0;
             public Quaternion Last; public bool Have; public Vector3 Sum, Axis;
             public float TStop = -1f, StillFor, Extra;
+            public bool Done;                                                   // Free(hold): the stiff pose is let go
             public bool Pin, PinReady;                                          // Free(): the whole body is turned as one piece about the hips (see Apply)
             public Quaternion Root0; public Vector3 LenRoot, HipLocal;          // Free(): the straightened body, in its root's frame
             public Vector3 Length, Flat;                                       // the body's length in the hips' frame; the level direction it is held to
@@ -13924,31 +14172,20 @@ namespace SpiderCocoon
             BySpider.Remove(id);
         }
 
+        // (settle: seconds the body hangs loose before it is made stiff; the orb weaver passes the moment the cocoon mesh covers it, so no
+        // rigid arms-out body is ever seen.)
         // The same stiff, rolling wrap for a spider that is not a bunker spider (the orb weaver): the body hangs on 'anchor' (which sets its place),
         // is held straight with its length along the level direction 'flat', and rolled that many whole turns round its own length over 'secs'.
-        internal static IEnumerator Free(DeadBodyInfo b, Transform anchor, Vector3 flat, float secs, float turns)
+        internal static IEnumerator Free(DeadBodyInfo b, Transform anchor, Vector3 flat, float secs, float turns, float settle = 0.1f, bool hold = false)
         {
             if (b == null || anchor == null || flat.sqrMagnitude < 0.01f) yield break;
             Vector3 dir = flat.normalized;
             St st = new St { Body = b, T0 = Time.time, Flat = dir, Axis = dir, Pin = true };
             ByBody[b] = st;
-            while (b != null && anchor != null && Time.time - st.T0 < secs && b.attachedTo == anchor && b.attachedLimb != null)
+            while (b != null && anchor != null && (hold ? !st.Done : Time.time - st.T0 < secs) && b.attachedTo == anchor && b.attachedLimb != null)
             {
                 float el = Time.time - st.T0;
-                if (st.Length == Vector3.zero && el > 0.1f && b.bodyParts != null && b.bodyParts.Length > 4)
-                {
-                    TakeOffPhysics(st, b, b.attachedLimb);
-                    Straighten(b);
-                    Vector3 len = HeadFromShins(b);
-                    if (len.sqrMagnitude > 0.01f)
-                    {
-                        Transform rt = b.transform;   // the body's root: every bone hangs under it, so it is turned as one piece (turning only the hips left the legs behind)
-                        Quaternion toRoot = Quaternion.Inverse(rt.rotation);
-                        st.Root0 = rt.rotation; st.LenRoot = toRoot * len.normalized;
-                        st.HipLocal = toRoot * (b.attachedLimb.transform.position - rt.position);
-                        st.PinReady = true; st.Length = st.LenRoot;
-                    }
-                }
+                if (st.Length == Vector3.zero && el > settle && b.bodyParts != null && b.bodyParts.Length > 4) PinBody(st, b);
                 float u = Mathf.Clamp01(el / Mathf.Max(0.3f, secs));
                 st.Extra = 360f * turns * u * u * (3f - 2f * u);
                 yield return null;
@@ -13957,8 +14194,52 @@ namespace SpiderCocoon
             Loosen(st);
         }
 
+        // Free(hold: true) keeps the body stiff after the roll until Release; Aim turns its length to any direction meanwhile (up the line, flat under the sheet).
+        internal static void Aim(DeadBodyInfo b, Vector3 dir)
+        {
+            St st;
+            if (b != null && dir.sqrMagnitude > 0.01f && ByBody.TryGetValue(b, out st)) st.Flat = dir.normalized;
+        }
+        // For a wrapper that is no bunker spider (the trapdoor): hold the body stiff, level and straight with its length along
+        // 'along', rolled that many degrees about it. Call every frame of its wrap, then Release.
+        // The whole body is turned and carried as one piece about its root (as Free does), so it follows the anchor wherever the
+        // anchor goes: the frozen parts do not follow the one free limb by themselves, and they held the cocoon up on the trapdoor's lid
+        // while its anchor went down the tunnel.
+        internal static void Hold(DeadBodyInfo b, Vector3 along, float degrees)
+        {
+            St st;
+            if (!ByBody.TryGetValue(b, out st)) ByBody[b] = st = new St();
+            st.Pin = true;
+            if (!st.PinReady && b.attachedLimb != null && b.attachedTo != null && b.bodyParts != null && b.bodyParts.Length > 4) PinBody(st, b);
+            st.Flat = st.Axis = along;
+            st.Extra = degrees;
+        }
+        // Free and Hold: take the body off physics, straighten it and note how its length and pinned limb sit on its root.
+        private static void PinBody(St st, DeadBodyInfo b)
+        {
+            TakeOffPhysics(st, b, b.attachedLimb);
+            Straighten(b);
+            Vector3 len = HeadFromShins(b);
+            if (len.sqrMagnitude > 0.01f)
+            {
+                Transform rt = b.transform;   // the body's root: every bone hangs under it, so it is turned as one piece (turning only the hips left the legs behind)
+                Quaternion toRoot = Quaternion.Inverse(rt.rotation);
+                st.Root0 = rt.rotation; st.LenRoot = toRoot * len.normalized;
+                st.HipLocal = toRoot * (b.attachedLimb.transform.position - rt.position);
+                st.PinReady = true; st.Length = st.LenRoot;
+            }
+        }
+        internal static void Release(DeadBodyInfo b)
+        {
+            St st;
+            if (b == null || !ByBody.TryGetValue(b, out st)) return;
+            st.Done = true;
+            Loosen(st);
+            ByBody.Remove(b);
+        }
+
         // Every frame of the wrap: hold the whole body in one piece, and note which way its length runs.
-        private static void Stiffen(St st, DeadBodyInfo b)
+        private static void Stiffen(St st, DeadBodyInfo b, bool anyWay = false)
         {
             Rigidbody limb = b.attachedLimb;
             if (limb == null || b.attachedTo == null || b.bodyParts == null) return;
@@ -13967,7 +14248,7 @@ namespace SpiderCocoon
             Straighten(b);                                      // stiff and straight: a crooked body still swings its ends as it rolls
             Vector3 len = HeadFromShins(b);
             Vector3 flat = new Vector3(len.x, 0f, len.z);
-            if (flat.magnitude < len.magnitude * 0.5f) return;  // standing more than lying: nothing level to hold it to
+            if (flat.magnitude < len.magnitude * 0.5f && !anyWay) return;  // standing more than lying: nothing level to hold it to
             st.Length = Quaternion.Inverse(limb.transform.rotation) * len.normalized;
             st.Flat = flat.normalized;
         }
@@ -14276,6 +14557,9 @@ namespace SpiderCocoon
         private sealed class Follow { public Vector3 Latest; public float Stamp; public bool Running; }
         private static readonly Dictionary<ulong, Follow> Following = new Dictionary<ulong, Follow>();
 
+        // The lobby is gone: network ids are handed out again in the next one, so nothing may carry over.
+        internal static void SessionOver() { Following.Clear(); }
+
         internal static void OnMessage(ulong sender, Unity.Netcode.FastBufferReader reader)
         {
             try
@@ -14426,6 +14710,9 @@ if (Net.JoinerToHost(sender)) return; // host-to-everyone message: never take it
         private static float nextRefresh;
         private static readonly HashSet<int> On = new HashSet<int>();
         private static readonly HashSet<int> NoSrcLogged = new HashSet<int>();
+
+        // The lobby is gone: player ids are reused in the next one.
+        internal static void SessionOver() { On.Clear(); NoSrcLogged.Clear(); }
         private static float next;
 
         internal static void Tick()
@@ -14442,7 +14729,7 @@ if (Net.JoinerToHost(sender)) return; // host-to-everyone message: never take it
                     PlayerControllerB p = sor.allPlayerScripts[i];
                     if (p == null) continue;
                     int id = (int)p.playerClientId;
-                    bool want = Plugin.MuffleVoices.Value && Cocoon.IsCocooned(p) && !p.isPlayerDead;
+                    bool want = Plugin.MuffleVoices.Value && (Cocoon.IsCocooned(p) || OgreNet.IsNetted(p)) && !p.isPlayerDead;
                     bool has = On.Contains(id);
                     if (!want && !has) continue;
                     AudioSource src = p.currentVoiceChatAudioSource;
@@ -14934,8 +15221,8 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
         private static void Postfix()
         {
             AbandonedCocoons.RoundOver(); // before the dormant list is cleared below
-            // forget trapdoor spiders that no longer exist (their lists only ever grew).
-            try { Trapdoor.PruneGone(); TrapdoorBurrow.PruneGone(); TrapdoorGrip.PruneGone(); TrapdoorMinimum.RoundOver(); FunnelPlacement.RoundOver(); }
+            // forget trapdoor and ogre-faced spiders that no longer exist (their lists only ever grew).
+            try { Trapdoor.PruneGone(); TrapdoorBurrow.PruneGone(); TrapdoorGrip.PruneGone(); TrapdoorMinimum.RoundOver(); OgrePlacement.RoundOver(); OgreNet.Reset(); }
             catch (Exception e) { Plugin.Log.LogWarning("Round-end trapdoor clean-up failed: " + e.Message); }
             // the same for ceiling, tree and stalking spiders, the trapdoor size list and the tree-hang plans
             try { Ceiling.PruneGone(); TrapdoorSizePatch.PruneGone(SpiderIds.Alive()); TreeHangPlan.Clear(); }
@@ -15712,7 +15999,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.GrabBody))]
     internal static class SpiderlingNoGrabPatch
     {
-        private static bool Prefix(SandSpiderAI __instance) { if (PlainSpider.Is(__instance)) return true; return !Spiderling.Is(__instance); }
+        private static bool Prefix(SandSpiderAI __instance, bool __runOriginal) { if (!__runOriginal) return true; if (PlainSpider.Is(__instance)) return true; return !Spiderling.Is(__instance); }
     }
 
     // The instance ids of every bunker spider that still exists (for the round-end tidy of lists keyed by spider).
@@ -16718,7 +17005,7 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
             return donor;
         }
 
-        // The game's own see-through HDRP/Lit material (found once), for other see-through things of ours (the funnel web's sheet).
+        // The game's own see-through HDRP/Lit material (found once), for other see-through things of ours (the ogre-faced spider's net).
         internal static Material TransparentDonor() { return FindDonor(); }
 
         private static void Apply(FadeState st, Renderer r, float opacity)

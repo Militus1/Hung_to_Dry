@@ -47,7 +47,7 @@ namespace SpiderCocoon
             type.probabilityCurve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
             type.numberSpawnedFalloff = AnimationCurve.Linear(0f, 1f, 1f, 1f);
             type.canDie = true;
-            type.canBeStunned = false;
+            type.canBeStunned = true;                // a stun makes it let go (TrapdoorStunLetsGo)
             type.canBeDestroyed = true;
             type.disableAnimatorWhenFar = false;
             type.WaterType = EnemyWaterType.LandOnly;
@@ -122,11 +122,14 @@ namespace SpiderCocoon
         internal static float MissChance = 0.125f;    // Coyle: 6 strikes of 46 missed, about 1 in 8
         internal static float RetreatSecs = 1.4f;     // drawing back, the lid closing at the end
         internal static float RestSecs = 6f;          // before it will strike again
-        internal static float HiddenDepth = 1.4f;     // how far under the ground the body sits
-        internal static float LidOpen = 105f, LidCracked = 5f;   // degrees: thrown wide, and held shut with a crack of air
+        internal static float HiddenDepth = 1.6f;     // how far under the ground the body sits (v6 burrow: its lid plug is thicker and reaches 0.22 m down at the scale it is drawn)
+        internal static float LidOpen = 105f, LidCracked = 0f;   // degrees: thrown wide, and shut flush (Matthew 16 Dec: no gap)
+        internal static float PeekOpen = 20f;         // degrees the lid lifts for a peek (TrapdoorPeek)
+        internal static float PeekEase = 0.35f;       // seconds to lift it and to lower it again
+        internal static float PeekNearBy = 8f;        // someone within this far of the lid's edge, but not on it, makes it peek now and then
         internal static bool LogEvents = true;        // the [TDSPIDER] lines
 
-        internal enum Phase : byte { Hidden, Lunge, Hold, Retreat, Pull }
+        internal enum Phase : byte { Hidden, Lunge, Hold, Retreat, Pull, Peek }
 
         internal static readonly Dictionary<ulong, TrapdoorSpiderAI> All = new Dictionary<ulong, TrapdoorSpiderAI>();
         // Stage 4 hooks in here: the owner's strike hit this player (it holds them for a moment first).
@@ -140,15 +143,32 @@ namespace SpiderCocoon
         private float strikeDist;
         private bool missed;
         private PlayerControllerB target;
-        private float hideDepth = HiddenDepth;   // how far the body is sunk when hidden: the real model stands on its feet, so its knees (about 2 m up at full size) must be under the ground too
+        private MaskedPlayerEnemy masked;      // a Masked enemy it has struck at / holds (TrapdoorTargetsMasked; TrapdoorMasked.cs)
+        // the model's pose (every game); null with the placeholder body
+        private TrapdoorSpiderPose pose;
+        private float rise, riseFrom, riseOut = 0.5f;   // how far out it is now, when this phase began, and how far this strike goes (TrapdoorSpiderPose)
+        private float grip, dead; private bool deadSeen;
+        private byte poseSeq;
+        private Vector3 preyAt = new Vector3(0f, 0f, 2f);   // the prey's feet, metres from the hole along the strike
+        private readonly float[] groundUnder = new float[2];
+        internal const float FeelerReach = 4.9f;        // the model's longest web tip from the burrow's middle (world metres)
+        private float dash, dashFrom, dashOut;          // metres the whole body has run out of the hole along the strike: now, at the start of this phase, and the goal
+        private const float JawGap = 0.2f;              // metres the jaws stay short of the prey's middle
+        private const float DieSecs = 0.8f;             // slumping dead
+        private const float DeadBackSpeed = 4f;         // metres a second it draws back to the hole when it dies out in the open (the speed it runs back with prey)
+        private float wrapStarted = -100f;              // this game's clock when the catch began to be wrapped (StartWrap)
         private Vector3 home; private bool built;
         private float nextSend, nextLook;
+        private float nextPeek, peekFor;        // owner: when it may next peek, and how long this peek lasts
+        private float lastLid, lidFrom;         // the lid's angle now, and when this phase began (every game), so a phase change eases from where the lid was
 
         // visuals (every game)
         private Transform root, lidPivot, body;
+        private const float WrapBob = 0.12f;      // how far (m) the body rocks forward and back while wrapping
+        private Vector3 sway;       // how far the wrap's rocking has moved the body this frame (the catch hangs from the jaws)
+        private int alignSeq = -1;   // the strike the burrow was last turned for
         private TrapdoorBurrow.B oldBurrow;   // the old trapdoor burrow (model, ground-matched earth, tunnel), when it could be built
         private Transform collisionObj;
-        private Transform frontLegL, frontLegR;   // leg 1's coxae: swung inwards to close on the prey (null with the placeholder body)
         private Renderer mapDot;
         private byte fxSeq = 255;                 // the phase change whose dust and sound this game has already played
         private static AudioClip lungeClip, pullClip; private static bool clipsLooked;
@@ -156,7 +176,9 @@ namespace SpiderCocoon
 
         internal Vector3 Home { get { return home; } }
         internal Phase Now { get { return phase; } }
-        internal bool Exposed { get { return phase != Phase.Hidden; } }
+        internal bool Exposed { get { return phase != Phase.Hidden && phase != Phase.Peek; } }
+        private bool Stunned { get { return stunNormalizedTimer > 0f; } }
+        private bool StunLetsGo { get { return Stunned && Plugin.TrapdoorStunLetsGo.Value; } }   // a stun counts as a blow
 
         private static void Log(string s) { if (LogEvents) Plugin.Log.LogInfo("[TDSPIDER] " + s); }
 
@@ -227,7 +249,7 @@ namespace SpiderCocoon
             {
                 // the old trapdoor burrow, drawn at the new spider's size: its lid hinges on the back edge like the new one did (local x rotation, positive = open)
                 oldBurrow = old; lidPivot = old.Lid;
-                LidRadius = TrapdoorBurrow.R0 * BurrowScale; LidOpen = TrapdoorBurrow.OpenAngle; TouchBand = 0.6f * BurrowScale;
+                LidRadius = TrapdoorBurrow.R0 * BurrowScale; LidOpen = TrapdoorBurrow.OpenAngle; TouchBand = BurrowModel.V6 ? FeelerReach - LidRadius : 0.6f * BurrowScale;   // v6: the feeler webs (to about 4.9 m from the middle) are the trigger; past its own reach the spider dashes out of the hole (Matthew 20 Dec)
                 root.localScale = Vector3.one * BurrowScale;
             }
             else if (TrapdoorBurrowModel.Ready)
@@ -252,8 +274,7 @@ namespace SpiderCocoon
             if (TrapdoorSpiderModel.Ready)
             {
                 bodyScale = FootSpan / TrapdoorSpiderModel.FeetAcross;
-                body = TrapdoorSpiderModel.Build(root, 1f);
-                hideDepth = TrapdoorSpiderModel.KneeHeight * bodyScale + 0.3f;
+                body = TrapdoorSpiderModel.Build(root, 1f, bodyScale, out pose);
             }
             else
             {
@@ -262,7 +283,6 @@ namespace SpiderCocoon
                 BuildBody(body);
             }
             body.localScale = Vector3.one * (bodyScale / root.localScale.x);
-            frontLegL = body.Find("body/leg1_L_coxa"); frontLegR = body.Find("body/leg1_R_coxa");
             collisionObj = transform.Find("Collision");
             built = true;
             Visuals();
@@ -313,58 +333,189 @@ namespace SpiderCocoon
             if (isEnemyDead) { lid = LidOpen; out01 = 0.55f; }
             else switch (phase)
             {
-                case Phase.Hidden: lid = LidCracked; out01 = 0f; break;
-                case Phase.Lunge: lid = Mathf.Lerp(LidCracked, LidOpen, Ease(t / 0.1f)); out01 = Ease(t / LungeSecs); break;
+                case Phase.Hidden: lid = Mathf.Lerp(lidFrom, LidCracked, Ease(t / PeekEase)); out01 = 0f; break;   // (eases shut after a peek)
+                case Phase.Peek: lid = Mathf.Lerp(lidFrom, PeekOpen, Ease(t / PeekEase)); out01 = 0f; break;
+                case Phase.Lunge: lid = Mathf.Lerp(lidFrom, LidOpen, Ease(t / 0.1f)); out01 = Ease(t / LungeSecs); break;
                 case Phase.Hold: lid = LidOpen; out01 = 1f; break;
                 case Phase.Pull:
-                    out01 = 1f - Ease(Mathf.Max(0f, t - 0.5f) / (PullSecs * 0.7f));   // a beat to get its grip, then it sinks with the catch
-                    lid = t < PullSecs * 0.75f ? LidOpen : Mathf.Lerp(LidOpen, LidCracked, Ease((t - PullSecs * 0.75f) / (PullSecs * 0.25f)));
+                    float sink = t - TrapdoorCatch.WrapSecs;                          // it wraps the catch first
+                    out01 = 1f - Ease(Mathf.Max(0f, sink - 0.5f) / (PullSecs * 0.7f));   // a beat to get its grip, then it sinks with the catch
+                    lid = sink < PullSecs * 0.75f ? LidOpen : Mathf.Lerp(LidOpen, LidCracked, Ease((sink - PullSecs * 0.75f) / (PullSecs * 0.25f)));
                     break;
                 case Phase.Retreat:
                     out01 = 1f - Ease(t / (RetreatSecs * 0.7f));
                     lid = t < RetreatSecs * 0.6f ? LidOpen : Mathf.Lerp(LidOpen, LidCracked, Ease((t - RetreatSecs * 0.6f) / (RetreatSecs * 0.4f)));
                     break;
             }
+            lastLid = lid;
+            // the lid hinges on the burrow's back edge: turn the burrow once per strike so that edge is on the side away from the prey, or the lid swings into them
+            if (phase == Phase.Lunge && alignSeq != seq && oldBurrow != null && oldBurrow.Root != null)
+            {
+                alignSeq = seq;
+                oldBurrow.Root.transform.rotation = Quaternion.LookRotation(FlatStrike());   // (flat, never zero)
+            }
             lidPivot.localRotation = Quaternion.Euler(-lid, 0f, 0f);
-            PoseFrontLegs(t);
             PlayEffects();
-            if (mapDot != null) mapDot.enabled = !isEnemyDead && phase != Phase.Hidden;   // on the radar only while it is out of the burrow (Matthew 15 Dec)
+            if (mapDot != null) mapDot.enabled = !isEnemyDead && phase != Phase.Hidden && phase != Phase.Peek;   // on the radar only while it is out of the burrow (Matthew 15 Dec)
 
-            // the body: hidden straight under the lid; thrown out it pitches up and slides along the strike direction (back half stays low)
-            Vector3 flat = strikeDir; flat.y = 0f; if (flat.sqrMagnitude < 0.01f) flat = Vector3.forward; flat.Normalize();
-            Vector3 hiddenPos = Vector3.down * hideDepth;
-            Vector3 outPos = flat * Mathf.Min(Reach, Mathf.Max(0.6f, strikeDist)) + Vector3.up * 0.05f;
-            Vector3 worldFlat = flat;                       // strikeDir is kept in world space
-            body.position = home + Vector3.Lerp(hiddenPos, outPos, out01);
-            Quaternion face = Quaternion.LookRotation(worldFlat, Vector3.up) * Quaternion.Euler(-14f * out01, 0f, 0f);
-            body.rotation = face;
-
+            Vector3 flat = FlatStrike(); flat.Normalize();
+            Quaternion face = Quaternion.LookRotation(flat, Vector3.up);
+            bool hit; Vector3 hitAt, eyeAt;
+            if (pose != null)
+            {
+                PoseModel(t, face);
+                hit = rise > 0.2f; hitAt = home + face * (pose.HitPoint + Vector3.forward * dash); eyeAt = home + face * (pose.EyePoint + Vector3.forward * dash);
+            }
+            else
+            {
+                // the placeholder: hidden straight under the lid; thrown out it pitches up and slides along the strike direction
+                Vector3 outPos = flat * Mathf.Min(Reach, Mathf.Max(0.6f, strikeDist)) + Vector3.up * 0.05f;
+                body.SetPositionAndRotation(home + Vector3.Lerp(Vector3.down * HiddenDepth, outPos, out01), face * Quaternion.Euler(-14f * out01, 0f, 0f));
+                hit = out01 > 0.3f; hitAt = body.position + Vector3.up * 0.4f; eyeAt = hitAt + flat * 0.5f;
+            }
             if (collisionObj != null)
             {
-                bool hit = out01 > 0.3f;
                 if (collisionObj.gameObject.activeSelf != hit) collisionObj.gameObject.SetActive(hit);
-                if (hit) collisionObj.position = body.position + Vector3.up * 0.4f;
+                if (hit) collisionObj.position = hitAt;
             }
-            if (eye != null) eye.position = body.position + Vector3.up * 0.4f + worldFlat * 0.5f;
+            if (eye != null) eye.position = eyeAt;
         }
 
-        // Front legs: flung wide as it throws itself out, then swung together to close on the prey during the hold and the pull.
-        private const float SpreadDeg = 12f, GrabDeg = 38f;
-        private void PoseFrontLegs(float t)
+        // The model: how far out it is, what its front legs do, and whether it is dead, 't' seconds into the phase.
+        private void PoseModel(float t, Quaternion face)
         {
-            if (frontLegL == null || frontLegR == null) return;
-            float yaw;   // + swings the left leg's foot towards the middle (and the right leg's away), so the right one takes the opposite sign
-            if (isEnemyDead) yaw = -SpreadDeg;
+            if (poseSeq != seq)
+            {
+                poseSeq = seq; riseFrom = rise; dashFrom = dash;
+                if (phase == Phase.Lunge)
+                {
+                    preyAt = new Vector3(0f, 0f, Mathf.Max(0f, strikeDist - 0.4f));   // (Strike adds 0.4 to the prey's distance)
+                    dashOut = DashFor(preyAt.z);
+                    riseOut = pose.RiseFor(preyAt.z - dashOut - JawGap);
+                    MeasureGround(face);
+                }
+            }
+            if (isEnemyDead)
+            {
+                if (!deadSeen) { deadSeen = true; riseFrom = rise; }
+                dead = Mathf.MoveTowards(dead, 1f, Time.deltaTime / DieSecs);
+                rise = riseFrom;   // it slumps where it is: the pose takes care of that
+                // 20 Dec: killed out in the open, it staggers back to its hole as it slumps.
+                // The dead pose is made for the mouth; out in the open it lay half in the floor.
+                dash = Mathf.MoveTowards(dash, 0f, DeadBackSpeed * Time.deltaTime);
+            }
             else switch (phase)
             {
-                case Phase.Lunge: yaw = -SpreadDeg * Ease(t / LungeSecs); break;
-                case Phase.Hold: yaw = Mathf.Lerp(-SpreadDeg, GrabDeg, Ease(t / 0.25f)); break;
-                case Phase.Pull: yaw = GrabDeg; break;
-                case Phase.Retreat: yaw = Mathf.Lerp(-SpreadDeg, 0f, Ease(t / RetreatSecs)); break;
-                default: yaw = 0f; break;
+                case Phase.Hidden: case Phase.Peek: rise = 0f; dash = 0f; break;
+                case Phase.Lunge:
+                    float lunged = Ease(t / LungeSecs);
+                    rise = Mathf.Lerp(riseFrom, riseOut, lunged);
+                    dash = Mathf.Lerp(dashFrom, dashOut, lunged);
+                    break;
+                case Phase.Hold:
+                    // it gives ground as the prey is dragged in, or is drawn out again after it
+                    PlayerControllerB p = Held();
+                    Vector3 maskedAt;
+                    if (p != null) preyAt = Quaternion.Inverse(face) * (p.transform.position - home);
+                    else if (TrapdoorMasked.PreyAt(NetworkObjectId, out maskedAt)) preyAt = Quaternion.Inverse(face) * (maskedAt - home);
+                    float preyD = new Vector2(preyAt.x, preyAt.z).magnitude;
+                    dashOut = DashFor(preyD); dash = Mathf.MoveTowards(dash, dashOut, 4f * Time.deltaTime);   // it runs back with the prey as it is dragged in
+                    riseOut = Mathf.MoveTowards(riseOut, pose.RiseFor(preyD - dash - JawGap), 0.4f * Time.deltaTime);
+                    rise = riseOut + 0.008f * Mathf.Sin(t * 7f);   // straining
+                    break;
+                case Phase.Pull:
+                    float pullLeft = 1f - Ease((t - TrapdoorCatch.WrapSecs - 0.5f) / (PullSecs * 0.7f));
+                    rise = riseFrom * pullLeft;
+                    dash = dashFrom * pullLeft;
+                    break;
+                case Phase.Retreat:
+                    float retreatLeft = 1f - Ease(t / (RetreatSecs * 0.7f));
+                    rise = riseFrom * retreatLeft;
+                    dash = dashFrom * retreatLeft;
+                    break;
             }
-            frontLegL.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            frontLegR.localRotation = Quaternion.Euler(0f, -yaw, 0f);
+            bool gripping = !isEnemyDead && (phase == Phase.Hold || phase == Phase.Pull);
+            grip = Mathf.MoveTowards(grip, gripping ? 1f : 0f, Time.deltaTime / 0.25f);
+            Vector3 grab = preyAt;
+            if (phase == Phase.Pull) { grab = pose.JawPoint; grab.y -= 1.5f; }   // the catch hangs from its jaws on the way down (TrapdoorCatch)
+            float wrapping = Time.time - wrapStarted;
+            if (wrapping >= TrapdoorCatch.WrapSecs || isEnemyDead) wrapping = -1f;
+            // Matthew 19 Dec/20 Dec: the body rocks forward and back along its facing with each turn of the silk while it wraps (it used to hold still); eased in and out over the wrap
+            Vector3 at = home + face * (Vector3.forward * dash); sway = Vector3.zero;
+            // out of the hole it stands on the ground there (at most 1 m above or below the hole)
+            RaycastHit groundHit;
+            if (dash > 0.05f && Physics.Raycast(at + Vector3.up * 1.5f, Vector3.down, out groundHit, 3f,
+                    StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+                at.y = Mathf.Clamp(groundHit.point.y, home.y - 1f, home.y + 1f);
+            if (wrapping >= 0f && (phase == Phase.Hold || phase == Phase.Pull))
+            {
+                float envelope = Mathf.Min(1f, Mathf.Min(wrapping, TrapdoorCatch.WrapSecs - wrapping) / 0.4f);
+                sway = face * Vector3.forward * (WrapBob * Mathf.Sin(wrapping * 9f) * envelope);
+                at += sway;
+            }
+            pose.Apply(body, at, face, rise, riseOut, Ease(grip), grab, Ease(dead), groundUnder, wrapping);
+        }
+
+        // Who it holds, on every game (the owner knows; the others ask the tug of war).
+        private PlayerControllerB Held()
+        {
+            if (IsOwner) return target;
+            int id = NetworkObject != null ? TrapdoorGrip.VictimOf(NetworkObjectId) : -1;
+            PlayerControllerB[] all = StartOfRound.Instance != null ? StartOfRound.Instance.allPlayerScripts : null;
+            return all != null && id >= 0 && id < all.Length ? all[id] : null;
+        }
+
+        // How high the ground is where its second pair of feet comes down, against the burrow (sloping ground).
+        private void MeasureGround(Quaternion face)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 at = home + face * TrapdoorSpiderPose.FrontFoothold(i == 0 ? -1f : 1f);
+                RaycastHit hit;
+                groundUnder[i] = Physics.Raycast(at + Vector3.up * 1.5f, Vector3.down, out hit, 3f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore) ? hit.point.y - home.y : 0f;
+            }
+        }
+
+        // The catch starts wrapping (TrapdoorCatch, on every game): the legs work from now on, with the bunker spider's wrapping sound.
+        internal void StartWrap()
+        {
+            wrapStarted = Time.time;
+            try
+            {
+                EnemyType bt = BunkerSpiderType.Get();
+                SandSpiderAI sp = bt != null && bt.enemyPrefab != null ? bt.enemyPrefab.GetComponentInChildren<SandSpiderAI>(true) : null;
+                if (sp != null && sp.spoolPlayerSFX != null && creatureSFX != null) creatureSFX.PlayOneShot(sp.spoolPlayerSFX);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("TrapdoorSpiderAI: wrap sound failed (" + e.Message + ")"); }
+        }
+
+        // the level direction across its mouth: the way a body being wrapped lies
+        internal Vector3 Across
+        {
+            get
+            {
+                Vector3 flat = new Vector3(strikeDir.x, 0f, strikeDir.z);
+                return flat.sqrMagnitude > 0.001f ? Vector3.Cross(Vector3.up, flat.normalized) : transform.right;
+            }
+        }
+
+        // How far the body must run out of the hole for the jaws to reach prey this far along the strike (0 within the stretch from the hole).
+        private float DashFor(float preyAhead) { return Mathf.Max(0f, preyAhead - JawGap - pose.MaxAhead + 0.1f); }
+
+        // Where the jaws are (world), for the catch to hang from; false with the placeholder body.
+        internal bool JawsAt(out Vector3 at)
+        {
+            at = home;
+            if (pose == null) return false;
+            at = home + sway + Quaternion.LookRotation(FlatStrike(), Vector3.up) * (pose.JawPoint + Vector3.forward * dash);
+            return true;
+        }
+
+        // The strike direction laid flat (not normalized), straight ahead when there is none yet.
+        private Vector3 FlatStrike()
+        {
+            Vector3 flat = strikeDir; flat.y = 0f;
+            return flat.sqrMagnitude < 0.01f ? Vector3.forward : flat;
         }
 
         // Dust and a sound at the two big moments, once per game per phase change: the lid flying open and the pull under.
@@ -407,7 +558,7 @@ namespace SpiderCocoon
             PlayerControllerB best = null; float bestD = float.MaxValue;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead || p.isInsideFactory || p.isInHangarShipRoom) continue;
+                if (!OutsideAndAlive(p)) continue;
                 // (dormant: the 45 s ran out here but the victim's own game has not killed them yet; a second strike would wrap them twice)
                 if (Cocoon.IsCocooned(p) || Cocoon.IsDormant(p) || Cocoon.IsVenomed(p) || Cocoon.IsImmune(p)) continue;   // (immune: just cut free)
                 Vector3 d = p.transform.position - home;
@@ -425,25 +576,86 @@ namespace SpiderCocoon
             switch (phase)
             {
                 case Phase.Hidden:
-                    if (Time.time < restUntil || Time.time < nextLook) return;
-                    nextLook = Time.time + 0.1f;
-                    PlayerControllerB p = Toucher();
-                    if (p != null) Strike(p);
+                    if (Time.time < restUntil || Time.time < nextLook || Stunned) return;   // (a stunned spider does not strike)
+                    if (StrikeToucher()) break;
+                    if (Plugin.TrapdoorTargetsMasked.Value)
+                    {
+                        MaskedPlayerEnemy mh = TrapdoorMasked.Near(this, home);
+                        if (mh != null) { StrikeMasked(mh); break; }
+                    }
+                    MaybePeek();
+                    break;
+                case Phase.Peek:
+                    if (Stunned || t >= peekFor) { Go(Phase.Hidden); break; }
+                    if (Time.time >= nextLook) StrikeToucher();   // someone stepped on the lid
                     break;
                 case Phase.Lunge:
-                    if (t >= LungeSecs) Resolve();
+                    if (StunLetsGo) { Log("stunned mid-strike."); Go(Phase.Retreat); }
+                    else if (t >= LungeSecs) Resolve();
                     break;
                 case Phase.Hold:
-                    if (target == null || target.isPlayerDead || !target.isPlayerControlled) { LetGo("the prey is gone"); }
+                    if (StunLetsGo) { LetGo("it was stunned"); }
+                    else if (masked != null) HoldMasked(t);
+                    else if (target == null || target.isPlayerDead || !target.isPlayerControlled) { LetGo("the prey is gone"); }
                     else if (t >= HoldMax) { LetGo("held too long"); }
                     break;
                 case Phase.Pull:
-                    if (t >= PullSecs) { restUntil = Time.time + RestSecs; Go(Phase.Hidden); }
+                    if (t >= PullSecs + TrapdoorCatch.WrapSecs) HideAndRest();
                     break;
                 case Phase.Retreat:
-                    if (t >= RetreatSecs) { restUntil = Time.time + RestSecs; Go(Phase.Hidden); }
+                    if (t >= RetreatSecs) HideAndRest();
                     break;
             }
+        }
+
+        // Looks for prey on the lid (again in 0.1 s) and strikes it. True if it struck.
+        private bool StrikeToucher()
+        {
+            nextLook = Time.time + 0.1f;
+            PlayerControllerB p = Toucher();
+            if (p == null) return false;
+            Strike(p);
+            return true;
+        }
+
+        // A living outdoor player who is not in the ship.
+        private static bool OutsideAndAlive(PlayerControllerB p)
+        {
+            return p != null && p.isPlayerControlled && !p.isPlayerDead && !p.isInsideFactory && !p.isInHangarShipRoom;
+        }
+
+        // Owner: while someone is near the burrow but not on its lid, now and then the lid lifts a crack for a second or two (TrapdoorPeek).
+        private void MaybePeek()
+        {
+            if (!Plugin.TrapdoorPeek.Value) return;
+            float now = Time.time;
+            if (!SomeoneNear()) { if (nextPeek < now + 2f) nextPeek = now + UnityEngine.Random.Range(2f, 6f); return; }   // (the first peek comes a few seconds after they arrive)
+            if (now < nextPeek) return;
+            peekFor = UnityEngine.Random.Range(1f, 2f) + PeekEase;
+            nextPeek = now + peekFor + UnityEngine.Random.Range(7f, 16f);
+            Log("peeks out from under its lid for " + peekFor.ToString("0.0") + " s.");
+            Go(Phase.Peek);
+        }
+
+        private bool SomeoneNear()
+        {
+            float near = LidRadius + TouchBand + PeekNearBy;
+            foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
+            {
+                if (!OutsideAndAlive(p) || Cocoon.IsCocooned(p) || Cocoon.IsDormant(p)) continue;
+                Vector3 d = p.transform.position - home;
+                if (Mathf.Abs(d.y) > 4f) continue;
+                d.y = 0f;
+                if (d.magnitude <= near) return true;
+            }
+            return false;
+        }
+
+        private void HideAndRest()
+        {
+            masked = null;
+            restUntil = Time.time + RestSecs;
+            Go(Phase.Hidden);
         }
 
         private void Strike(PlayerControllerB p)
@@ -458,9 +670,39 @@ namespace SpiderCocoon
             Go(Phase.Lunge);
         }
 
+        // A Masked enemy is on the lid: strike at it the same way (it never gets away).
+        private void StrikeMasked(MaskedPlayerEnemy m)
+        {
+            target = null; masked = m;
+            Vector3 d = m.transform.position - home; d.y = 0f;
+            strikeDir = d.sqrMagnitude < 0.04f ? transform.forward : d.normalized;
+            strikeDist = d.magnitude + 0.4f;
+            missed = false;
+            Log("strike at a Masked enemy (" + d.magnitude.ToString("0.0") + " m from the burrow's middle).");
+            Go(Phase.Lunge);
+        }
+
+        // Tug of war with a Masked: a scripted fight it always wins (TrapdoorMasked). Then the Masked is removed and a corpse is drawn under.
+        private void HoldMasked(float t)
+        {
+            if (masked == null || masked.isEnemyDead) { Log("the Masked is gone."); masked = null; TrapdoorMasked.Release(this); Go(Phase.Retreat); return; }
+            if (t < TrapdoorMasked.TugSeconds) return;
+            TrapdoorMasked.Win(this, masked);
+            masked = null;
+            Go(Phase.Pull);
+        }
+
         // The throw has landed: did it get them?
         private void Resolve()
         {
+            if (masked != null)
+            {
+                Vector3 tipM = home + strikeDir * (Mathf.Min(Reach, Mathf.Max(0.6f, strikeDist)) + 1.4f);
+                bool hitM = !masked.isEnemyDead && (masked.transform.position - tipM).magnitude <= 2.2f;
+                if (hitM) { Log("HIT a Masked enemy; the tug of war starts."); Go(Phase.Hold); TrapdoorMasked.Begin(this, masked, home, strikeDir); }
+                else { Log("MISS (the Masked moved clear)."); masked = null; Go(Phase.Retreat); }
+                return;
+            }
             bool got = false;
             if (!missed && target != null && !target.isPlayerDead && !Cocoon.IsCocooned(target) && !Cocoon.IsDormant(target))
             {
@@ -493,13 +735,14 @@ namespace SpiderCocoon
         private void LetGo(string why)
         {
             Log("lets go (" + why + ").");
+            if (masked != null) { masked = null; TrapdoorMasked.Release(this); }
             if (target != null) TrapdoorGrip.Send(NetworkObjectId, (int)target.playerClientId, 0f, TrapdoorGrip.Abort);
             Go(Phase.Retreat);
         }
 
         private void Go(Phase to)
         {
-            phase = to; phaseAt = Time.time; seq++;
+            phase = to; phaseAt = Time.time; lidFrom = lastLid; seq++;
             Send();
         }
 
@@ -531,7 +774,7 @@ namespace SpiderCocoon
                 reader.ReadValueSafe(out id); reader.ReadValueSafe(out ph); reader.ReadValueSafe(out sq); reader.ReadValueSafe(out dir); reader.ReadValueSafe(out dist);
                 TrapdoorSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner || a.seq == sq) return;
-                a.seq = sq; a.phase = (Phase)ph; a.phaseAt = Time.time; a.strikeDir = dir; a.strikeDist = dist;
+                a.seq = sq; a.phase = (Phase)ph; a.phaseAt = Time.time; a.lidFrom = a.lastLid; a.strikeDir = dir; a.strikeDist = dist;
                 Log("(not the owner) it is now " + a.phase + ".");
             }
             catch (Exception e) { Plugin.Log.LogWarning("TrapdoorSpiderAI state message failed: " + e.Message); }
@@ -547,12 +790,13 @@ namespace SpiderCocoon
             if (!IsOwner) return;
             if (enemyHP <= 0) { KillEnemyOnOwnerClient(); return; }
             if (phase == Phase.Hold) LetGo("it was hit");   // a blow makes it let go and draw back
-            else if (phase == Phase.Lunge) Go(Phase.Retreat);
+            else if (phase == Phase.Lunge) { masked = null; Go(Phase.Retreat); }
         }
 
         public override void KillEnemy(bool destroy = false)
         {
             base.KillEnemy(destroy);
+            if (IsOwner && masked != null) { masked = null; TrapdoorMasked.Release(this); }
             Log("died.");
         }
     }

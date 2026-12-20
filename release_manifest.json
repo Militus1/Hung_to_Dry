@@ -1,9 +1,46 @@
 {
-  "version": "1.22.1",
-  "approved": false,
+  "version": "1.23.0",
+  "approved": true,
   "size_budget_percent": 10,
-  "previous_zip_bytes": null,
-  "previous_files": {},
+  "previous_zip_bytes": 42773611,
+  "previous_files": {
+    "CHANGELOG.md": 40352,
+    "HungToDry.dll": 1487360,
+    "LICENSE": 1064,
+    "README.md": 8336,
+    "funnel_nest.obj": 598022,
+    "funnel_nest.txt": 776,
+    "funnel_parts.txt": 3608,
+    "funnel_skin.png": 440695,
+    "funnel_spider.obj": 3077291,
+    "htd_eyes": 12520,
+    "icon.png": 77883,
+    "jumper_cards.png": 192268,
+    "jumper_classic_parts.txt": 3200,
+    "jumper_classic_spider.obj": 1213634,
+    "jumper_parts.txt": 4427,
+    "jumper_skin.png": 7611328,
+    "jumper_spider.obj": 4345324,
+    "manifest.json": 479,
+    "orbweaver_cards.png": 174178,
+    "orbweaver_parts.txt": 4066,
+    "orbweaver_skin.png": 1006131,
+    "orbweaver_spider.obj": 3669566,
+    "tarantula_burrow.obj": 512745,
+    "tarantula_burrow.png": 546623,
+    "tarantula_burrow.txt": 1238,
+    "tarantula_cards.png": 183769,
+    "tarantula_parts.txt": 5132,
+    "tarantula_skin.png": 6733316,
+    "tarantula_spider.obj": 5115238,
+    "trapdoor_burrow.obj": 712162,
+    "trapdoor_lid_burrow.obj": 435741,
+    "trapdoor_lid_burrow.txt": 744,
+    "trapdoor_parts.txt": 3691,
+    "trapdoor_skin.png": 1240954,
+    "trapdoor_spider.obj": 3306612,
+    "trapdoor_spots.txt": 3138
+  },
   "features": [
     {
       "id": "jumper",
@@ -21,18 +58,25 @@
       "status": "ship"
     },
     {
-      "id": "funnelweb",
-      "name": "Funnel web spider",
-      "status": "ship-off",
-      "toggle": "FunnelWeb/FunnelWebs",
-      "ship_assets": false
-    },
-    {
       "id": "trapdoor",
       "name": "Own trapdoor spider",
-      "status": "ship-off",
-      "toggle": "Trapdoor/OwnTrapdoorSpider",
-      "ship_assets": false
+      "status": "ship",
+      "toggle": "Trapdoor/OwnTrapdoorSpider"
+    },
+    {
+      "id": "ogre",
+      "name": "Ogre-faced spider",
+      "status": "ship",
+      "toggle": "OgreSpider/OgreSpiders"
+    },
+    {
+      "id": "funnelweb",
+      "name": "Funnel web spider (shelved)",
+      "status": "hold",
+      "toggle": "FunnelWeb/FunnelWebs",
+      "forbidden_types": [
+        "FunnelWebSpiderAI"
+      ]
     }
   ],
   "files": {
@@ -40,8 +84,8 @@
       "pin": false
     },
     "HungToDry.dll": {
-      "sha256": "7e4cbf9eb9cc41844a852405699db21e8707add04a4ccf762a06679b00b7a4b9",
-      "max_bytes": 1487360
+      "sha256": "8dc029c15d5c9c7f98f0285b76a96e3d8abffccd59f3456212409ef88fdef014",
+      "max_bytes": 1537536
     },
     "LICENSE": {
       "pin": false
@@ -49,130 +93,48 @@
     "README.md": {
       "pin": false
     },
-    "funnel_nest.obj": {
-      "sha256": "d73acaa1d4014b5badcf0c4cb1b9f6cd5938bd098fa0140013fe90d4e7c6b0fd",
-      "max_bytes": 598022,
-      "feature": "funnelweb"
-    },
-    "funnel_nest.txt": {
-      "sha256": "2760a49db12492f4298d5a23e7ebcb521e4f22b7b22c397c0e0fde7f00870c50",
-      "max_bytes": 776,
-      "feature": "funnelweb"
-    },
-    "funnel_parts.txt": {
-      "sha256": "c40518e98757f36e42a5cad09266047e87c0c1bc92590802d33157771c2ad073",
-      "max_bytes": 3608,
-      "feature": "funnelweb"
-    },
-    "funnel_skin.png": {
-      "sha256": "7f36c3e4b3cf86e933f5c53ad49e7e1f7db19fd1d29f8377996fa48b81cdaf17",
-      "max_bytes": 440695,
-      "feature": "funnelweb"
-    },
-    "funnel_spider.obj": {
-      "sha256": "6981d976898e46da472b25cfde8dd6ad906bf36b280ab65787e325477f757aae",
-      "max_bytes": 3077291,
-      "feature": "funnelweb"
-    },
     "htd_eyes": {
       "sha256": "d436fa318f217881e464208b499007e3355c066dc2244d13da57ab5e9591d3b8",
       "max_bytes": 12520
     },
+    "htd_jumper": {
+      "sha256": "482f58a9ad4468e5ffa3e4ddbf1c9c8a4431835cc2d6a83cb5cb35e2241a4ca3",
+      "max_bytes": 4218857,
+      "feature": "jumper"
+    },
+    "htd_ogre": {
+      "sha256": "9c1d89fa738cff1864eed8879c17eb5b412ddfaecbf80d9daa4d6a70f13ea496",
+      "max_bytes": 190373,
+      "feature": "ogre"
+    },
+    "htd_orbweaver": {
+      "sha256": "bd0844ab9dd4f2a53d41c3be5f5e678784867a3643072f37719d0ba365fccaea",
+      "max_bytes": 1658516,
+      "feature": "orbweaver"
+    },
+    "htd_plush": {
+      "sha256": "a72b4ab23d36f1438e804c0785ea92c62f6e81f8578646f13114aea1e2237a81",
+      "max_bytes": 655304
+    },
+    "htd_props": {
+      "sha256": "501a06c99e00ba7b611a050fe3ba9c620936b221e26eb066aa802f935b0aa52e",
+      "max_bytes": 980155
+    },
+    "htd_tarantula": {
+      "sha256": "fd5d99225287a5d41af77d19dcf9bb760df00a80f40add5f26d2f569eb9ff280",
+      "max_bytes": 3462212,
+      "feature": "tarantula"
+    },
+    "htd_trapdoor": {
+      "sha256": "b1e48c32a96fc5a5b60bbf500046ae1aab984b6669a38f1996ace243bd995280",
+      "max_bytes": 4245921,
+      "feature": "trapdoor"
+    },
     "icon.png": {
       "pin": false
     },
-    "jumper_cards.png": {
-      "sha256": "5b36ca4f8a5672b52496b0b74f9cba22788a5157b1a4e2b1805038c7537ece05",
-      "max_bytes": 192268,
-      "feature": "jumper"
-    },
-    "jumper_classic_parts.txt": {
-      "sha256": "5acc7f1072c35da27857fe7df1dfc5245bcd4caca97345eff5c1f675c7fbbbdd",
-      "max_bytes": 3200,
-      "feature": "jumper"
-    },
-    "jumper_classic_spider.obj": {
-      "sha256": "8a4bb9a93942381477342999d5b5a898b541d7602f47c21bf6d9cad778de9c69",
-      "max_bytes": 1213634,
-      "feature": "jumper"
-    },
-    "jumper_parts.txt": {
-      "sha256": "b9f48bc7fc96e23242c17570a89922cc4505c5d42972d13bec69534e2f41e927",
-      "max_bytes": 4427,
-      "feature": "jumper"
-    },
-    "jumper_skin.png": {
-      "sha256": "4950cb24c8a78d518e485d6624835e260b4e20aa2632d1453e45d0ca36dd7cdb",
-      "max_bytes": 7611328,
-      "feature": "jumper"
-    },
-    "jumper_spider.obj": {
-      "sha256": "6afd4864c28ea93c5f5ba30b7c983dbe7a5dee19ff0ec4927561e5a3924661ca",
-      "max_bytes": 4345324,
-      "feature": "jumper"
-    },
     "manifest.json": {
       "pin": false
-    },
-    "orbweaver_cards.png": {
-      "sha256": "0f1006e13d6334c4574f9bafa4e656b05dc876b182361a8493b1d2cc119c5280",
-      "max_bytes": 174178,
-      "feature": "orbweaver"
-    },
-    "orbweaver_parts.txt": {
-      "sha256": "a823752f67f4b511260823fca797a6bd8550dbda4bc37c977747b24969fc9e34",
-      "max_bytes": 4066,
-      "feature": "orbweaver"
-    },
-    "orbweaver_skin.png": {
-      "sha256": "a75c753e6ce767e5f0e4d500189501064379b11899af412627bbd91f3290626d",
-      "max_bytes": 1006131,
-      "feature": "orbweaver"
-    },
-    "orbweaver_spider.obj": {
-      "sha256": "85ff241ece8e895066fcd9e2866c8178999cf6c11cac05f8664e5797dba1d51f",
-      "max_bytes": 3669566,
-      "feature": "orbweaver"
-    },
-    "tarantula_burrow.obj": {
-      "sha256": "58a462446661c838cb0a2c002247110679b281832640820f189806e22a87a840",
-      "max_bytes": 512745,
-      "feature": "tarantula"
-    },
-    "tarantula_burrow.png": {
-      "sha256": "5d69e82a7e8429dd36fd349c3a627c19090fc8d3b0260ef272dd611a0c9b687c",
-      "max_bytes": 546623,
-      "feature": "tarantula"
-    },
-    "tarantula_burrow.txt": {
-      "sha256": "afb811397c148198d052baabd72e6165a1cce9ea8424e4a522e970138011a15f",
-      "max_bytes": 1238,
-      "feature": "tarantula"
-    },
-    "tarantula_cards.png": {
-      "sha256": "8756ef098252c2037af32e7d48fcddbb173b44745300a2fa3671821af139f640",
-      "max_bytes": 183769,
-      "feature": "tarantula"
-    },
-    "tarantula_parts.txt": {
-      "sha256": "4fc79509b3bb557b6536f5dc1372faa38be71324c4145a8ff3608a1523376479",
-      "max_bytes": 5132,
-      "feature": "tarantula"
-    },
-    "tarantula_skin.png": {
-      "sha256": "5315f63c3e30738d5aa803b7e317978b64a122f781c00d25088662e29ee75cc9",
-      "max_bytes": 6733316,
-      "feature": "tarantula"
-    },
-    "tarantula_spider.obj": {
-      "sha256": "e5ef0d1f62802cca032fac6d9ab6b63ff6ff53e7fcd66c9a581d426a7367f2aa",
-      "max_bytes": 5115238,
-      "feature": "tarantula"
-    },
-    "trapdoor_burrow.obj": {
-      "sha256": "0bf64a050a5a383274b15f5ad22f9174786e00f208cab8ed58c27a0a232da19c",
-      "max_bytes": 712162,
-      "feature": "trapdoor"
     },
     "trapdoor_lid_burrow.obj": {
       "sha256": "625044907357b49fd8996dc8a9b47f0f6a3cf752b9322de68dcf423128579218",
@@ -182,21 +144,6 @@
     "trapdoor_lid_burrow.txt": {
       "sha256": "357af8ac263698b59b778868d772e918fc1f7dfabbeba9eb74b839d845dc15a0",
       "max_bytes": 744,
-      "feature": "trapdoor"
-    },
-    "trapdoor_parts.txt": {
-      "sha256": "aa0610736d8b37b4e7c5888509968d6e89769d27afb5f0adebafa9bdd59e1cb3",
-      "max_bytes": 3691,
-      "feature": "trapdoor"
-    },
-    "trapdoor_skin.png": {
-      "sha256": "6551684514230e9e9e24aafd1f6441e9ab0bf215f84aa308e941d1acb8907bac",
-      "max_bytes": 1240954,
-      "feature": "trapdoor"
-    },
-    "trapdoor_spider.obj": {
-      "sha256": "2b74f6d0fbd5e9a3a942577be7f22becada1172c6b1aadd55018c05f51f1c53b",
-      "max_bytes": 3306612,
       "feature": "trapdoor"
     },
     "trapdoor_spots.txt": {
@@ -232,9 +179,8 @@
     "Defend/StruggleDecayPerSecond": "0.12",
     "Defend/StruggleKey": "UnityEngine.InputSystem.Key.E",
     "Defend/StrugglePresses": "14",
-    "FunnelWeb/FunnelWebs": "false",
-    "FunnelWeb/FunnelWebsPerMoon": "2",
     "General/CarryTimeoutSeconds": "20",
+    "General/CullHiddenSpiders": "true",
     "General/DropHeldItems": "true",
     "General/EmergencyReleaseKey": "false",
     "General/ImmunityEndsOnAttack": "true",
@@ -255,6 +201,7 @@
     "Jumping/JumpingSpiderCatCooldown": "60",
     "Jumping/JumpingSpiderCatMeows": "true",
     "Jumping/JumpingSpiderChance": "40",
+    "Jumping/JumpingSpiderDamselflies": "true",
     "Jumping/JumpingSpiderHunger": "true",
     "Jumping/JumpingSpiderHungerPerMinute": "6",
     "Jumping/JumpingSpiderLatch": "true",
@@ -268,10 +215,13 @@
     "Jumping/JumpingSpiderTrees": "true",
     "Jumping/JumpingSpiderWallChance": "0.25",
     "Jumping/JumpingSpiderWalls": "true",
+    "Jumping/JumpingSpiderWebShot": "true",
     "Jumping/JumpingSpiders": "2",
     "Jumping/ZapModsSpareJumpers": "true",
     "Manticoil/FixManticoilDeath": "true",
     "Mask/MaskTrap": "true",
+    "OgreSpider/OgreSpiders": "true",
+    "OgreSpider/OgreSpidersPerMoon": "2",
     "Rescue/AbandonedCocoonInfectedBite": "12",
     "Rescue/AbandonedCocoonInfectedChance": "30",
     "Rescue/AbandonedCocoonLootChance": "50",
@@ -394,7 +344,7 @@
     "Thieves/ThiefRetryBonusPercent": "15",
     "Thieves/ThiefRetrySeconds": "20",
     "Trapdoor/DigOutSeconds": "6",
-    "Trapdoor/OwnTrapdoorSpider": "false",
+    "Trapdoor/OwnTrapdoorSpider": "true",
     "Trapdoor/TarantulaFeelRange": "15",
     "Trapdoor/TarantulaFeetAcross": "6",
     "Trapdoor/TarantulaFootstepPitch": "0.55",
