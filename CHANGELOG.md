@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.23.2
+A small fix on 1.23.1.
+
+- **Fixes.** Bob no longer wades into the game's own ponds and lakes. He treats them like flood water: he will not pick a goal or route through them, and if he ends up wet he walks out to dry ground. The ogre-faced spider no longer fills the log with "Failed to create agent because it is not close enough to the NavMesh" warnings when it spawns over a doorway.
+
 ## 1.23.1
 A small fix on 1.23.0 for the tarantula.
 
