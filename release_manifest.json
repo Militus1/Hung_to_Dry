@@ -1,11 +1,11 @@
 {
-  "version": "1.23.1",
-  "approved": true,
+  "version": "1.23.2",
+  "approved": false,
   "size_budget_percent": 10,
-  "previous_zip_bytes": 17532715,
+  "previous_zip_bytes": 17534780,
   "previous_files": {
-    "CHANGELOG.md": 43188,
-    "HungToDry.dll": 1537536,
+    "CHANGELOG.md": 43707,
+    "HungToDry.dll": 1539072,
     "LICENSE": 1064,
     "README.md": 9086,
     "htd_eyes": 12520,
@@ -17,7 +17,7 @@
     "htd_tarantula": 3462212,
     "htd_trapdoor": 4245921,
     "icon.png": 77883,
-    "manifest.json": 477,
+    "manifest.json": 487,
     "trapdoor_lid_burrow.obj": 435741,
     "trapdoor_lid_burrow.txt": 744,
     "trapdoor_spots.txt": 3138
@@ -65,8 +65,8 @@
       "pin": false
     },
     "HungToDry.dll": {
-      "sha256": "2c1c0c51b85ca60335620c5258eda770dc7da1cd0be597576a2af2c6681f6e25",
-      "max_bytes": 1539072
+      "sha256": "09f8cd0cbcc27265f08e6953ec118e89a2cb812ec4061618d224e46ef1bcc13e",
+      "max_bytes": 1543168
     },
     "LICENSE": {
       "pin": false

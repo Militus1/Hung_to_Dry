@@ -44,6 +44,7 @@ namespace SpiderCocoon
 
             NavMeshAgent agent = prefab.AddComponent<NavMeshAgent>();
             agent.radius = 0.3f; agent.height = 0.6f; agent.speed = 0f; agent.angularSpeed = 0f; agent.acceleration = 1f; agent.stoppingDistance = 0f;
+            agent.enabled = false;   // the ogre never walks: with the agent off, a spawn over a doorway (off the navmesh) cannot log "Failed to create agent" (OgreNavFix.cs)
 
             OgreSpiderAI ai = prefab.AddComponent<OgreSpiderAI>();
             ai.enemyType = type;

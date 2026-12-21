@@ -711,7 +711,7 @@ namespace SpiderCocoon
         internal static bool Wet(Vector3 spot)
         {
             float y = WaterY();
-            return !float.IsNaN(y) && y - spot.y > DeepWater;
+            return (!float.IsNaN(y) && y - spot.y > DeepWater) || WildWater.Wet(spot);   // flood water, or any of the game's own water (ponds, lakes)
         }
 
         // the NavMesh areas it may use: all, less the game's "Water" area on a flooded moon
