@@ -2826,6 +2826,9 @@ namespace SpiderCocoon
             }
         }
 
+        // How long a game that is not the victim's waits for the victim's game to say the time ran out, before it decides for itself.
+        private const float DormantWaitSeconds = 20f;
+
         private static IEnumerator DeathAfter(int id, CocoonState owner, float seconds)
         {
             float start = Time.time;
@@ -2838,9 +2841,23 @@ namespace SpiderCocoon
             // A timer from an earlier catch must never kill someone who was freed and caught again.
             CocoonState current;
             if (!Active.TryGetValue(id, out current) || current != owner) yield break;
+            bool dormantEnd = current.Hung && (Plugin.DeadStayHanging.Value || (current.MaskTrap && !current.MaskSprung && Plugin.MaskTrap.Value));
+            // Only the victim's own game decides the time ran out (its clock is the one that kills them). Every other game waits for
+            // its HungToDry.Dormant message (DormantMove takes the cocoon out of Active), so a rescuer's slightly faster clock can never
+            // mark a living victim as dead. If the message never comes (the victim's game is gone), give up waiting.
+            if (dormantEnd && !IsLocal(current.Player))
+            {
+                float giveUp = Time.time + DormantWaitSeconds;
+                while (Time.time < giveUp)
+                {
+                    yield return new WaitForSeconds(0.25f);
+                    CocoonState again;
+                    if (!Active.TryGetValue(id, out again) || again != owner) yield break;
+                }
+            }
             try
             {
-                if (current.Hung && (Plugin.DeadStayHanging.Value || (current.MaskTrap && !current.MaskSprung && Plugin.MaskTrap.Value))) { DormantDeath(id); yield break; }
+                if (dormantEnd) { DormantDeath(id); yield break; }
                 Kill(id);
             }
             catch (Exception e)
@@ -3793,12 +3810,8 @@ namespace SpiderCocoon
             bool dig = Active.TryGetValue(target, out tState) && tState.Buried;
             bool pull = TarantulaVenom.CanPull(target);
             float need = Mathf.Max(0.5f, dig ? Plugin.DigOutSeconds.Value : Plugin.CutDownSeconds.Value);
-            bool slowed = IsVenomed(me) && Plugin.VenomedCutMultiplier.Value > 1.01f;
-            if (slowed) need *= Plugin.VenomedCutMultiplier.Value;
-            bool knife = !dig && !pull && Plugin.KnifeCutMultiplier.Value < 0.99f && me.isHoldingObject && me.currentlyHeldObjectServer is KnifeItem;
-            if (knife) need = Mathf.Max(0.5f, need * Plugin.KnifeCutMultiplier.Value);
-            bool shovel = dig && Plugin.ShovelDigMultiplier.Value < 0.99f && IsShovel(me);
-            if (shovel) need = Mathf.Max(0.5f, need * Plugin.ShovelDigMultiplier.Value);
+            bool slowed, knife, shovel;
+            need = CutNeed(me, need, dig, pull, out slowed, out knife, out shovel);
             int percent = Mathf.Min(100, Mathf.RoundToInt(cutProgress / need * 100f));
             me.cursorTip.text = held
                 ? (pull ? "Pulling them out... " : dig ? "Digging them out... " : "Cutting them down... ") + percent + "%" + (slowed ? " (venom slows you)" : "") + (knife ? " (knife)" : "") + (shovel ? " (shovel)" : "") + TimeSuffix(target)
@@ -3814,6 +3827,19 @@ namespace SpiderCocoon
                 if (pull) TarantulaVenom.RequestPull(target);
                 else CocoonNet.RequestRelease(target, true);
             }
+        }
+
+        // How long the hold-E takes for this player: the base time, slowed by venom, shortened by a knife (cutting) or a shovel (digging).
+        // One place for the hung, dormant and abandoned cocoons, so they cannot drift apart.
+        internal static float CutNeed(PlayerControllerB me, float need, bool dig, bool pull, out bool slowed, out bool knife, out bool shovel)
+        {
+            slowed = IsVenomed(me) && Plugin.VenomedCutMultiplier.Value > 1.01f;
+            if (slowed) need *= Plugin.VenomedCutMultiplier.Value;
+            knife = !dig && !pull && Plugin.KnifeCutMultiplier.Value < 0.99f && me.isHoldingObject && me.currentlyHeldObjectServer is KnifeItem;
+            if (knife) need = Mathf.Max(0.5f, need * Plugin.KnifeCutMultiplier.Value);
+            shovel = dig && Plugin.ShovelDigMultiplier.Value < 0.99f && IsShovel(me);
+            if (shovel) need = Mathf.Max(0.5f, need * Plugin.ShovelDigMultiplier.Value);
+            return need;
         }
 
         // A real shovel (the stop and yield signs are shovels to the game too, but they are no use for digging).
@@ -15944,11 +15970,10 @@ if (Net.JoinerToHost(senderClientId)) return; // host-to-everyone message: never
             var kb = UnityEngine.InputSystem.Keyboard.current;
             bool held = kb != null && kb[Plugin.CutDownKey.Value].isPressed;
             prog = held ? prog + Time.deltaTime : 0f;
-            float need = Mathf.Max(0.5f, Plugin.CutDownSeconds.Value);
-            bool knife = Plugin.KnifeCutMultiplier.Value < 0.99f && me.isHoldingObject && me.currentlyHeldObjectServer is KnifeItem;
-            if (knife) need = Mathf.Max(0.5f, need * Plugin.KnifeCutMultiplier.Value);
+            bool slowed, knife, shovel;
+            float need = Cocoon.CutNeed(me, Mathf.Max(0.5f, Plugin.CutDownSeconds.Value), false, false, out slowed, out knife, out shovel);
             int pct = Mathf.Min(100, Mathf.RoundToInt(prog / need * 100f));
-            me.cursorTip.text = held ? "Cutting the cocoon open... " + pct + "%" + (knife ? " (knife)" : "") : "[Hold " + Plugin.CutDownKey.Value + "] Cut the cocoon open";
+            me.cursorTip.text = held ? "Cutting the cocoon open... " + pct + "%" + (slowed ? " (venom slows you)" : "") + (knife ? " (knife)" : "") : "[Hold " + Plugin.CutDownKey.Value + "] Cut the cocoon open";
             shown = true;
             if (prog >= need && Time.time - lastReq > 2f)
             {
