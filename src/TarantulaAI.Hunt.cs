@@ -84,7 +84,8 @@ namespace SpiderCocoon
                 return;
             }
             hasGoal = false;
-            if (Retreating || Time.time < coolUntil) return;
+            if (Retreating) { if (den != null) SinkFromGroup(); return; }   // (hotfix 1.23.1, Matthew 21 Dec: mending, it sinks down the tunnel out of sight and reach)
+            if (Time.time < coolUntil) return;
             if (StartStandoff()) return;
             if (!TarantulaHunt.Night() && den != null && SinkFromGroup()) return;
             if (TarantulaHunt.Night()) { StartHunt(false, "night has come"); return; }

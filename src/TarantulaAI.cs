@@ -719,6 +719,7 @@ namespace SpiderCocoon
             if (isEnemyDead) return;
             enemyHP -= force;
             if (!IsOwner) return;
+            if (enemyHP > 0) Provoke(playerWhoHit);
             if (enemyHP <= 0) KillEnemyOnOwnerClient(); else Wounded(playerWhoHit);
         }
 
