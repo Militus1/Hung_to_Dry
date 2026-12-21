@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.23.1
+A small fix on 1.23.0 for the tarantula.
+
+- **Fixes.** The tarantula no longer stands posing at a player who is hitting it with a weapon. Hit it and it fights back for 30 seconds, even if the player is in a group. Only the model sank down the tunnel, so its hitbox stayed at the burrow mouth and could still be hit while it was hidden; the hitbox is now off and every part of the model is hidden while it is down. While it is healing after a retreat it now sinks down the tunnel too, out of sight and reach.
+
 ## 1.23.0
 
 - **Ogre-faced spider (new, indoors).** It clings to the ceiling above doorways and in dark corners, drops on its line when you walk under it and stretches a net over your head. You are blinded and start to suffocate until you tear the net off by mashing the struggle key; teammates can help. A hit or a stun while it drops makes it fall back, and killing it frees you. Settings: `OgreSpiders`, `OgreSpidersPerMoon` (2 per moon by default).

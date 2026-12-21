@@ -91,6 +91,38 @@ namespace SpiderCocoon
             den = null; sitW = 0f;
         }
 
+        // Hotfix 1.23.1 (Matthew, 21 Dec 2026: "its hitbox can still be hit when it is inside the deep burrow"): only the model sinks
+        // down the tunnel, the hitbox ("Collision", a child of the body) stayed at the mouth, so shovels still landed. Every game: while
+        // it is sunk the hitbox is off, and it comes back as it rises. [TASINK] hitbox in the log.
+        private Collider hitbox; private bool hitboxOn = true;
+        // Matthew, 21 Dec 2026: "parts of the legs were still visible" down the tunnel. While it is well down every renderer of the spider
+        // is off (purely visual, per game); the ones that were on come back as it rises.
+        private bool concealed; private readonly System.Collections.Generic.List<Renderer> concealedR = new System.Collections.Generic.List<Renderer>();
+        private void ConcealWhenDown()
+        {
+            bool down = !isEnemyDead && sitW > 0f && sinkW > (concealed ? 0.75f : 0.85f);
+            if (down == concealed) return;
+            concealed = down;
+            if (down)
+            {
+                concealedR.Clear();
+                foreach (Renderer r in GetComponentsInChildren<Renderer>(true)) if (r != null && r.enabled) { r.enabled = false; concealedR.Add(r); }
+                if (model != null) foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true)) if (r != null && r.enabled) { r.enabled = false; concealedR.Add(r); }
+            }
+            else { foreach (Renderer r in concealedR) if (r != null) r.enabled = true; concealedR.Clear(); }
+            Plugin.Log.LogInfo("[TASINK] model " + (down ? "hidden (" + concealedR.Count + " renderers), it is down the tunnel" : "shown again") + ".");
+        }
+
+        private void HittableWhenUp()
+        {
+            ConcealWhenDown();
+            if (hitbox == null) { Transform t = transform.Find("Collision"); if (t != null) hitbox = t.GetComponent<Collider>(); if (hitbox == null) return; }
+            bool on = isEnemyDead || !(sitW > 0f && sinkW > 0.3f);
+            if (on == hitboxOn) return;
+            hitboxOn = on; hitbox.enabled = on;
+            Plugin.Log.LogInfo("[TASINK] hitbox " + (on ? "back on" : "off, it is down the tunnel") + ".");
+        }
+
         // Every game, after the body has been set on the ground: at home it settles into the mouth, tilted up along it, its two
         // front pairs of legs over the rim. It rears from there too; only the leap takes it out.
         private void SitPose(float dt)
@@ -99,6 +131,7 @@ namespace SpiderCocoon
                 && FlatSqrFromHome() < SitWithin * SitWithin && Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, homeYaw)) < SitTurn;
             sitW = Mathf.MoveTowards(sitW, sit ? 1f : 0f, dt * (sit ? 1.2f : 3f));
             if (legs != null) legs.FollowW = 0f;
+            HittableWhenUp();
             if (sitW <= 0f || den == null) return;
 
             float w = Mathf.SmoothStep(0f, 1f, sitW);

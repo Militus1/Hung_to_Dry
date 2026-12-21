@@ -13,6 +13,27 @@ namespace SpiderCocoon
         private float frozeSince = -1f, slinkUntil = -1f, slinkLogAt;
         private PlayerControllerB threatFace;   // who it is posing at: it turns to face them (Matthew, 18 Dec 2026)
 
+        // Hotfix 1.23.1: a player who hits it is no longer "just holding a weapon": for ProvokedFor seconds the weapon fear skips them,
+        // so it fights back instead of posing at someone who is beating on it. [TAILONER] "provoked" in the log.
+        private const float ProvokedFor = 30f;
+        private static readonly Dictionary<ulong, float> provokedUntil = new Dictionary<ulong, float>();
+
+        private static bool Provoked(PlayerControllerB p)
+        {
+            float until;
+            return p != null && provokedUntil.TryGetValue(p.playerClientId, out until) && Time.time < until;
+        }
+
+        // Owner, when a player hits it: drop the pose and the wariness for them so it can attack them.
+        private void Provoke(PlayerControllerB p)
+        {
+            if (p == null) return;
+            provokedUntil[p.playerClientId] = Time.time + ProvokedFor;
+            waryUntil.Remove(p.playerClientId);
+            if (Phase == Attack.Threat) standUntil = 0f;
+            Plugin.Log.LogInfo("[TAILONER] player " + p.playerClientId + " hit it: provoked, it stops posing and fights back for " + ProvokedFor.ToString("0") + " s.");
+        }
+
         internal static bool Armed(PlayerControllerB p)
         {
             return p != null && p.isHoldingObject && p.currentlyHeldObjectServer != null && p.currentlyHeldObjectServer.itemProperties.isDefensiveWeapon;
@@ -33,6 +54,7 @@ namespace SpiderCocoon
         // May it go after them? Not while it is wary of them (it saw their weapon, or they kept watching it), and, with TarantulaLonersOnly, not in a group.
         internal static bool Fair(PlayerControllerB p)
         {
+            if (Provoked(p)) return true;   // Matthew, 21 Dec: whoever has hit it is fair game, group or not, wary or not
             float until;
             if (waryUntil.TryGetValue(p.playerClientId, out until) && Time.time < until) return false;
             return !Plugin.TarantulaLonersOnly.Value || !Grouped(p) || Bold(p);
@@ -76,7 +98,7 @@ namespace SpiderCocoon
         // Is this armed player close enough to scare it? (Called by the burrow look-out, which has already checked what it can see.)
         private static bool Menacing(PlayerControllerB p, float d)
         {
-            return Plugin.TarantulaWeaponFear.Value && Armed(p) && d <= Plugin.TarantulaWeaponRange.Value;
+            return Plugin.TarantulaWeaponFear.Value && Armed(p) && !Provoked(p) && d <= Plugin.TarantulaWeaponRange.Value;
         }
 
         // Owner: an armed player close by with a clear line to it (whichever way it faces).
@@ -85,7 +107,7 @@ namespace SpiderCocoon
             if (!Plugin.TarantulaWeaponFear.Value) return null;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                if (!TarantulaHunt.Prey(this, p) || !Armed(p)) continue;
+                if (!TarantulaHunt.Prey(this, p) || !Armed(p) || Provoked(p)) continue;
                 float d = Vector3.Distance(p.transform.position, transform.position);
                 if (d <= Plugin.TarantulaWeaponRange.Value && InSight(p)) { WaryOfWeapon(p); return p; }
             }

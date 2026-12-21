@@ -30,7 +30,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.23.0";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.23.1";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)

@@ -1,44 +1,25 @@
 {
-  "version": "1.23.0",
-  "approved": true,
+  "version": "1.23.1",
+  "approved": false,
   "size_budget_percent": 10,
-  "previous_zip_bytes": 42773611,
+  "previous_zip_bytes": 17532715,
   "previous_files": {
-    "CHANGELOG.md": 40352,
-    "HungToDry.dll": 1487360,
+    "CHANGELOG.md": 43188,
+    "HungToDry.dll": 1537536,
     "LICENSE": 1064,
-    "README.md": 8336,
-    "funnel_nest.obj": 598022,
-    "funnel_nest.txt": 776,
-    "funnel_parts.txt": 3608,
-    "funnel_skin.png": 440695,
-    "funnel_spider.obj": 3077291,
+    "README.md": 9086,
     "htd_eyes": 12520,
+    "htd_jumper": 4218857,
+    "htd_ogre": 190373,
+    "htd_orbweaver": 1658516,
+    "htd_plush": 655304,
+    "htd_props": 980155,
+    "htd_tarantula": 3462212,
+    "htd_trapdoor": 4245921,
     "icon.png": 77883,
-    "jumper_cards.png": 192268,
-    "jumper_classic_parts.txt": 3200,
-    "jumper_classic_spider.obj": 1213634,
-    "jumper_parts.txt": 4427,
-    "jumper_skin.png": 7611328,
-    "jumper_spider.obj": 4345324,
-    "manifest.json": 479,
-    "orbweaver_cards.png": 174178,
-    "orbweaver_parts.txt": 4066,
-    "orbweaver_skin.png": 1006131,
-    "orbweaver_spider.obj": 3669566,
-    "tarantula_burrow.obj": 512745,
-    "tarantula_burrow.png": 546623,
-    "tarantula_burrow.txt": 1238,
-    "tarantula_cards.png": 183769,
-    "tarantula_parts.txt": 5132,
-    "tarantula_skin.png": 6733316,
-    "tarantula_spider.obj": 5115238,
-    "trapdoor_burrow.obj": 712162,
+    "manifest.json": 477,
     "trapdoor_lid_burrow.obj": 435741,
     "trapdoor_lid_burrow.txt": 744,
-    "trapdoor_parts.txt": 3691,
-    "trapdoor_skin.png": 1240954,
-    "trapdoor_spider.obj": 3306612,
     "trapdoor_spots.txt": 3138
   },
   "features": [
@@ -84,8 +65,8 @@
       "pin": false
     },
     "HungToDry.dll": {
-      "sha256": "8dc029c15d5c9c7f98f0285b76a96e3d8abffccd59f3456212409ef88fdef014",
-      "max_bytes": 1537536
+      "sha256": "2c1c0c51b85ca60335620c5258eda770dc7da1cd0be597576a2af2c6681f6e25",
+      "max_bytes": 1539072
     },
     "LICENSE": {
       "pin": false
@@ -99,18 +80,15 @@
     },
     "htd_jumper": {
       "sha256": "482f58a9ad4468e5ffa3e4ddbf1c9c8a4431835cc2d6a83cb5cb35e2241a4ca3",
-      "max_bytes": 4218857,
-      "feature": "jumper"
+      "max_bytes": 4218857
     },
     "htd_ogre": {
       "sha256": "9c1d89fa738cff1864eed8879c17eb5b412ddfaecbf80d9daa4d6a70f13ea496",
-      "max_bytes": 190373,
-      "feature": "ogre"
+      "max_bytes": 190373
     },
     "htd_orbweaver": {
       "sha256": "bd0844ab9dd4f2a53d41c3be5f5e678784867a3643072f37719d0ba365fccaea",
-      "max_bytes": 1658516,
-      "feature": "orbweaver"
+      "max_bytes": 1658516
     },
     "htd_plush": {
       "sha256": "a72b4ab23d36f1438e804c0785ea92c62f6e81f8578646f13114aea1e2237a81",
@@ -122,13 +100,11 @@
     },
     "htd_tarantula": {
       "sha256": "fd5d99225287a5d41af77d19dcf9bb760df00a80f40add5f26d2f569eb9ff280",
-      "max_bytes": 3462212,
-      "feature": "tarantula"
+      "max_bytes": 3462212
     },
     "htd_trapdoor": {
       "sha256": "b1e48c32a96fc5a5b60bbf500046ae1aab984b6669a38f1996ace243bd995280",
-      "max_bytes": 4245921,
-      "feature": "trapdoor"
+      "max_bytes": 4245921
     },
     "icon.png": {
       "pin": false
@@ -138,18 +114,15 @@
     },
     "trapdoor_lid_burrow.obj": {
       "sha256": "625044907357b49fd8996dc8a9b47f0f6a3cf752b9322de68dcf423128579218",
-      "max_bytes": 435741,
-      "feature": "trapdoor"
+      "max_bytes": 435741
     },
     "trapdoor_lid_burrow.txt": {
       "sha256": "357af8ac263698b59b778868d772e918fc1f7dfabbeba9eb74b839d845dc15a0",
-      "max_bytes": 744,
-      "feature": "trapdoor"
+      "max_bytes": 744
     },
     "trapdoor_spots.txt": {
       "sha256": "300cd9431aa7515300c713a90e2d27ac9d0881898b47c26fe29a407bcee87515",
-      "max_bytes": 3138,
-      "feature": "trapdoor"
+      "max_bytes": 3138
     }
   },
   "config": {

@@ -30,7 +30,7 @@ namespace SpiderCocoon
         // Owner, at home, about five times a second. True while it is (or has just gone) down.
         private bool SinkFromGroup()
         {
-            bool seen = GroupInSight();
+            bool seen = GroupInSight() || (Retreating && den != null);   // (or it is mending: the same sink)
             if (seen) sinkUntil = Time.time + SinkStay;
             if (Phase == Attack.Sink)
             {
