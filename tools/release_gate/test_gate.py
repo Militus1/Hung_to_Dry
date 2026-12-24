@@ -99,6 +99,18 @@ class GateTests(unittest.TestCase):
         src = 'Config.Bind(\n "A", "B", 60f,\n "d");\nConfig.Bind("A","C","x,y, z", new ConfigDescription("d", new AcceptableValueRange<int>(0, 6)));'
         self.assertEqual(gate.parse_binds(src), {"A/B": "60", "A/C": "x,y, z"})
 
+    def test_parse_binds_reads_binddoc_and_const_sections(self):
+        src = 'const string s = "J"; Config.BindDoc("A", "B", 1.5f, "t"); c.Bind(s, "C", true, "t"); c.BindDoc<int>("A", "D", 2, "t");'
+        self.assertEqual(gate.parse_binds(src), {"A/B": "1.5", "J/C": "true", "A/D": "2"})
+
+    def test_parse_binds_unknown_section_name_raises(self):
+        with self.assertRaises(ValueError):
+            gate.parse_binds('c.Bind(section, "C", true, "t");')
+
+    def test_no_settings_found_fails(self):
+        r = gate.check({"version": "1", "config": {}}, {}, binds={})
+        self.assertTrue(any("no settings found" in f for f in r.fails))
+
     def test_parse_cfg(self):
         cfg = "[A]\n\n## d\n# Setting type: Single\n# Default value: 60\nB = 45\n"
         self.assertEqual(gate.parse_cfg(cfg), {"A/B": "60"})
