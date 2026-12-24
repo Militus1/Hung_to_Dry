@@ -55,6 +55,12 @@ namespace SpiderCocoon
         private bool Waving(Leg l) { return l.Front && l.Left == WaveLeft && Wave > 0f; }
         internal float TouchW; internal Vector3 TouchTarget; internal bool TouchLeft;   // set by JumpingSpiderTouch.cs: one front leg reaching for a pointing player's fingertip (world)
         private bool Touching(Leg l) { return l.Front && l.Left == TouchLeft && TouchW > 0f; }
+        // where that side's front leg starts (world), for a straight line out along it
+        internal bool Shoulder(bool left, out Vector3 at)
+        {
+            foreach (Leg l in legs) if (l.Front && l.Left == left) { at = l.Coxa.position; return true; }
+            at = Vector3.zero; return false;
+        }
         internal float DanceW, DanceT, Room = 1f; internal byte DanceKind;   // set by SpiderLife
 
         // dancing: how far this leg is off the ground (0..1) and where its foot is held up there
@@ -69,6 +75,13 @@ namespace SpiderCocoon
                 float up = Mathf.Max(0f, Mathf.Sin(two * DanceT) * -side);
                 hold = new Vector3(side * (0.74f + 0.08f * Mathf.Sin(two * 2f * DanceT)), 1.55f * high, 0.86f);
                 return Mathf.Sqrt(up) * DanceW;
+            }
+            if (DanceKind == SpiderDancing.Court)
+            {
+                if (!l.Front) return 0f;                                  // both front legs up and out in a V, waving in turn
+                float wave = Mathf.Sin(two * 2.2f * DanceT + (side > 0f ? 0f : Mathf.PI));
+                hold = new Vector3(side * (0.85f + 0.18f * wave), (1.5f + 0.2f * wave) * high, 0.8f);
+                return DanceW;
             }
             float u = SpiderLife.Shuffle(DanceT);
             if (l.N == 3)
@@ -305,7 +318,7 @@ namespace SpiderCocoon
                 float z = l.N == 1 ? 0.62f : l.N == 2 ? 0.36f : l.N == 3 ? -0.12f : -0.46f;
                 Vector3 hug = new Vector3(Mathf.Sign(l.Toe.x) * x, y, z);
                 if (LatchGrip) hug = model.InverseTransformPoint(LatchFeet[(l.Left ? 0 : 4) + l.N - 1]);   // on the player's own body
-                foot = Vector3.Lerp(foot, hug, l.Front ? LatchW * (1f - ThreatW) : LatchW);   // front legs free for a threat display
+                foot = Vector3.Lerp(foot, hug, l.Front ? LatchW * (1f - Mathf.Max(ThreatW, Touching(l) ? TouchW : 0f)) : LatchW);   // front legs free for a threat display
             }
             if (PerchW > 0f)
             {

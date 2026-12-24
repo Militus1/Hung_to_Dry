@@ -195,6 +195,7 @@ namespace SpiderCocoon
             // under the body when it lies still)
             inSpecialAnimation = isEnemyDead ? rag != null : (InFlight || mood == Mood.Latch || Posed);
             base.Update();
+            LookTick();
             AttackUpdate();
             if (InFlight || mood == Mood.Latch || Posed) return;      // the leap or the ride places and turns it; the other games draw the arc themselves
             if (agent != null) agent.updateRotation = false;
@@ -205,9 +206,12 @@ namespace SpiderCocoon
             else if (mood == Mood.Ready && victim != null) want = victim.transform.position - transform.position;
             else if ((mood == Mood.Coil || (mood == Mood.Stalk && agent != null && agent.velocity.sqrMagnitude < 0.3f)) && prey != null) want = PreyAt(prey) - transform.position;
             else if (mood == Mood.Eat) want = Vector3.zero;
-            else if (mood == Mood.Guard) want = GuardFacing();
+            else if (mood == Mood.Guard) want = medicFor != null ? MedicFacing() : GuardFacing();
+            else if (mood == Mood.Court && suitor != null && !suitor.isEnemyDead) want = suitor.transform.position - transform.position;
             else if (mood == Mood.Jam && jamBox != null) want = jamBox.transform.position - transform.position;
             else if (foe != null && !foe.isEnemyDead) want = SpiderFight.At(foe) - transform.position;   // a tarantula it is squaring up to (JumperTarantulaFight.cs)
+            else if (mood == Mood.Warn && stareAt != null) want = stareAt.transform.position - transform.position;   // (JumpingSpiderWarn.cs)
+            else if (DangerStands) want = dangerAt - transform.position;                    // where one of the crew died (JumpingSpiderDanger.cs)
             else if (CatLooking) want = catAt - transform.position;                          // a meowing cat (JumpingSpiderCats.cs)
             else if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) want = watching.transform.position - transform.position;
             else if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) want = agent.velocity;
@@ -232,7 +236,7 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2) return;
                 using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(32, Unity.Collections.Allocator.Temp))
                 {
-                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y);
+                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y); w.WriteValueSafe(InFacilityOnFoot);
                     nm.CustomMessagingManager.SendNamedMessageToAll(MoveName, w, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
                 }
             }
@@ -243,9 +247,10 @@ namespace SpiderCocoon
         {
             try
             {
-                ulong id; Vector3 p; float yaw; reader.ReadValueSafe(out id); reader.ReadValueSafe(out p); reader.ReadValueSafe(out yaw);
+                ulong id; Vector3 p; float yaw; reader.ReadValueSafe(out id); reader.ReadValueSafe(out p); reader.ReadValueSafe(out yaw); bool inside; reader.ReadValueSafe(out inside);
                 JumpingSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
+                a.onFootInsideTold = inside;
                 a.snaps.Add(new Snap { T = Time.time, P = p, Yaw = yaw });
                 if (a.snaps.Count > 40) a.snaps.RemoveAt(0);
             }
@@ -330,7 +335,7 @@ namespace SpiderCocoon
             if (rag != null && model != null) Destroy(model);       // no longer hung on the enemy, so it would stay behind
             ChuteGone();
             LetBodyGo();
-            try { SpiderFetch.LetGo(this, "gone"); } catch (Exception) { }
+            try { SpiderFetch.LetGo(this, "gone"); TripStop("gone"); } catch (Exception) { }
             base.OnDestroy();
         }
 
@@ -367,7 +372,7 @@ namespace SpiderCocoon
 
         public override void HitEnemy(int force = 1, PlayerControllerB playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
         {
-            if (playerWhoHit == null && Time.time < blastSafeUntil) return;   // leapt clear of a jetpack about to blow (JumpingSpiderLatch.cs)
+            if (playerWhoHit == null && Time.time < blastSafeUntil) { turnedAsideFrame = Time.frameCount; return; }   // leapt clear of a jetpack about to blow (JumpingSpiderLatch.cs)
             if (playerWhoHit != null) { hitFrom = playerWhoHit.transform.position; hitKnown = true; }
             base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
             if (isEnemyDead) return;
@@ -375,18 +380,23 @@ namespace SpiderCocoon
             if (mood == Mood.Latch || mood == Mood.Mount) dislodged = true;
             if (Posed && IsOwner && !AmbushTakesHit()) ComeDown("hit");
             NoDancingAfterHit();
-            if (IsOwner) FetchHit();
+            if (IsOwner) { FetchHit(); TripStop("hit"); }
             Provoke();
             enemyHP -= force;
             if (enemyHP <= 0 && IsOwner) KillEnemyOnOwnerClient();
         }
+
+        private int turnedAsideFrame = -1;
+        // A blow that does nothing must not wound either (BeastBleedCompat.cs). A player's blow has been through HitEnemy by then; a
+        // blast, with no attacker, is asked about before it (seen in game), so while the jumper is safe from blasts no blow wounds it.
+        internal bool BlowTurnedAside { get { return turnedAsideFrame == Time.frameCount || Time.time < blastSafeUntil; } }
 
         private bool deathWatched;
 
         public override void KillEnemy(bool destroy = false)
         {
             bool limp = !isEnemyDead && WillGoLimp(destroy);
-            if (isEnemyDead == false) { if (IsOwner) SpiderFetch.LetGo(this, "killed"); StopAttack(limp); if (IsOwner) SpiderPet.Died(this); }
+            if (isEnemyDead == false) { if (IsOwner) { SpiderFetch.LetGo(this, "killed"); TripStop("killed"); } StopAttack(limp); if (IsOwner) SpiderPet.Died(this); }
             base.KillEnemy(destroy);
             if (limp && !laid && isEnemyDead && model != null)
             {

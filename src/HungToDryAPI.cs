@@ -23,7 +23,7 @@ namespace HungToDry
         public const string PluginGuid = "Militus.HungToDry";
 
         /// <summary>Goes up by one whenever something is added to this API. 1 = the first version, 2 = added Jumper, 3 = added Tarantula.</summary>
-        public const int ApiVersion = 3;
+        public const int ApiVersion = 4;
 
         // ---------------- Queries (true on every player's game) ----------------
 

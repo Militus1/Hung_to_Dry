@@ -58,13 +58,13 @@ namespace SpiderCocoon
 
         internal static void Bind(ConfigFile c)
         {
-            When = c.Bind("Festive", "FestiveHats", FestiveWhen.December,
+            When = c.BindDoc("Festive", "FestiveHats", FestiveWhen.December,
                 "When the five little festive hats (pudding, Santa, elf, reindeer antlers, snowman's top hat) can turn up as scrap: December = only in December (by the host's clock), Always, or Never. Needs DawnLib. Only the host's setting matters.");
-            Rarity = c.Bind("Festive", "FestiveHatRarity", 8,
+            Rarity = c.BindDoc("Festive", "FestiveHatRarity", 8,
                 new ConfigDescription("How often each festive hat turns up as scrap (the game's own scrap rarity; most scrap is between 5 and 100). Only the host's setting matters.", new AcceptableValueRange<int>(1, 100)));
-            Wear = c.Bind("Festive", "StowawayWearsHats", true,
+            Wear = c.BindDoc("Festive", "StowawayWearsHats", true,
                 "A jumping spider that has stowed away on the ship takes a festive hat dropped in the ship and wears it. Only the host's setting matters.");
-            SwapCooldown = c.Bind("Festive", "HatSwapCooldown", 60,
+            SwapCooldown = c.BindDoc("Festive", "HatSwapCooldown", 60,
                 new ConfigDescription("Seconds a stowaway keeps the hat it just put on before it will swap it for another hat dropped in the ship. Only the host's setting matters.", new AcceptableValueRange<int>(0, 600)));
         }
 
@@ -289,6 +289,9 @@ namespace SpiderCocoon
         }
 
         internal static bool IsWorn(GrabbableObject g) { return g != null && g == worn; }
+
+        // the name of the hat on its head ("" = none); the terminal's BOB page shows it
+        internal static string WornName { get { HatKind k = KindOf(worn); return k == HatKind.None ? "" : FestiveHats.NameOf(k); } }
 
         // the worn hat on the jumper's head, showing as much as the jumper does
         internal static void Place()

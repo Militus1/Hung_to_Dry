@@ -40,13 +40,13 @@ namespace SpiderCocoon
             return ModThreats.Is(e.enemyType);
         }
 
-        private EnemyAI NearestThreat(float range)
+        private EnemyAI NearestThreat(float range, bool warnFirst = false)
         {
             EnemyAI best = null; float bd = range;
             if (RoundManager.Instance == null) return null;
             foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
             {
-                if (!IsThreat(e)) continue;
+                if (!IsThreat(e) || (warnFirst && Warnable(e))) continue;   // a feiopar stalking the favourite: warned of, not hidden from
                 // only one on its own side of the facility doors: with StarlancerAIFix an outdoor creature that spawns indoors
                 // stays there, and one in the rooms below is no threat however near it is through the floor
                 if (e.isOutside != isOutside) continue;
@@ -97,11 +97,11 @@ namespace SpiderCocoon
                 return true;
             }
             // anything calm it is doing on the ground: look out for them now and then
-            bool free = mood == Mood.Calm || mood == Mood.Greet || mood == Mood.Annoyed || mood == Mood.Help || mood == Mood.Stalk || InDance;
+            bool free = mood == Mood.Calm || mood == Mood.Greet || mood == Mood.Annoyed || mood == Mood.Help || mood == Mood.Stalk || mood == Mood.Warn || InDance;
             if (!free || Time.time < nextThreatLook) return false;
             nextThreatLook = Time.time + 0.5f;
-            EnemyAI th = NearestThreat(ThreatRange);
-            if (th == null) return false;
+            EnemyAI th = NearestThreat(ThreatRange, true);
+            if (th == null || NetFirst(th)) return false;   // a charged net goes first (JumpingSpiderNet.cs)
             StartHiding(th);
             return true;
         }

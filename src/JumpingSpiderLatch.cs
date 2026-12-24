@@ -120,7 +120,13 @@ namespace SpiderCocoon
 
         private void ReadyUpdate()
         {
-            if (!Fair(victim) || stunNormalizedTimer > 0f || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2f) { watching = null; SetMood(Mood.Calm); return; }
+            // (a ward remount inside the facility: Fair() is false for a rider in there, which dropped him back to Calm every time - 22 Dec round 8)
+            bool ok = Fair(victim) || (Time.time < wardRemountUntil && StaysOnInside(victim));
+            if (!ok || stunNormalizedTimer > 0f || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2f)
+            {
+                if (Time.time < wardRemountUntil) Plugin.Dbg("[BOBWARD] remount given up (fair " + ok + ", " + Vector3.Distance(victim.transform.position, transform.position).ToString("0.0") + " m).");
+                watching = null; SetMood(Mood.Calm); return;
+            }
             Vector3 to = victim.transform.position - transform.position; to.y = 0f;
             // wait at least ReadySeconds; then leap once it faces the player (within 12 degrees), or at 2 s whichever way it faces
             if (Time.time - moodAt < ReadySeconds || (Time.time - moodAt < 2f && Vector3.Angle(transform.forward, to) > 12f)) return;
@@ -155,6 +161,9 @@ namespace SpiderCocoon
             PlayerControllerB p = victim;
             if (Outdoors(p)) riderOutside = p.transform.position;
             if (p != null && p.isPlayerControlled && !p.isPlayerDead && Time.deltaTime > 0f) { riderVel = Vector3.Lerp(riderVel, (p.transform.position - riderLast) / Time.deltaTime, 0.3f); riderLast = p.transform.position; }
+            // carried in or out on a head, no door crossing of its own runs: it is outside or not as its rider is (only the named one
+            // stays on inside; the others get off still outside)
+            if (p != null && p.isPlayerControlled && !p.isPlayerDead && isOutside == p.isInsideFactory && (!p.isInsideFactory || StaysOnInside(p))) SetEnemyOutside(!p.isInsideFactory);
             if (rescueState != 0) { RescueRide(); return; }                    // on the head of someone he is rescuing: he holds on until they are down
             bool air = !beamed && p != null && p.isPlayerControlled && !p.isPlayerDead && Outdoors(p) && Airborne(p);   // beamed aboard: the host's copy of them may hang off the ship
             if (air) airAt = Time.time;
@@ -200,7 +209,12 @@ namespace SpiderCocoon
             // gone into the facility or the ship (which moves them at once): get off where they were, not where they are now
             if (victim != null && !Outdoors(victim)) { pp = riderOutside; from = riderOutside + Vector3.up * 1.7f; transform.position = from; }
             Vector3 back = victim != null ? -victim.transform.forward : -transform.forward; back.y = 0f;
-            Vector3 to = BelowRider(pp + back.normalized * 1.8f);
+            Vector3 to = BelowRider(pp + back.normalized * 1.8f), riderMesh;
+            if (RiderMesh(pp, out riderMesh) && !Joined(to, riderMesh))
+            {
+                to = BesideRider(pp, riderMesh, back);
+                Plugin.Dbg("Jumping Spider: the spot behind them is cut off from where they stand, so it gets off beside them at " + to.ToString("F1") + ".");
+            }
             StartExit(from, to, 0.5f, 0.6f);
             if (dislodged) { fleeUntil = Time.time + 5f; fleeFrom = pp; }
             Plugin.Dbg("Jumping Spider: gets off (" + why + ").");
@@ -231,7 +245,8 @@ namespace SpiderCocoon
             }
             ignored = victim; ignoreSince = Time.time;
             if (UnityEngine.Random.value < ClimbChance && TryClimb()) { Plugin.Dbg("Jumping Spider: jumps off the player into a tree."); return; }
-            Vector3 to = Vector3.zero; bool found = false; float best = -1f;
+            Vector3 to = Vector3.zero, riderMesh; bool found = false; float best = -1f;
+            bool onMesh = RiderMesh(pp, out riderMesh); int joinChecks = 0;      // (a rider on no mesh: nothing to join, as before)
             if (allAINodes != null)
                 for (int tries = 0; tries < 60; tries++)
                 {
@@ -242,12 +257,22 @@ namespace SpiderCocoon
                     float d = Vector3.Distance(from, h.position);
                     if (d < 5f || d > 13f || Vector3.Distance(pp, h.position) < 3f || !ArcClear(from, h.position, 1.8f + 0.18f * d)) continue;
                     float score = UnityEngine.Random.value;
-                    if (score > best) { best = score; to = h.position; found = true; }
+                    if (score <= best) continue;
+                    // only a spot that would win is checked, and only so many nodes: a walking-way search each is not free
+                    if (onMesh && joinChecks++ >= MaxJoinChecks) break;
+                    if (onMesh && !Joined(h.position, riderMesh)) continue;
+                    best = score; to = h.position; found = true;
                 }
-            if (!found) to = BelowRider(pp + Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward * 6f);
+            bool landed = found;
+            for (int tries = 0; tries < 5 && !landed; tries++)
+            {
+                to = BelowRider(pp + Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward * 6f);
+                landed = !onMesh || Joined(to, riderMesh);
+            }
+            if (!landed) to = BesideRider(pp, riderMesh, -victim.transform.forward);
             float len = Vector3.Distance(from, to);
             StartExit(from, to, Mathf.Clamp(len / LeapSpeed, 0.6f, 1.1f), 1.8f + 0.18f * len);     // pushes off high and comes down on the spot
-            Plugin.Dbg("Jumping Spider: jumps off to " + (found ? "an AI node" : "the ground") + " " + len.ToString("0.0") + " m away.");
+            Plugin.Dbg("Jumping Spider: jumps off to " + (found ? "an AI node" : !landed ? "beside them (nowhere else joins where they stand)" : "the ground") + " " + len.ToString("0.0") + " m away.");
         }
 
         // Host, while flying with a jetpack on: is the player about to crash (and the jetpack to blow up with them)? The game kills a jetpack
@@ -275,6 +300,39 @@ namespace SpiderCocoon
             Plugin.Dbg("Jumping Spider: leaps to safety off a jetpack (" + why + "), " + Vector3.Distance(from, to).ToString("0.0") + " m.");
         }
 
+        // Getting off must not strand it: a landing spot has to join, by a walking way, the ground its rider stands on (it once came down
+        // beside a raised walkway with no way back up, and could not reach them when they were hurt).
+        private const int MaxJoinChecks = 8;
+        private static NavMeshPath joinPath;
+
+        // the walkable ground the rider stands on, if any
+        private bool RiderMesh(Vector3 rider, out Vector3 on)
+        {
+            NavMeshHit h; bool found = NavMesh.SamplePosition(rider, out h, 2f, agent.areaMask);
+            on = found ? h.position : rider;
+            return found;
+        }
+
+        private bool Joined(Vector3 spot, Vector3 riderMesh)
+        {
+            NavMeshHit h;
+            if (joinPath == null) joinPath = new NavMeshPath();
+            return NavMesh.SamplePosition(spot, out h, 2f, agent.areaMask) && NavMesh.CalculatePath(h.position, riderMesh, agent.areaMask, joinPath)
+                && joinPath.status == NavMeshPathStatus.PathComplete;
+        }
+
+        // 1.8 m from the rider on their own ground: 'toward' first, then round the compass; failing all, at their feet
+        private Vector3 BesideRider(Vector3 rider, Vector3 riderMesh, Vector3 toward)
+        {
+            toward.y = 0f; toward = toward.sqrMagnitude > 0.001f ? toward.normalized : Vector3.forward;
+            for (int i = 0; i < 8; i++)
+            {
+                NavMeshHit h;
+                if (NavMesh.SamplePosition(rider + Quaternion.Euler(0f, 45f * i, 0f) * toward * 1.8f, out h, 1f, agent.areaMask) && Joined(h.position, riderMesh)) return h.position;
+            }
+            return riderMesh;
+        }
+
         // Ground below a spot by the player, who may be high up (a jetpack): straight down to what is there, then the nearest walkable
         // ground to that. (Looking for the navigation mesh only near the player found nothing high up, and it landed on thin air.)
         private Vector3 BelowRider(Vector3 at)
@@ -298,6 +356,8 @@ namespace SpiderCocoon
         private void LatchDraw()
         {
             RescueSlow();
+            Lasso.Tick();
+            SpiderMedic.Tick();
             ChuteDraw();
             if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !(Outdoors(victim) || SpiderPet.Is(this))) { stareW = 0f; if (legs != null) legs.LatchGrip = false; return; }
             hunker = Mathf.MoveTowards(hunker, JetOn(victim) ? 1f : 0f, Time.deltaTime * 2.5f);
@@ -316,17 +376,32 @@ namespace SpiderCocoon
         internal static float GripHelmet = 0.17f, GripHelmetUp = 0.22f, GripNeck = 0.19f, GripShoulderUp = 0.1f;
         internal static float GripTankBack = 0.34f, GripTankDown = 0.32f, GripTankSide = 0.12f;   // the tank's face, from the chest bone (spine.003)
         internal static float CrouchSide = 0.3f, CrouchUp = 0.05f, CrouchBack = 0.2f, CrouchNeck = 0.42f;   // the two front pairs, on a crouched rider's own screen
-        internal static bool GripPoints(PlayerControllerB p, Vector3[] into, float hunker = 0f)
+        // Player-model bones for GripPoints: reading .bones and each bone's .name makes new garbage on every call.
+        private sealed class GripBones { public Transform Root, Chest, ArmL, ArmR; }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SkinnedMeshRenderer, GripBones> gripBones
+            = new System.Runtime.CompilerServices.ConditionalWeakTable<SkinnedMeshRenderer, GripBones>();
+
+        private static GripBones BonesOf(SkinnedMeshRenderer model)
         {
-            if (p == null || p.thisPlayerModel == null || into == null || into.Length < 8) return false;
-            Transform head = p.playerGlobalHead, chest = null, armL = null, armR = null;
-            Transform[] bones = p.thisPlayerModel.bones;
+            GripBones g = gripBones.GetOrCreateValue(model);
+            if (g.Chest != null && g.ArmL != null && g.ArmR != null && g.Root == model.rootBone) return g;
+            g.Root = model.rootBone; g.Chest = null; g.ArmL = null; g.ArmR = null;
+            Transform[] bones = model.bones;
             if (bones != null)
                 foreach (Transform b in bones)
                 {
                     if (b == null) continue;
-                    if (b.name == "spine.003") chest = b; else if (b.name == "arm.L_upper") armL = b; else if (b.name == "arm.R_upper") armR = b;
+                    string n = b.name;
+                    if (n == "spine.003") g.Chest = b; else if (n == "arm.L_upper") g.ArmL = b; else if (n == "arm.R_upper") g.ArmR = b;
                 }
+            return g;
+        }
+
+        internal static bool GripPoints(PlayerControllerB p, Vector3[] into, float hunker = 0f)
+        {
+            if (p == null || p.thisPlayerModel == null || into == null || into.Length < 8) return false;
+            GripBones gb = BonesOf(p.thisPlayerModel);
+            Transform head = p.playerGlobalHead, chest = gb.Chest, armL = gb.ArmL, armR = gb.ArmR;
             if (head == null || chest == null || armL == null || armR == null) return false;
             Vector3 right = p.transform.right, fwd = p.transform.forward, up = p.transform.up;
             float hug = 1f - HunkerGrip * hunker;   // flying: the feet in tight

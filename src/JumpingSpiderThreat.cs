@@ -17,7 +17,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> On;
         internal static void Bind(ConfigFile c)
         {
-            On = c.Bind("Jumping", "JumpingSpiderThreatDisplay", true,
+            On = c.BindDoc("Jumping", "JumpingSpiderThreatDisplay", true,
                 "A jumping spider rushed by a lone player rears up in a threat display (front legs high and spread, fangs out). If they back off it calms down; if they keep coming it lunges at them as a warning (it stops short). Rushed with other crew close by, it leaps up somewhere high and watches them instead. The named spider never does it. Only the host's setting matters.");
         }
         internal static bool Enabled { get { return On == null || On.Value; } }

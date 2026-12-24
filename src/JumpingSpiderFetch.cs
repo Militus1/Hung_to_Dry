@@ -21,10 +21,13 @@ namespace SpiderCocoon
         // treats given to this named spider (host; saved beside its favourite). Each step: treats needed, how much of
         // the watching is left, extra fetches a day
         internal static int Treats;
+        internal static int Pats;                      // times petted for scrap it brought back (host; saved with Treats)
+        private const int KeepRewards = 3;             // this many treats and pets together: it remembers the lesson for good
+        private static int Rewards { get { return (TreatsTeach == null || TreatsTeach.Value ? Treats : 0) + (PraiseRemembers == null || PraiseRemembers.Value ? Pats : 0); } }
         private static readonly int[] StepAt = { 0, 1, 3, 6, 10 };
         private static readonly float[] StepWatch = { 1f, 2f / 3f, 1f / 3f, 1f / 6f, 0f };
         private static readonly int[] StepExtra = { 0, 0, 0, 1, 2 };
-        private const int RememberStep = 2;   // from here on, a lesson once learned is kept overnight
+        private const int RememberStep = 2;   // (3 treats)
 
         // tuning, live with the kit (host)
         internal static float WatchRange = 15f;        // how near a crewmate carrying scrap must be for it to count as watching
@@ -46,6 +49,7 @@ namespace SpiderCocoon
         internal static int Extra;                     // more fetches allowed today, earned by being petted for one
         internal static bool Remembers;                // petted today: it keeps the lesson overnight
         private static bool orbitDone;
+        private static bool held;                      // petted yesterday: it still has the lesson today, and only today
         private static int saidLearned;
         internal static readonly HashSet<ulong> Tried = new HashSet<ulong>();
         internal static readonly Dictionary<ulong, float> NotYet = new Dictionary<ulong, float>();   // no way there just now: not before this time
@@ -58,21 +62,30 @@ namespace SpiderCocoon
         internal static bool OnProp { get { return Item != null && carrierId == AtProp; } }
         internal static bool Carrying(JumpingSpiderAI s) { return Item != null && s != null && s.NetworkObject != null && carrierId == s.NetworkObjectId; }
 
+        // the BOB page (BobLearnt.cs, host). null = fetching is off
+        internal static List<string> PageLines()
+        {
+            if ((On != null && !On.Value) || DayLimit == 0) return null;
+            var lines = new List<string>();
+            if (SpiderPet.Named && !StillLearning) lines.Add("Bringing scrap to the ship");
+            return lines;
+        }
+
         internal static void Bind(ConfigFile c)
         {
-            On = c.Bind("Jumping", "PetFetchesScrap", true,
-                "The crew's named jumping spider watches the crew carrying scrap about, and once it has watched long enough it brings a small piece of scrap it finds lying outside back to the ship, leaving it by its spot under the desk (it counts as collected). Only the host's setting matters.");
-            LearnFor = c.Bind("Jumping", "PetFetchLearnSeconds", 60,
-                new ConfigDescription("Seconds in a day the named spider must spend near a crewmate who is carrying scrap (within sight) before it starts fetching. It forgets again overnight (but see PetTreatsTeach). Only the host's setting matters.", new AcceptableValueRange<int>(0, 900)));
-            PerDay = c.Bind("Jumping", "PetFetchesPerDay", 1,
+            On = c.BindDoc("Jumping", "PetFetchesScrap", true,
+                "A jumping spider that has become one of the crew may learn a trick or two from watching you work. Only the host's setting matters.");
+            LearnFor = c.BindDoc("Jumping", "PetFetchLearnSeconds", 60,
+                new ConfigDescription("How long it has to watch before it learns (0 to 900 seconds). Only the host's setting matters.", new AcceptableValueRange<int>(0, 900)));
+            PerDay = c.BindDoc("Jumping", "PetFetchesPerDay", 1,
                 new ConfigDescription("Most pieces of scrap the named spider brings back in one day. Only the host's setting matters.", new AcceptableValueRange<int>(0, 10)));
-            PraiseBonus = c.Bind("Jumping", "PetFetchPraiseBonus", 1,
+            PraiseBonus = c.BindDoc("Jumping", "PetFetchPraiseBonus", 1,
                 new ConfigDescription("After the named spider brings scrap back it waits by it for a moment, and a crewmate can pet it (E). Each time it is petted for that it may fetch this many more times that day. Only the host's setting matters.", new AcceptableValueRange<int>(0, 5)));
-            PraiseRemembers = c.Bind("Jumping", "PetFetchPraiseRemembers", true,
-                "A named spider that was petted for bringing scrap back remembers the lesson overnight, so the next day it fetches without watching the crew first (pet it again that day to keep it). Only the host's setting matters.");
-            TreatsTeach = c.Bind("Jumping", "PetTreatsTeach", true,
-                "Treats given to the named spider make it learn fetching faster, for as long as it lives: after 1 treat it needs two thirds of the watching, after 3 a third (and it remembers overnight), after 6 a sixth (and it brings one more piece a day), after 10 none at all (and two more a day). Only the host's setting matters.");
-            MaxPounds = c.Bind("Jumping", "PetFetchMaxWeight", 20,
+            PraiseRemembers = c.BindDoc("Jumping", "PetFetchPraiseRemembers", true,
+                "A spider that was praised remembers it the next day. Only the host's setting matters.");
+            TreatsTeach = c.BindDoc("Jumping", "PetTreatsTeach", true,
+                "Treats make the named spider a quicker learner, for as long as it lives. Only the host's setting matters.");
+            MaxPounds = c.BindDoc("Jumping", "PetFetchMaxWeight", 20,
                 new ConfigDescription("Heaviest scrap (in pounds, as the game shows it) the named spider will carry. Two-handed scrap is never carried. Only the host's setting matters.", new AcceptableValueRange<int>(0, 100)));
         }
 
@@ -88,22 +101,36 @@ namespace SpiderCocoon
         }
         private static float Need { get { return (LearnFor != null ? LearnFor.Value : 60) * StepWatch[Step]; } }
         private static int DayLimit { get { int n = PerDay != null ? PerDay.Value : 1; return n > 0 ? n + StepExtra[Step] : 0; } }
-        internal static bool KeepsLesson { get { return Step >= RememberStep && Learned >= Need; } }
+        internal static bool KeepsLesson { get { return Rewards >= KeepRewards && Learned >= Need; } }
 
         // host: it has learned this before (from the save)
         internal static void Recall() { Learned = Need; saidLearned = 99; }
+
+        // the overnight memory in the save: 1 = petted today, 2 = petted yesterday; 0 = none
+        internal static int Overnight { get { return PraiseRemembers != null && !PraiseRemembers.Value ? 0 : Remembers ? 1 : held ? 2 : 0; } }
+        internal static void RecallOvernight(int v)
+        {
+            if (v != 1 && v != 2) return;
+            Remembers = v == 1; held = v == 2;
+            Recall();
+        }
+        internal static void ForgetRewards() { Treats = 0; Pats = 0; Remembers = false; held = false; }
+
+        private static void SayKept() { Net.Chat(SpiderPet.Name + " will now remember how to fetch for good."); }
 
         // host: a crewmate's gift was taken in: one more treat, and say so if that teaches it something
         internal static void Treated()
         {
             int before = Step;
+            int had = Rewards;
             Treats++;
             Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " has had " + Treats + " treat(s).");
             int step = Step;
-            if (step == before || (On != null && !On.Value) || DayLimit == 0) return;
+            if ((On != null && !On.Value) || DayLimit == 0) return;
+            if (had < KeepRewards && Rewards >= KeepRewards) SayKept();
+            if (step == before || step == RememberStep) return;     // (step 2 is covered by the line above)
             string news;
             if (step == 1) news = " picks things up quicker now.";
-            else if (step == RememberStep) news = " will now remember how to fetch overnight.";
             else if (step < StepAt.Length - 1) news = " will now bring back up to " + DayLimit + " things a day.";
             else news = " no longer needs to watch anyone, and may bring back " + DayLimit + " things a day.";
             Net.Chat(SpiderPet.Name + news);
@@ -140,6 +167,7 @@ namespace SpiderCocoon
                 bool keep = (Remembers && (PraiseRemembers == null || PraiseRemembers.Value)) || KeepsLesson;
                 if (Learned > 0f || Delivered > 0 || Tried.Count > 0 || Extra > 0)
                     Plugin.Dbg(keep ? "Jumping Spider: back in orbit; the named spider remembers the lesson." : "Jumping Spider: back in orbit; the named spider forgets what it learned today.");
+                held = Remembers && (PraiseRemembers == null || PraiseRemembers.Value);
                 Learned = keep ? Need : 0f; saidLearned = keep ? 99 : 0;
                 Delivered = 0; Extra = 0; Remembers = false; Tried.Clear(); NotYet.Clear();
             }
@@ -224,6 +252,7 @@ namespace SpiderCocoon
             {
                 Delivered++;
                 Stats.Count("bob_fetch");
+                HungToDry.HungToDryAPI.Jumper.FetchDelivered(g);
                 Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " left the " + g.itemProperties.itemName + " in the ship (" + Delivered + " today).");
             }
             else Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " put the " + g.itemProperties.itemName + " down.");
@@ -349,10 +378,14 @@ namespace SpiderCocoon
         {
             Extra += PraiseBonus != null ? PraiseBonus.Value : 1;
             Remembers = true;
+            int had = Rewards;
+            Pats++;
+            Plugin.Dbg("[HTD-FETCH] petted for scrap: pets " + Pats + ", treats " + Treats + ", " + Rewards + "/" + KeepRewards + " to remember for good.");
+            if (had < KeepRewards && Rewards >= KeepRewards) SayKept();
             Plugin.Dbg("Jumping Spider: " + who + " petted " + SpiderPet.Name + " for fetching; it may fetch " + Extra + " more time(s) today" + (PraiseRemembers == null || PraiseRemembers.Value ? " and will remember the lesson." : "."));
         }
 
-        internal static void Reset() { Extra = 0; Remembers = false; orbitDone = false; Item = null; itemId = 0; carrierId = 0; Learned = 0f; Delivered = 0; saidLearned = 0; Tried.Clear(); NotYet.Clear(); }
+        internal static void Reset() { Extra = 0; Remembers = false; held = false; orbitDone = true; Item = null; itemId = 0; carrierId = 0; Learned = 0f; Delivered = 0; saidLearned = 0; Tried.Clear(); NotYet.Clear(); }
 
         internal static string Report()
         {
@@ -520,10 +553,11 @@ namespace SpiderCocoon
             bool now = studying != null && Time.time < studyUntil && mood == Mood.Calm && fetchStep == FetchStep.None && !Recalled && !stowed && !isEnemyDead && SpiderPet.Is(this);
             if (!now) studying = null;
             now |= CatLooking && !isEnemyDead && mood == Mood.Calm;        // looking at a meowing cat: the same head tilt (JumpingSpiderCats.cs)
+            now |= Time.time < schoolUntil && !isEnemyDead && mood == Mood.Calm;   // watching the crew to learn (JumpingSpiderSchool.cs)
             if (now != studyShown)
             {
                 studyShown = now; studySendAt = 0f;
-                Plugin.Dbg(now ? "Jumping Spider: " + SpiderPet.Name + " stops to study how the crew carry scrap (head tilted)." : "Jumping Spider: " + SpiderPet.Name + " stops studying.");
+                Plugin.Dbg(now ? "Jumping Spider: " + SpiderPet.Name + " stops to study the crew (head tilted)." : "Jumping Spider: " + SpiderPet.Name + " stops studying.");
             }
             if (life != null) life.Study = studyShown;
             if ((studyShown || studySendAt == 0f) && Time.time >= studySendAt) { studySendAt = Time.time + 1f; SendStudy(); }

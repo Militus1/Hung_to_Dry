@@ -36,6 +36,11 @@ namespace SpiderCocoon
 
         // host: moons he has been with the crew (kept with the save)
         internal static int Moons;
+        private static int brought;                 // host: finds ever carried home for the den, the latest 16 of which show (kept with the save)
+        private static ConfigEntry<int> trips;
+        internal static int Trips { get { return AfterMoons.Value <= 0 ? 0 : trips.Value; } }
+        // the number of finds so far (the den shows the latest 16): what he has brought, or with trips off a few more after every moon as before
+        private static int FindCount { get { return Trips > 0 ? brought : Mathf.Min(DebrisMost, Moons * DebrisPerMoon); } }
         private static bool outToday;
 
         private static GameObject prop;             // the drawn hammock (every game)
@@ -43,13 +48,16 @@ namespace SpiderCocoon
         private static Transform drawnOn;
         private static float drawnBuilt = -1f;
         private static int drawnFinds;
+        private static bool drawnShut;              // the den's way in is webbed shut
         private static float nextSend;
         private static bool sentOne;
 
         internal static void Bind(ConfigFile c)
         {
-            AfterMoons = c.Bind("Jumping", "PetHammockAfterMoons", 3,
-                new ConfigDescription("After this many moons with the crew, the named jumping spider spins itself a silk hammock in a corner of the ship and rests there between landings (0 = never). Only the host's setting matters.", new AcceptableValueRange<int>(0, 30)));
+            AfterMoons = c.BindDoc("Jumping", "PetHammockAfterMoons", 3,
+                new ConfigDescription("After this many moons with the crew, the named jumping spider has finished its home and rests there between landings: a funnel web under the lever desk on the plain ship, or a silk hammock in a corner with Wider Ship or 2 Story Ship (0 = never). Only the host's setting matters.", new AcceptableValueRange<int>(0, 30)));
+            trips = c.BindDoc("Jumping", "PetDenTripsPerLanding", 3,
+                new ConfigDescription("How many times each landing the named jumping spider carries a leaf, grass stem, twig or pebble home to the ship. On the plain ship each one is added to his den (0 = no trips; the den then gains finds by itself after each moon). Only the host's setting matters.", new AcceptableValueRange<int>(0, 10)));
         }
 
         // there is one to show (a host that switched it off keeps what is saved, but shows nothing)
@@ -88,7 +96,7 @@ namespace SpiderCocoon
         // another game session, a reset, or the spider is gone
         internal static void Reset()
         {
-            Has = false; Built = 0f; Gathered = 0; OnBed = false; Moons = 0; TornAt = -1; outToday = false;
+            Has = false; Built = 0f; Gathered = 0; OnBed = false; brought = 0; Moons = 0; TornAt = -1; outToday = false;
             Remove();
         }
 
@@ -97,8 +105,10 @@ namespace SpiderCocoon
         {
             var sb = new System.Text.StringBuilder();
             sb.Append(Moons).Append(';').Append(Has ? 1 : 0).Append(';').Append(Built >= 1f ? 1 : 0).Append(';').Append(OnBed ? 1 : 0);
+            // (brought goes last, so a save from before den trips still reads)
             foreach (Vector3 p in new[] { corner, u, v, foot })
                 foreach (float f in new[] { p.x, p.y, p.z }) sb.Append(';').Append(f.ToString("R", CultureInfo.InvariantCulture));
+            sb.Append(';').Append(brought);
             return sb.ToString();
         }
 
@@ -106,10 +116,12 @@ namespace SpiderCocoon
         {
             string[] s = (blob ?? "").Split(';');
             const int Fields = 4 + 4 * 3;            // moons, has, built, on the bed, then corner/u/v/foot
-            if (s.Length != Fields) return;
-            var f = new float[Fields];
-            for (int k = 0; k < Fields; k++) if (!float.TryParse(s[k], NumberStyles.Float, CultureInfo.InvariantCulture, out f[k])) return;
-            Moons = (int)f[0]; Has = f[1] > 0f; Built = f[2] > 0f ? 1f : Den && f[1] > 0f ? DenSoFar(Moons) : 0f; Gathered = Moons; OnBed = f[3] > 0f;
+            if (s.Length != Fields && s.Length != Fields + 1) return;
+            var f = new float[s.Length];
+            for (int k = 0; k < s.Length; k++) if (!float.TryParse(s[k], NumberStyles.Float, CultureInfo.InvariantCulture, out f[k])) return;
+            Moons = (int)f[0]; Has = f[1] > 0f; Built = f[2] > 0f ? 1f : Den && f[1] > 0f ? DenSoFar(Moons) : 0f; OnBed = f[3] > 0f;
+            brought = s.Length > Fields ? (int)f[Fields] : Mathf.Min(DebrisMost, Moons * DebrisPerMoon);      // an older save keeps the finds its den already had
+            Gathered = FindCount;
             corner = new Vector3(f[4], f[5], f[6]); u = new Vector3(f[7], f[8], f[9]); v = new Vector3(f[10], f[11], f[12]); foot = new Vector3(f[13], f[14], f[15]);
         }
 
@@ -120,8 +132,18 @@ namespace SpiderCocoon
             if (outToday && s.inShipPhase)
             {
                 outToday = false;
-                if (withCrew) { Moons++; Plugin.Dbg("Hammock: " + Moons + " moons with the crew."); }
+                if (withCrew) { Moons++; SpiderSchool.Moon(); Plugin.Dbg("Hammock: " + Moons + " moons with the crew."); }
             }
+        }
+
+        // host: the number of the piece he picks up next (on a full den it takes the oldest one's place)
+        internal static int NextFind() { return brought; }
+
+        internal static void Brought(int find)
+        {
+            brought++;
+            Gathered = FindCount;
+            Plugin.Dbg("Hammock: find " + find + " is home, " + brought + " brought so far.");
         }
 
         private static int Mask { get { return StartOfRound.Instance.collidersAndRoomMaskAndDefault; } }
@@ -289,18 +311,18 @@ namespace SpiderCocoon
         {
             Transform ship = Stowaway.Ship;
             if (!Shown || Built <= 0f || ship == null) { Remove(); return; }
-            if (prop != null && drawnOn == ship && drawnCorner == corner && Mathf.Abs(Built - drawnBuilt) < 0.02f && drawnFinds == Gathered && (Built < 1f || drawnBuilt >= 1f)) return;
+            if (prop != null && drawnOn == ship && drawnCorner == corner && Mathf.Abs(Built - drawnBuilt) < 0.02f && drawnFinds == Gathered && drawnShut == Stowaway.DenShut && (Built < 1f || drawnBuilt >= 1f)) return;
             Remove();
             Material silk = Silk();
             if (silk == null) return;
-            drawnCorner = corner; drawnOn = ship; drawnBuilt = Built; drawnFinds = Gathered;
+            drawnCorner = corner; drawnOn = ship; drawnBuilt = Built; drawnFinds = Gathered; drawnShut = Stowaway.DenShut;
             prop = new GameObject("HungToDry_Hammock");
             prop.transform.SetParent(ship, false);
             if (Den)
             {
                 // drawn in the ship's own axes, from his spot
                 prop.transform.localPosition = Stowaway.Corner();
-                DrawDen(silk, Mathf.Clamp01(Built));
+                DrawDen(silk, Mathf.Clamp01(Built), drawnShut);
                 return;
             }
             Fit();
@@ -420,7 +442,7 @@ namespace SpiderCocoon
             if (silkCache != null || silkLooked) return silkCache;
             silkLooked = true;
             EnemyType bunker = BunkerSpiderType.Get();
-            foreach (EnemyType t in bunker != null ? new[] { bunker } : Resources.FindObjectsOfTypeAll<EnemyType>())
+            foreach (EnemyType t in bunker != null ? new[] { bunker } : System.Array.Empty<EnemyType>())
             {
                 SandSpiderAI spider = t != null && t.enemyPrefab != null ? t.enemyPrefab.GetComponentInChildren<SandSpiderAI>() : null;
                 if (spider == null || spider.hangBodyPhysicsPrefab == null) continue;
@@ -496,6 +518,8 @@ namespace SpiderCocoon
         // ---- the den's way in and out ----
         private const float MouthOut = 1.1f;                    // where he turns round: this far out in front of his spot, clear of the web
         private const float TurnTime = 1.7f;                    // long enough to swing right round
+        private const byte RoamDoorstep = 9;                    // one more trip kind: out to the mouth to greet (8 is RoamFeast)
+        private const float DoorstepTime = 4f, DoorwayClear = 0.7f;
         private static Vector3 DenMouth { get { return Corner() + Vector3.left * MouthOut; } }   // ship's own
         private static bool AtDenMouth(Vector3 p) { return (p - DenMouth).sqrMagnitude < 0.01f; }
 
@@ -517,6 +541,36 @@ namespace SpiderCocoon
                 w.Add(home); a.Add(0f);                                                       // and back in
             }
             world = w.ToArray(); legArcs = a.ToArray();
+        }
+
+        // Host: loafing in the finished den swallows his greeting, so he steps out to the mouth for it, waves, and backs in again.
+        // Not with somebody standing in the doorway.
+        private static void GreetAtDoor(StartOfRound s)
+        {
+            if (!Denned || s.shipIsLeaving || fetchDone != null) return;
+            Vector3 home = Ship.TransformPoint(Corner()), mouth = Ship.TransformPoint(DenMouth);
+            foreach (PlayerControllerB p in s.allPlayerScripts)
+                if (p != null && p.isPlayerControlled && !p.isPlayerDead && Vector3.ProjectOnPlane(p.transform.position - mouth, Ship.up).sqrMagnitude < DoorwayClear * DoorwayClear) return;
+            roamKind = RoamDoorstep; roamWho = NoRider;
+            SetPath(State.Roam, new[] { home, mouth, mouth + Ship.up * 0.001f, home }, new[] { 0f, -DoorstepTime, 0f });
+            Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " steps out of the den to say hello.");
+        }
+
+        // the den's way in is webbed shut while he sulks at home
+        internal static bool DenShut { get { return Denned && Sulking; } }
+
+        // every game: while the way in is webbed shut, his prompt sits on the doorway, so looking at it says he is sulking
+        private static void DoorwayPrompt()
+        {
+            bool shut = DenShut;
+            Transform t = trigger.transform;
+            if (shut) t.SetPositionAndRotation(Ship.TransformPoint(Corner() + DoorwayAt), Ship.rotation);
+            else { t.localPosition = PromptAt; t.localRotation = Quaternion.identity; }
+            trigger.GetComponent<BoxCollider>().size = shut ? DoorwaySize / Size : PromptSize;   // (the prop is drawn at Size under the desk)
+            if (!shut) return;
+            string sulking = SpiderPet.Name + " is sulking";
+            trigger.hoverTip = sulking + "\n" + trigger.hoverTip;        // (petting, a gift or an apology still work from there)
+            trigger.disabledHoverTip = sulking;
         }
 
         // Host: a way that starts up in the hammock and walks off goes by the floor under it (a hop down first), not through the air
@@ -565,7 +619,7 @@ namespace SpiderCocoon
                 if (SpiderHammock.Built >= 1f) hammockAt = 0f;          // done: straight up into it next
             }
 
-            if (!s.inShipPhase) { hammockAt = Time.time + 5f; return; }  // the end of the day: he turns in soon after take-off
+            if (Arriving(s) || !s.inShipPhase) { hammockAt = Time.time + 5f; return; }  // the end of the day: he turns in soon after take-off
             // cross with somebody (JumpingSpiderGrudge.cs): straight to his hammock to sulk, and he stays there
             bool free = state == State.Aboard && !hidden && prop != null && !s.shipIsLeaving && !s.firingPlayersCutsceneRunning && dance == SpiderDancing.None && fetchDone == null && !greet;
             if (!free) return;

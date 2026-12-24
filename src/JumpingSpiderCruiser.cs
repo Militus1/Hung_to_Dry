@@ -124,7 +124,7 @@ namespace SpiderCocoon
         // host, from MaybeHop: a cruiser nobody drives, in reach: perhaps up on its roof
         private bool TryCruiser()
         {
-            if (!WallsOn || Random.value >= CruiserChance) return false;
+            if (!WallsOn) return false;
             VehicleController best = null; float bd = CruiserReach;
             foreach (VehicleController c in Object.FindObjectsByType<VehicleController>(FindObjectsSortMode.None))
             {

@@ -92,8 +92,10 @@ namespace SpiderCocoon
         // every game, from AttackDraw: the display has just begun here
         private void HissDraw()
         {
-            if (mood == Mood.Threat || mood == Mood.Boo) { if (!hissedThisDisplay && !isEnemyDead) { hissedThisDisplay = true; SpiderHiss.Play(creatureVoice); } }
-            else hissedThisDisplay = false;
+            bool display = mood == Mood.Threat || mood == Mood.Boo || mood == Mood.Ward || WarnedOf != null || DangerShown
+                || (mood == Mood.Latch && stareAt != null && Ward.IsWardTarget(stareAt));   // riding, staring down a web spider
+            if (!display) hissedThisDisplay = false;
+            else if (!hissedThisDisplay && !isEnemyDead) { hissedThisDisplay = true; SpiderHiss.Play(creatureVoice); }
         }
     }
 }

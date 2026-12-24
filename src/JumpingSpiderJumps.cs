@@ -32,6 +32,7 @@ namespace SpiderCocoon
         public float Hold;
         public float Radius;             // Wall only: a pole's radius (it wraps round it like a trunk); 0 = a flat wall
         public bool Roof;                // Wall/Ledge: a leap of the roof trip (JumpingSpiderRoof.cs): it may land on the ship, and the leap is checked along its arc
+        public bool Reel;                // Bob only: go by a silk line (JumpingSpiderReel.cs) even if a leap would reach. Without it a line is still used when a leap cannot reach (too far, too high, roof arc blocked).
 
         public static JumpStep Ground(Vector3 to, float hold = 0f) { return new JumpStep { Kind = JumpKind.Ground, To = to, Normal = Vector3.up, Hold = hold }; }
         public static JumpStep OnTree(GameObject tree, float height = 0f, float hold = 0f) { return new JumpStep { Kind = JumpKind.Tree, Tree = tree, To = tree != null ? tree.transform.position : Vector3.zero, Normal = Vector3.up, Height = height, Hold = hold }; }
@@ -128,18 +129,23 @@ namespace SpiderCocoon
                     if (!NavMesh.SamplePosition(s.To, out h, 2.5f, NavMesh.AllAreas)) { bad = "no ground at " + s.To.ToString("F1"); break; }
                     Vector3 to = h.position;
                     if (AvoidAt(to)) { bad = "landing spot is to be avoided"; break; }
-                    if (Vector3.Distance(from, to) > ChainLegMax) { bad = "too far (" + Vector3.Distance(from, to).ToString("0") + " m)"; break; }
-                    float arc = perched ? PerchArc(Vector3.Distance(from, to)) : HopArc(from, to);
-                    if (!ArcFree(start, to + Vector3.up * 0.6f, arc)) { bad = "arc blocked"; break; }
+                    float len = Vector3.Distance(from, to);
+                    bool reel = Reel.Wanted(this, s.Reel, len > ChainLegMax, false);     // a gap too wide to leap: a silk line (Bob only)
+                    if (len > (reel ? Reel.MaxLen : ChainLegMax)) { bad = "too far (" + len.ToString("0") + " m)"; break; }
+                    float arc = 0f;                 // a silk line pulls him straight
+                    if (!reel) arc = perched ? PerchArc(len) : HopArc(from, to);
+                    Vector3 end = to + Vector3.up * 0.6f;
+                    bool blocked = reel ? Physics.Linecast(start, end, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore) : !ArcFree(start, end, arc);
+                    if (blocked) { bad = reel ? "silk line blocked" : "arc blocked"; break; }
                     jumpLegTo = to;
-                    if (perched || mood == Mood.Landed && (agent == null || !agent.enabled || !agent.isOnNavMesh))
-                    {   // straight off the trunk / wall / ledge, as when coming down
+                    if (reel || perched || mood == Mood.Landed && (agent == null || !agent.enabled || !agent.isOnNavMesh))
+                    {   // straight off the trunk / wall / ledge, as when coming down (or pulled along a silk line)
                         leapFrom = from; leapTo = to; onWall = false;
-                        float len = Vector3.Distance(from, to);
-                        leapDur = Mathf.Clamp(len / LeapSpeed, 0.45f, 1.3f); leapArc = arc;
+                        leapDur = reel ? Reel.Dur(len) : Mathf.Clamp(len / LeapSpeed, 0.45f, 1.3f); leapArc = arc;
                         hopping = true; watching = null;
                         if (agent != null && agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
                         SetMood(Mood.Hop);
+                        if (reel) Reel.Fire(this, to + Vector3.up * 0.1f, leapDur, "a gap of " + len.ToString("0") + " m");
                     }
                     else
                     {   // from the ground: crouch, turn, go (AimUpdate takes it from there)
@@ -172,15 +178,21 @@ namespace SpiderCocoon
                 {
                     Vector3 n = s.Kind == JumpKind.Ledge ? Vector3.up : s.Normal;
                     Vector3 to = s.To + n * 0.03f;
-                    if (Vector3.Distance(from, to) > ChainLegMax) { bad = "too far"; break; }
+                    float len = Vector3.Distance(from, to);
+                    Vector3 end = to + n * 0.4f;
+                    float upArc = 0.5f + 0.08f * len + Mathf.Max(0f, to.y - from.y) * 0.3f;   // (the arc Cling flies, below)
+                    bool arcBlocked = s.Roof && !ArcFree(start, end, upArc);
+                    // too far or too high to leap, or the roof leap's arc is blocked: a silk line (Bob only)
+                    bool reel = Reel.Wanted(this, s.Reel, len > ChainLegMax || to.y - from.y > Reel.RiseOver, arcBlocked);
+                    if (len > (reel ? Reel.MaxLen : ChainLegMax)) { bad = "too far"; break; }
                     if (!s.Roof && AvoidAt(s.Kind == JumpKind.Wall ? to + Vector3.down * 0.6f : to)) { bad = "spot is to be avoided"; break; }
-                    float upArc = 0.5f + 0.08f * Vector3.Distance(from, to) + Mathf.Max(0f, to.y - from.y) * 0.3f;   // (the arc Cling flies, below)
-                    if (s.Roof ? !ArcFree(start, to + n * 0.4f, upArc) : Physics.Linecast(start, to + n * 0.4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) { bad = "way blocked"; break; }
+                    bool blocked = reel || !s.Roof ? Physics.Linecast(start, end, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore) : arcBlocked;
+                    if (blocked) { bad = reel ? "silk line blocked" : "way blocked"; break; }
                     // the ground under it, for when it comes down on its own
                     RaycastHit g; Vector3 ground = s.Kind == JumpKind.Ledge ? to
                         : Physics.Raycast(to + n * 0.6f, Vector3.down, out g, 30f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore) ? g.point : to;
-                    float len = Vector3.Distance(from, to);
-                    Cling(from, to, n, ground, s.Radius > 0f ? s.Radius : 30f, 0.5f + 0.08f * len + Mathf.Max(0f, to.y - from.y) * 0.3f);
+                    Cling(from, to, n, ground, s.Radius > 0f ? s.Radius : 30f, reel ? 0f : upArc, reel ? Reel.Dur(len) : -1f);
+                    if (reel) Reel.Fire(this, to, leapDur, s.Kind + " " + (to.y - from.y).ToString("0.0") + " m up, " + len.ToString("0") + " m away");
                     onWall = true;      // a wall, pole or ledge: no climbing for the treetop, and it moves on from it as from a wall
                     break;
                 }
@@ -191,11 +203,11 @@ namespace SpiderCocoon
         }
 
         // on to a trunk, wall or ledge: the tree climb's flight (Mood.Climb -> Clung -> Mood.Perch)
-        private void Cling(Vector3 from, Vector3 to, Vector3 n, Vector3 anchor, float radius, float arc)
+        private void Cling(Vector3 from, Vector3 to, Vector3 n, Vector3 anchor, float radius, float arc, float dur = -1f)
         {
             leapFrom = from; leapTo = to; clingN = n; trunkAt = anchor; clingR = radius; jumpLegTo = to;
             float len = Vector3.Distance(from, to);
-            leapDur = Mathf.Clamp(len / LeapSpeed, 0.5f, 1.3f); leapArc = arc;
+            leapDur = dur > 0f ? dur : Mathf.Clamp(len / LeapSpeed, 0.5f, 1.3f); leapArc = arc;
             hopping = false; watching = null; moveTowardsDestination = false;
             if (agent != null && agent.enabled) { if (agent.isOnNavMesh) agent.ResetPath(); agent.enabled = false; }
             SetMood(Mood.Climb);

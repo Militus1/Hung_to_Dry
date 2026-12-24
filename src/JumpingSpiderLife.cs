@@ -29,6 +29,7 @@ namespace SpiderCocoon
         private bool greeting;
         // set by the spider every frame (JumpingSpiderAttack.cs)
         internal bool Greet;                                   // the host says so (it keeps the greeting cooldown)
+        internal float DigUntil; private bool pawing, restLeft;  // pawing at the ground with its front legs in turn (JumpingSpiderDig.cs)
         internal bool NoWave;                                  // greeting someone for the first time: it looks up but does not wave (the host says so)
         internal bool Calm = true, Telling, Air, Aiming, Reach; internal float AirT, LandedFor = -1f;   // Reach: rearing to reach a fingertip (JumpingSpiderTouch.cs): no tremble
         internal Vector2 AirDir = new Vector2(0f, 1f);         // the way a leap goes in the body's terms (x right, y ahead): sideways and backwards leaps (JumpingSpiderSideways.cs)
@@ -159,6 +160,15 @@ namespace SpiderCocoon
                     dBody = new Vector3(9f + 4f * hop, 13f * Mathf.Sin(Mathf.PI * danceT), -11f * s);
                     dTail = new Vector3(12f + 14f * hop, -20f * s, 6f * s);
                 }
+                else if (danceKind == SpiderDancing.Court)
+                {
+                    // courtship: a sideways zigzag (a triangle wave, quick turns at each end), body yawed into each run, tail high and wagging
+                    float tri = 1f - 2f * Mathf.PingPong(danceT * 2.2f, 1f);               // 1..-1..1, 1.1 times a second
+                    float wag = Mathf.Sin(two * 3.5f * danceT);
+                    dShift = new Vector3(0.22f * tri, 0.03f * hop, 0f);
+                    dBody = new Vector3(6f, 16f * tri, -8f * tri);
+                    dTail = new Vector3(42f + 6f * hop, 12f * wag, 5f * wag);
+                }
                 else
                 {
                     // to music: tail up and wagging with the third legs waving, then a bouncing shuffle with the front legs
@@ -227,6 +237,12 @@ namespace SpiderCocoon
             if (fangR != null) fangR.localRotation = Quaternion.Euler(-12f * thE, 0f, gape);
 
             if (legs != null) { legs.Wave = wave * wave * (3f - 2f * wave); legs.WaveClock = t; legs.Greeting = g; legs.TellW = tellW; legs.ThreatW = thE; legs.ThreatBeat = thBeat; legs.AirW = airW; legs.AirDir = AirDir; legs.LatchW = latchW; legs.SadW = sadE; legs.EatW = eatE; legs.LoafW = loafE; }
+            if (legs != null && Time.time < DigUntil)
+            {
+                if (!pawing) { pawing = true; restLeft = legs.WaveLeft; }
+                float paw = Mathf.Sin(Time.time * 14f); legs.WaveLeft = paw > 0f; legs.Wave = 0.5f * Mathf.Abs(paw);
+            }
+            else if (pawing) { pawing = false; legs.WaveLeft = restLeft; }
         }
 
         private static ulong Mix(ulong a, ulong b)
@@ -354,7 +370,9 @@ namespace SpiderCocoon
             float w = Mathf.SmoothStep(0f, 1f, Mathf.Min(u, 1f - u) / 0.25f);                 // in over the first quarter, out over the last
             if (u > 0.25f && u < 0.75f) w -= 0.22f * Mathf.Max(0f, Mathf.Sin((u - 0.25f) * Mathf.PI * 8f));   // two little partings
             w *= touchW;
-            Touch(palpL, 1f, w); Touch(palpR, -1f, w);
+            bool cross = slot % 2 != 0;                                        // (21 Dec) every other gesture the palps cross over instead of just meeting
+            Touch(palpL, 1f, w, cross);
+            Touch(palpR, -1f, w, cross);
             if (slot != touched && u >= 0.25f && touchW >= 1f)
             {
                 touched = slot;
@@ -365,11 +383,19 @@ namespace SpiderCocoon
         // Where a palp's tip rests from its joint: the two jumper models differ (side +1 = the left palp, -1 = the right).
         private static Vector3 TipRest(float side)
         {
-            return JumperModel.Classic ? new Vector3(side * 0.075f, -0.31f, 0.43f) : new Vector3(side * -0.026f, -0.447f, 0.297f);
+            return JumperModel.Classic ? new Vector3(side * 0.075f, -0.31f, 0.43f) : new Vector3(side * 0.065f, -0.37f, 0.52f);
         }
 
-        private static void Touch(Transform palp, float side, float w)
+        internal static float CrossYaw = 44f, CrossLift = 16f;     // degrees: each palp swings in past the middle, the left one lifted over the right
+
+        private static void Touch(Transform palp, float side, float w, bool cross)
         {
+            if (cross)
+            {
+                float lift = side > 0f ? -CrossLift * w : 0f;               // only the left palp lifts, so it passes over the right
+                palp.localRotation = Quaternion.Euler(lift, side * CrossYaw * w, 0f) * palp.localRotation;
+                return;
+            }
             Vector3 meet = new Vector3(side * TouchX, TouchY, TouchZ);      // a palp keeps its length, so it is the direction that counts
             palp.localRotation = Quaternion.Slerp(palp.localRotation, Quaternion.FromToRotation(TipRest(side), meet), w);
         }

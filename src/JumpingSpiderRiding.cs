@@ -60,11 +60,20 @@ namespace SpiderCocoon
         {
             if (stareAt != null)
             {
-                if (Time.time >= stareUntil || stareAt.isEnemyDead) { stareAt = null; SendMood(); }
+                if (Time.time >= stareUntil || stareAt.isEnemyDead || (stareAt is PumaAI && !SpiderWarn.Stalks(stareAt, p, SpiderFavourite.Player))) { stareAt = null; SendMood(); }
                 return;
             }
             if (Time.time < stareLookAt || !SpiderPet.Is(this)) return;
             stareLookAt = Time.time + 0.25f;
+            PumaAI puma = SpiderWarn.Find(HeadOf(p) + Vector3.up * 0.3f, p, SpiderFavourite.Player);   // a feiopar stalking them (JumpingSpiderWarn.cs)
+            if (puma != null)
+            {
+                stareAt = puma; stareUntil = Time.time + SpiderWarn.Most; stareLookAt = stareUntil + SpiderWarn.Rest;
+                SendMood();
+                Plugin.Dbg("[HTD-WARN] Jumping Spider: warns " + p.playerUsername + " of a feiopar stalking them or the favourite.");
+                return;
+            }
+            if (WardLook(p)) return;                                                             // an orb weaver or ogre-faced spider near (JumpingSpiderWard.cs)
             foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
             {
                 FlowermanAI b = e as FlowermanAI;
@@ -101,7 +110,7 @@ namespace SpiderCocoon
         internal static bool PetOn(PlayerControllerB p)
         {
             foreach (JumpingSpiderAI a in All.Values)
-                if (a != null && !a.isEnemyDead && a.mood == Mood.Latch && a.victim == p && SpiderPet.Is(a)) return true;
+                if (a != null && !a.isEnemyDead && ((a.mood == Mood.Latch && a.victim == p) || (a.wardRider == p && Time.time < a.wardProtectUntil)) && SpiderPet.Is(a)) return true;   // (leapt off to ward a web spider off them: still theirs to protect)
             return false;
         }
     }

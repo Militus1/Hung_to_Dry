@@ -119,6 +119,16 @@ namespace HungToDry
             /// <summary>The pet's favourite crew member (alive or dead), or null.</summary>
             public static PlayerControllerB GetFavourite() { return SpiderFavourite.Player; }
 
+            /// <summary>The pet is aboard the ship, sad that its favourite has died (see <see cref="OnMourningStarted"/>).</summary>
+            public static bool IsMourning { get { return SpiderPet.Named && Stowaway.Mourning; } }
+
+            /// <summary>The player this jumper is putting on a threat display at (rearing up at someone who rushed it), or null.</summary>
+            public static PlayerControllerB GetThreatenedPlayer(EnemyAI jumper)
+            {
+                JumpingSpiderAI a = jumper as JumpingSpiderAI;
+                return a != null ? a.ApiThreatened : null;
+            }
+
             // ---------------- Requests (host only) ----------------
 
             /// <summary>
@@ -184,12 +194,44 @@ namespace HungToDry
             public static event Action<string> OnPetLost;
             /// <summary>The pet has a new favourite crew member (null: none now, or they are not in this game).</summary>
             public static event Action<PlayerControllerB> OnFavouriteChanged;
+            /// <summary>A jumper crouched and launched itself at prey (a bird, a snare flea, or a creature it spotted from a player's head). Every game.</summary>
+            public static event Action<EnemyAI> OnPounce;
+            /// <summary>
+            /// HOST ONLY. A jumper caught something: the prey it pounced on (second argument), or a tulip snake it pulled off a player.
+            /// It is the moment the catch is made, so the prey may take a moment to die. Joiners do not get this one.
+            /// </summary>
+            public static event Action<EnemyAI, EnemyAI> OnPreyCaught;
+            /// <summary>A jumper started a threat display (rearing up) at this player, who rushed it. Every game.</summary>
+            public static event Action<EnemyAI, PlayerControllerB> OnThreatDisplay;
+            /// <summary>HOST ONLY. The pet fetched something and left it in the ship. Passes the item. Joiners do not get this one.</summary>
+            public static event Action<GrabbableObject> OnFetchDelivered;
+            /// <summary>The pet is sad about its favourite's death and waits by the body or the doors. Passes the favourite (a dead player). Every game.</summary>
+            public static event Action<PlayerControllerB> OnMourningStarted;
+            /// <summary>The pet stopped mourning: it cheered up, its favourite was revived, or the crew was fired. Passes the favourite, or null if they are gone. Every game.</summary>
+            public static event Action<PlayerControllerB> OnMourningEnded;
+
+            // Called from the spider's own code, on the host (the one place that knows the prey or the item).
+            internal static void PreyCaught(EnemyAI jumper, EnemyAI prey)
+            {
+                if (!Net.IsHost) return;
+                Plugin.Dbg("[JUMPERAPI] OnPreyCaught " + (prey != null ? prey.enemyType.enemyName : "?"));
+                Raise(OnPreyCaught, jumper, prey, "Jumper.OnPreyCaught");
+            }
+
+            internal static void FetchDelivered(GrabbableObject item)
+            {
+                Plugin.Dbg("[JUMPERAPI] OnFetchDelivered " + (item != null ? item.itemProperties.itemName : "?"));
+                Raise(OnFetchDelivered, item, "Jumper.OnFetchDelivered");
+            }
 
             // What we last saw, so each event fires once per change (compared once a frame, like the cocoon events).
             private static readonly Dictionary<EnemyAI, JumperActivity> doing = new Dictionary<EnemyAI, JumperActivity>();
             private static readonly HashSet<PlayerControllerB> ridden = new HashSet<PlayerControllerB>();
             private static readonly HashSet<PlayerControllerB> riddenNow = new HashSet<PlayerControllerB>();
             private static readonly List<EnemyAI> removed = new List<EnemyAI>();
+            private static readonly HashSet<EnemyAI> pouncing = new HashSet<EnemyAI>();
+            private static readonly HashSet<EnemyAI> threatening = new HashSet<EnemyAI>();
+            private static bool mourning;
             private static string petName = "", favourite = "";
 
             internal static void Tick()
@@ -198,7 +240,8 @@ namespace HungToDry
                 StartOfRound s = StartOfRound.Instance;
                 if (nm == null || !nm.IsListening || s == null || s.localPlayerController == null)   // out of a lobby: nothing carries over
                 {
-                    doing.Clear(); ridden.Clear(); petName = ""; favourite = "";
+                    doing.Clear(); ridden.Clear(); pouncing.Clear(); threatening.Clear();
+                    mourning = false; petName = ""; favourite = "";
                     JumpingSpiderAI.ApiLeftAlone.Clear();
                     return;
                 }
@@ -215,10 +258,24 @@ namespace HungToDry
                     if (!doing.TryGetValue(a, out was)) was = JumperActivity.Idle;
                     doing[a] = now;
                     if (now != was) Raise(OnActivityChanged, (EnemyAI)a, now, "Jumper.OnActivityChanged");
+                    if (!a.ApiPouncing) pouncing.Remove(a);
+                    else if (pouncing.Add(a)) Raise(OnPounce, (EnemyAI)a, "Jumper.OnPounce");
+                    PlayerControllerB at = a.ApiThreatened;
+                    if (at == null) threatening.Remove(a);
+                    else if (threatening.Add(a)) Raise(OnThreatDisplay, (EnemyAI)a, at, "Jumper.OnThreatDisplay");
                 }
                 removed.Clear();
                 foreach (EnemyAI e in doing.Keys) if (e == null) removed.Add(e);
-                foreach (EnemyAI e in removed) doing.Remove(e);
+                foreach (EnemyAI e in removed) { doing.Remove(e); pouncing.Remove(e); threatening.Remove(e); }
+
+                bool sad = IsMourning;
+                if (sad != mourning)
+                {
+                    mourning = sad;
+                    Plugin.Dbg("[JUMPERAPI] mourning " + (sad ? "started" : "ended"));
+                    if (sad) Raise(OnMourningStarted, SpiderFavourite.Player, "Jumper.OnMourningStarted");
+                    else Raise(OnMourningEnded, SpiderFavourite.Player, "Jumper.OnMourningEnded");
+                }
 
                 foreach (PlayerControllerB p in riddenNow) if (!ridden.Contains(p)) Raise(OnRideStarted, p, "Jumper.OnRideStarted");
                 foreach (PlayerControllerB p in ridden) if (p != null && !riddenNow.Contains(p)) Raise(OnRideEnded, p, "Jumper.OnRideEnded");
@@ -265,7 +322,7 @@ namespace SpiderCocoon
                     case Mood.Eat: return JumperActivity.Eating;
                     case Mood.Latch: return JumperActivity.Riding;
                     case Mood.Perch: return JumperActivity.Perched;
-                    case Mood.Dance: case Mood.Jam: case Mood.Jig: return JumperActivity.Dancing;
+                    case Mood.Dance: case Mood.Jam: case Mood.Court: case Mood.Jig: return JumperActivity.Dancing;
                     case Mood.Droop: return JumperActivity.Idle;
                     case Mood.Hide: case Mood.Hidden: case Mood.Unhide: case Mood.Lurk: return JumperActivity.Hiding;
                     case Mood.Threat: case Mood.Boo: return JumperActivity.Threatening;
@@ -274,6 +331,9 @@ namespace SpiderCocoon
                 }
             }
         }
+
+        internal bool ApiPouncing { get { return !isEnemyDead && mood == Mood.Pounce; } }
+        internal PlayerControllerB ApiThreatened { get { return !isEnemyDead && mood == Mood.Threat ? victim : null; } }
 
         internal PlayerControllerB ApiRidden { get { return !isEnemyDead && mood == Mood.Latch ? victim : null; } }
 

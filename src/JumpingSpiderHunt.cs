@@ -146,6 +146,7 @@ namespace SpiderCocoon
             try { prey.HitEnemyOnLocalClient(10, Vector3.zero, null, true); if (!prey.isEnemyDead) prey.KillEnemyOnOwnerClient(false); }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the catch went wrong: " + e.Message); }
             Plugin.Dbg("Jumping Spider: catches the " + PreyName(prey) + ".");
+            HungToDry.HungToDryAPI.Jumper.PreyCaught(this, prey);
         }
 
         // landed after a pounce: eat, or shrug it off
