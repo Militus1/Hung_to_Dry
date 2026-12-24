@@ -1,13 +1,13 @@
 {
-  "version": "1.23.2",
-  "approved": true,
+  "version": "1.24.0",
+  "approved": false,
   "size_budget_percent": 10,
-  "previous_zip_bytes": 17534780,
+  "previous_zip_bytes": 17539370,
   "previous_files": {
-    "CHANGELOG.md": 43707,
-    "HungToDry.dll": 1539072,
+    "CHANGELOG.md": 44104,
+    "HungToDry.dll": 1543168,
     "LICENSE": 1064,
-    "README.md": 9086,
+    "README.md": 9194,
     "htd_eyes": 12520,
     "htd_jumper": 4218857,
     "htd_ogre": 190373,
@@ -17,7 +17,7 @@
     "htd_tarantula": 3462212,
     "htd_trapdoor": 4245921,
     "icon.png": 77883,
-    "manifest.json": 487,
+    "manifest.json": 476,
     "trapdoor_lid_burrow.obj": 435741,
     "trapdoor_lid_burrow.txt": 744,
     "trapdoor_spots.txt": 3138
@@ -58,6 +58,144 @@
       "forbidden_types": [
         "FunnelWebSpiderAI"
       ]
+    },
+    {
+      "id": "medic",
+      "name": "Bob the medic (needs Injury Overhaul)",
+      "status": "ship",
+      "toggle": "Jumping/PetMedic"
+    },
+    {
+      "id": "medic_takeoff",
+      "name": "Take off Bob's first aid in the ship (needs Injury Overhaul)",
+      "status": "ship",
+      "toggle": "Jumping/PetMedic"
+    },
+    {
+      "id": "learns1",
+      "name": "Bob learns (1)",
+      "status": "ship",
+      "toggle": "Jumping/PetNet"
+    },
+    {
+      "id": "learns2",
+      "name": "Bob learns (2)",
+      "status": "ship",
+      "toggle": "Jumping/PetLearnsDigging"
+    },
+    {
+      "id": "learns3",
+      "name": "Bob learns (3)",
+      "status": "ship",
+      "toggle": "Jumping/PetLearnsHabits"
+    },
+    {
+      "id": "followin",
+      "name": "Bob follows you into the facility",
+      "status": "ship",
+      "toggle": "Jumping/PetFollowsIntoFacility"
+    },
+    {
+      "id": "lasso",
+      "name": "Bob rescues drowning players",
+      "status": "ship",
+      "toggle": "Jumping/JumpingSpiderLasso"
+    },
+    {
+      "id": "reel",
+      "name": "Bob reels himself up on silk",
+      "status": "ship",
+      "toggle": "Jumping/JumpingSpiderReel"
+    },
+    {
+      "id": "colours",
+      "name": "Wild jumping spiders in colours",
+      "status": "ship",
+      "toggle": "Jumping/JumperColours"
+    },
+    {
+      "id": "antidote",
+      "name": "Antidote in the store",
+      "status": "ship",
+      "toggle": "Antidote/Antidote"
+    },
+    {
+      "id": "venomcues",
+      "name": "Venom is felt and seen",
+      "status": "ship",
+      "toggle": "Venom/VenomCues"
+    },
+    {
+      "id": "lure",
+      "name": "Wriggling draws the spider back",
+      "status": "ship",
+      "toggle": "Defend/StruggleDrawsSpider"
+    },
+    {
+      "id": "webrepair",
+      "name": "Spiders repair webs",
+      "status": "ship",
+      "toggle": "Webs/SpidersRepairWebs"
+    },
+    {
+      "id": "webfeel",
+      "name": "Web vibration sensing",
+      "status": "ship",
+      "toggle": "Webs/WebFeelEnabled"
+    },
+    {
+      "id": "orbevening",
+      "name": "Orb weaver rebuilds its web each evening",
+      "status": "ship",
+      "toggle": "OrbWeaver/OrbRebuildEvening"
+    },
+    {
+      "id": "boardship",
+      "name": "Tarantula comes aboard",
+      "status": "ship",
+      "toggle": "Trapdoor/TarantulaBoardShip"
+    },
+    {
+      "id": "lidhold",
+      "name": "Hurt trapdoor spider holds its lid shut",
+      "status": "ship",
+      "toggle": "Trapdoor/TrapdoorHurtHoldsLid"
+    },
+    {
+      "id": "footfalls",
+      "name": "Trapdoor spider feels footsteps",
+      "status": "ship",
+      "toggle": "Trapdoor/TrapdoorFootfalls"
+    },
+    {
+      "id": "butler",
+      "name": "The Butler sweeps webs",
+      "status": "ship",
+      "toggle": "General/ButlerSweepsWebs"
+    },
+    {
+      "id": "whatsnew",
+      "name": "What's new box",
+      "status": "ship",
+      "toggle": "General/ShowWhatsNew"
+    },
+    {
+      "id": "moult",
+      "name": "Tarantula moulting (not in this update)",
+      "status": "hold",
+      "toggle": "Trapdoor/TarantulaMoultChance",
+      "forbidden_types": [
+        "MoultSkin"
+      ]
+    },
+    {
+      "id": "dirtplug",
+      "name": "Tarantula dirt plug (not in this update)",
+      "status": "hold",
+      "toggle": "Trapdoor/TarantulaPlugHits",
+      "forbidden_types": [
+        "TarantulaPlug"
+      ]
     }
   ],
   "files": {
@@ -65,8 +203,8 @@
       "pin": false
     },
     "HungToDry.dll": {
-      "sha256": "09f8cd0cbcc27265f08e6953ec118e89a2cb812ec4061618d224e46ef1bcc13e",
-      "max_bytes": 1543168
+      "sha256": "eff3adc94470553fbfec2cee9e78533ce9b39ac2e2aaa52509f13c05780011c8",
+      "max_bytes": 2000000
     },
     "LICENSE": {
       "pin": false
@@ -79,8 +217,13 @@
       "max_bytes": 12520
     },
     "htd_jumper": {
-      "sha256": "482f58a9ad4468e5ffa3e4ddbf1c9c8a4431835cc2d6a83cb5cb35e2241a4ca3",
-      "max_bytes": 4218857
+      "sha256": "a12a0bc873f2dc12a1c4c44e2b4ac1c8f58e7c1d2382e6af4948613eda0ab424",
+      "max_bytes": 4297780
+    },
+    "htd_medic": {
+      "sha256": "96f54b72b513ca5d28712e229b4a1a62d88fd64d2f091eabbe83bfb368423e09",
+      "max_bytes": 140239,
+      "feature": "medic"
     },
     "htd_ogre": {
       "sha256": "9c1d89fa738cff1864eed8879c17eb5b412ddfaecbf80d9daa4d6a70f13ea496",
@@ -109,6 +252,10 @@
     "icon.png": {
       "pin": false
     },
+    "jumper_plug_patch.obj": {
+      "sha256": "0e0be4d0da4845c0f25562e434c9ef3b863626020adf8eba05e9c8eb95b7825e",
+      "max_bytes": 77738
+    },
     "manifest.json": {
       "pin": false
     },
@@ -121,18 +268,26 @@
       "max_bytes": 744
     },
     "trapdoor_spots.txt": {
-      "sha256": "300cd9431aa7515300c713a90e2d27ac9d0881898b47c26fe29a407bcee87515",
-      "max_bytes": 3138
+      "sha256": "dccae47c5989201fe420576ea03f61a009fb313d474200b6a3a9dca017b18865",
+      "max_bytes": 3066
     }
   },
   "config": {
-    "Bracken/NoBlackoutOnBrackenKill": "true",
-    "Bracken/StaysAfterChase": "true",
+    "Antidote/Antidote": "true",
+    "Antidote/AntidotePrice": "60",
     "Camera/BuriedPortHeight": "0.6",
     "Camera/BuriedPortMeters": "2.4",
+    "Camera/HangHeartbeat": "true",
+    "Camera/HudColourBlind": "false",
+    "Camera/HudScale": "1",
+    "Camera/HudTimerHeight": "0.08",
     "Camera/LookSensitivity": "0.12",
+    "Camera/RecenterKey": "UnityEngine.InputSystem.Key.Space",
+    "Camera/ShowCrewWrapped": "true",
+    "Camera/ShowRescueProgress": "true",
     "Camera/UndergroundLightPercent": "25",
     "Camera/UndergroundViewMeters": "2.5",
+    "Camera/WrapEndFade": "true",
     "Camera/WrappedLookRange": "60",
     "Ceiling/CeilingChance": "100",
     "Ceiling/CeilingCloakOn": "true",
@@ -150,8 +305,21 @@
     "Defend/DropChaseSeconds": "10",
     "Defend/SpiderDropsWhenHit": "true",
     "Defend/StruggleDecayPerSecond": "0.12",
+    "Defend/StruggleDrawCooldown": "20",
+    "Defend/StruggleDrawPresses": "4",
+    "Defend/StruggleDrawRange": "45",
+    "Defend/StruggleDrawStaySeconds": "8",
+    "Defend/StruggleDrawsSpider": "true",
     "Defend/StruggleKey": "UnityEngine.InputSystem.Key.E",
     "Defend/StrugglePresses": "14",
+    "Festive/FestiveHatRarity": "8",
+    "Festive/FestiveHats": "FestiveWhen.December",
+    "Festive/HatSwapCooldown": "60",
+    "Festive/StowawayWearsHats": "true",
+    "Fetch toy/FetchToy": "true",
+    "Fetch toy/FetchToyPrice": "20",
+    "General/ButlerSweepsWebs": "true",
+    "General/ButlerWebSpiderRange": "12",
     "General/CarryTimeoutSeconds": "20",
     "General/CullHiddenSpiders": "true",
     "General/DropHeldItems": "true",
@@ -160,16 +328,22 @@
     "General/ImmunitySeconds": "10",
     "General/MimicHiss": "true",
     "General/SecondsHangingBeforeDeath": "45",
+    "General/SettingsUpdate": "0",
     "General/ShowAdvancedInMenu": "false",
     "General/ShowDeathTimer": "true",
+    "General/ShowWhatsNew": "true",
     "General/SpiderFootstepRange": "1",
     "General/StuckSeconds": "8",
     "General/SuffocationDeath": "true",
     "General/TrueTerrorInsideGuard": "true",
     "General/VictimHoldSeconds": "60",
     "General/WallReachMeters": "0.8",
+    "General/WhatsNewSeen": "",
     "General/WrapOnCatch": "true",
     "Jumping/ClassicLook": "false",
+    "Jumping/JumperColours": "true",
+    "Jumping/JumperTarantulaFights": "true",
+    "Jumping/JumpingIdleVariety": "true",
     "Jumping/JumpingSpiderAmbushChance": "0.33",
     "Jumping/JumpingSpiderCatCooldown": "60",
     "Jumping/JumpingSpiderCatMeows": "true",
@@ -177,24 +351,90 @@
     "Jumping/JumpingSpiderDamselflies": "true",
     "Jumping/JumpingSpiderHunger": "true",
     "Jumping/JumpingSpiderHungerPerMinute": "6",
+    "Jumping/JumpingSpiderLasso": "true",
     "Jumping/JumpingSpiderLatch": "true",
     "Jumping/JumpingSpiderPrey": "true",
     "Jumping/JumpingSpiderRagdoll": "true",
     "Jumping/JumpingSpiderRarity": "30",
+    "Jumping/JumpingSpiderReel": "true",
     "Jumping/JumpingSpiderRescue": "true",
     "Jumping/JumpingSpiderSnakeDelay": "15",
     "Jumping/JumpingSpiderStowaway": "true",
     "Jumping/JumpingSpiderStowawayChance": "100",
+    "Jumping/JumpingSpiderThreatDisplay": "true",
     "Jumping/JumpingSpiderTrees": "true",
     "Jumping/JumpingSpiderWallChance": "0.25",
     "Jumping/JumpingSpiderWalls": "true",
     "Jumping/JumpingSpiderWebShot": "true",
     "Jumping/JumpingSpiders": "2",
+    "Jumping/PetDenTripsPerLanding": "3",
+    "Jumping/PetDigKnowsAlready": "false",
+    "Jumping/PetFavourite": "true",
+    "Jumping/PetFavouriteComfortCounts": "true",
+    "Jumping/PetFavouriteMopeSeconds": "60",
+    "Jumping/PetFetchLearnSeconds": "60",
+    "Jumping/PetFetchMaxWeight": "20",
+    "Jumping/PetFetchPraiseBonus": "1",
+    "Jumping/PetFetchPraiseRemembers": "true",
+    "Jumping/PetFetchesPerDay": "1",
+    "Jumping/PetFetchesScrap": "true",
+    "Jumping/PetFollowsIntoFacility": "true",
+    "Jumping/PetGrudgeDays": "2",
+    "Jumping/PetHabitFade": "0.1",
+    "Jumping/PetHammockAfterMoons": "3",
+    "Jumping/PetLearnsDigging": "true",
+    "Jumping/PetLearnsHabits": "true",
+    "Jumping/PetLeftBehindTreats": "5",
+    "Jumping/PetMedic": "true",
+    "Jumping/PetMedicBandageBleed": "0.5",
+    "Jumping/PetMedicBandageSeconds": "180",
+    "Jumping/PetMedicCallsWildJumpers": "true",
+    "Jumping/PetMedicCarriesOutside": "true",
+    "Jumping/PetMedicCarrySpeedInside": "1.2",
+    "Jumping/PetMedicCarrySpeedMax": "4",
+    "Jumping/PetMedicCarrySpeedOutside": "2.5",
+    "Jumping/PetMedicGauzeBleed": "0.6",
+    "Jumping/PetMedicGauzeSeconds": "180",
+    "Jumping/PetMedicHelperRange": "40",
+    "Jumping/PetMedicHelperSpeed": "0.5",
+    "Jumping/PetMedicKeepAwaySeconds": "0",
+    "Jumping/PetMedicKnowsAlready": "false",
+    "Jumping/PetMedicLookSeconds": "5",
+    "Jumping/PetMedicLookSecondsFavourite": "1",
+    "Jumping/PetMedicNobodyNear": "15",
+    "Jumping/PetMedicRestSeconds": "60",
+    "Jumping/PetMedicTourniquetSeconds": "120",
+    "Jumping/PetMedicWeaveSeconds": "3",
+    "Jumping/PetNet": "true",
+    "Jumping/PetNetKnowsAlready": "false",
+    "Jumping/PetSulkAfterMoons": "3",
+    "Jumping/PetTreatsTeach": "true",
+    "Jumping/PreyBodies": "true",
+    "Jumping/StowawayRidesOutWhenFired": "true",
     "Jumping/ZapModsSpareJumpers": "true",
     "Manticoil/FixManticoilDeath": "true",
     "Mask/MaskTrap": "true",
     "OgreSpider/OgreSpiders": "true",
     "OgreSpider/OgreSpidersPerMoon": "2",
+    "OrbWeaver/OrbDescentSpeed": "1",
+    "OrbWeaver/OrbEveningHour": "18",
+    "OrbWeaver/OrbHideSeconds": "10",
+    "OrbWeaver/OrbRebuildEvening": "true",
+    "OrbWeaver/OrbRestSeconds": "12",
+    "OrbWeaver/OrbStuckSeconds": "20",
+    "OrbWeaver/OrbWeaverEnabled": "true",
+    "OrbWeaver/OrbWeaverMinCeiling": "8",
+    "OrbWeaver/OrbWeaverPerInterior": "2",
+    "OrbWeaver/OrbWebClearance": "3",
+    "OrbWeaver/OrbWebCondensationChance": "0.4",
+    "OrbWeaver/OrbWebHeightOverWalkway": "6",
+    "OrbWeaver/OrbWebInCatwalkRooms": "true",
+    "OrbWeaver/OrbWebMaxWidth": "40",
+    "OrbWeaver/OrbWebMinWidth": "7",
+    "OrbWeaver/OrbWebSlow": "true",
+    "OrbWeaver/OrbWebVisibility": "0.35",
+    "Plushie/SpiderPlushie": "true",
+    "Plushie/SpiderPlushieRarity": "3",
     "Rescue/AbandonedCocoonInfectedBite": "12",
     "Rescue/AbandonedCocoonInfectedChance": "30",
     "Rescue/AbandonedCocoonLootChance": "50",
@@ -207,8 +447,10 @@
     "Rescue/CutDownKey": "UnityEngine.InputSystem.Key.E",
     "Rescue/CutDownSeconds": "4",
     "Rescue/KnifeCutMultiplier": "0.5",
+    "Rescue/RescueGlow": "true",
     "Rescue/ShovelDigMultiplier": "0.5",
     "Rescue/VenomedCutMultiplier": "3",
+    "Rescue/VenomedRescueStagger": "true",
     "Spawning/OutdoorSpawnRarity": "20",
     "Spider/AvoidBadNestRooms": "true",
     "Spider/BehaviouralOverride": "false",
@@ -222,6 +464,7 @@
     "Spider/HangDoorwayMeters": "5",
     "Spider/HangHeightAboveGround": "1.6",
     "Spider/HangMaxCeilingMeters": "8",
+    "Spider/OverrideSpiders": "",
     "Spider/PatrolRadiusMultiplier": "2",
     "Spider/SmoothJoinerSpider": "true",
     "Spider/WaitingDissolve": "true",
@@ -259,6 +502,7 @@
     "Stalk/WebPull": "true",
     "Stalk/WebRampSeconds": "4",
     "Stalk/WebStrength": "1",
+    "Stats/Consent": "StatsAnswer.Unset",
     "Testing/DebugClearEnemiesKey": "UnityEngine.InputSystem.Key.Numpad6",
     "Testing/DebugCollapseKey": "UnityEngine.InputSystem.Key.Numpad5",
     "Testing/DebugFakeBiteKey": "UnityEngine.InputSystem.Key.Numpad7",
@@ -275,23 +519,10 @@
     "Testing/VerboseLogs": "false",
     "Testing/WebEvenIfWatched": "false",
     "Thieves/BrackenAmbush": "true",
-    "Thieves/BrackenAmbushMaxMeters": "16",
     "Thieves/BrackenAmbushMaxWaitSeconds": "90",
-    "Thieves/BrackenAmbushMinMeters": "8",
     "Thieves/BrackenAmbushPatienceSeconds": "12",
-    "Thieves/BrackenArmForward": "0",
-    "Thieves/BrackenArmIn": "0.25",
     "Thieves/BrackenArmOver": "true",
-    "Thieves/BrackenArmUp": "-0.2",
-    "Thieves/BrackenCarryBack": "-0.1",
-    "Thieves/BrackenCarryHeight": "2.7",
-    "Thieves/BrackenCarryPitch": "90",
-    "Thieves/BrackenCarryRoll": "0",
-    "Thieves/BrackenCarrySide": "0.75",
     "Thieves/BrackenCarryStyle": "Shoulder",
-    "Thieves/BrackenCarryYaw": "0",
-    "Thieves/BrackenDragDistance": "1.2",
-    "Thieves/BrackenDragHeight": "0.9",
     "Thieves/BrackenDragNormalPose": "true",
     "Thieves/BrackenGiveUpSeconds": "45",
     "Thieves/BrackenNoticeMeters": "25",
@@ -301,10 +532,8 @@
     "Thieves/BrackenStealDelaySeconds": "5",
     "Thieves/BrackenStealExtraSeconds": "30",
     "Thieves/BrackenSteals": "true",
-    "Thieves/LootBugCarryHeight": "2.2",
     "Thieves/LootBugDropsScrap": "true",
     "Thieves/LootBugNoticeMeters": "25",
-    "Thieves/LootBugRearUpDegrees": "55",
     "Thieves/LootBugStealChancePercent": "50",
     "Thieves/LootBugSteals": "true",
     "Thieves/LootBugYield": "true",
@@ -316,8 +545,15 @@
     "Thieves/ThiefNeedsSight": "true",
     "Thieves/ThiefRetryBonusPercent": "15",
     "Thieves/ThiefRetrySeconds": "20",
+    "Trapdoor/BurrowMinDistanceMeters": "15",
     "Trapdoor/DigOutSeconds": "6",
     "Trapdoor/OwnTrapdoorSpider": "true",
+    "Trapdoor/TarantulaBoardShip": "true",
+    "Trapdoor/TarantulaBristleRange": "3.5",
+    "Trapdoor/TarantulaBristleSeconds": "6",
+    "Trapdoor/TarantulaColdHairExtra": "0.25",
+    "Trapdoor/TarantulaColdHairLength": "1.5",
+    "Trapdoor/TarantulaDrumSeconds": "1",
     "Trapdoor/TarantulaFeelRange": "15",
     "Trapdoor/TarantulaFeetAcross": "6",
     "Trapdoor/TarantulaFootstepPitch": "0.55",
@@ -345,17 +581,22 @@
     "Trapdoor/TrapdoorBurrowModel": "true",
     "Trapdoor/TrapdoorBurrowWebs": "true",
     "Trapdoor/TrapdoorDepth": "2.2",
+    "Trapdoor/TrapdoorFootfalls": "true",
     "Trapdoor/TrapdoorGripRate": "0.2",
     "Trapdoor/TrapdoorGripStart": "0.3",
     "Trapdoor/TrapdoorHandPickedSpots": "true",
+    "Trapdoor/TrapdoorHurtHoldSeconds": "25",
+    "Trapdoor/TrapdoorHurtHoldsLid": "true",
     "Trapdoor/TrapdoorLidFollowsSpider": "true",
     "Trapdoor/TrapdoorMashStep": "0.07",
     "Trapdoor/TrapdoorMinimumPerMoon": "2",
     "Trapdoor/TrapdoorNoSpawnWeather": "Rainy, Stormy, Flooded, Hurricane",
     "Trapdoor/TrapdoorPeek": "true",
     "Trapdoor/TrapdoorReleaseSeconds": "0",
+    "Trapdoor/TrapdoorRoamWhenNoSpot": "true",
     "Trapdoor/TrapdoorSpiderMoons": "Experimentation=Trapdoor,Offense=Tarantula",
     "Trapdoor/TrapdoorSpiderSize": "70",
+    "Trapdoor/TrapdoorSpiderTripLineMeters": "4.9",
     "Trapdoor/TrapdoorSpiders": "true",
     "Trapdoor/TrapdoorStunLetsGo": "true",
     "Trapdoor/TrapdoorTargetsMasked": "true",
@@ -370,6 +611,7 @@
     "Venom/SpiderAvoidMeters": "10",
     "Venom/SpiderAvoidsWeapons": "true",
     "Venom/VenomCollapseSeconds": "4",
+    "Venom/VenomCues": "true",
     "Venom/VenomHandoverMeters": "25",
     "Venom/VenomHeartbeat": "true",
     "Venom/VenomHeartbeatVolume": "3",
@@ -380,23 +622,17 @@
     "Venom/VenomSwaySeconds": "3",
     "Venom/VenomSwayStartsAfterSeconds": "4",
     "Venom/VenomSwayStrength": "1",
+    "Venom/VenomTremble": "true",
+    "Venom/VenomWalkSlowPercent": "50",
     "Webs/CeilingWebChance": "40",
     "Webs/NearbyWebLimit": "10",
     "Webs/NearbyWebMeters": "10",
-    "Webs/WebMinSpacing": "3"
+    "Webs/SpidersRepairWebs": "true",
+    "Webs/WebFeelEnabled": "true",
+    "Webs/WebFeelMeters": "3",
+    "Webs/WebMinSpacing": "3",
+    "Webs/WebRepairDelaySeconds": "90",
+    "Webs/WebRepairIntervalSeconds": "30"
   },
-  "undocumented_settings": [
-    "DebugClearEnemiesKey",
-    "DebugCollapseKey",
-    "DebugFakeBiteKey",
-    "DebugFakeHitKey",
-    "DebugKeysNeedShift",
-    "DebugSpawnBrackenKey",
-    "DebugSpawnKey",
-    "DebugSpawnLootBugKey",
-    "LogAllSounds",
-    "VerboseLogs",
-    "WebEvenIfWatched"
-  ],
-  "undocumented_settings_note": "Baseline from 1.22.1: debug keys and logging switches, left undocumented on purpose (Matthew, 19 Dec)."
+  "undocumented_settings": []
 }

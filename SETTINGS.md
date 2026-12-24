@@ -14,7 +14,10 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `WrapOnCatch` | true | The spider wraps the victim where they were caught, then drags them to its lair (false = the game's own order) |
 | `StuckSeconds` | 8 | A spider standing still this long while carrying someone wraps (if needed) and hangs them where it stands |
 | `ShowDeathTimer` | true | Show the death countdown on the victim's screen and next to the cut-down prompt |
-| `VenomSeconds` (`[Venom]`) | 8 | How long a bitten player stumbles about before collapsing and being wrapped (0 = wrapped instantly, as before). Everyone should use the same value |
+| `ShowWhatsNew` | true | Show a short list of what changed, once, on the main menu after the mod updates (a first install shows nothing). Off = never. Yours alone: the host's setting is not used. |
+| `WhatsNewSeen` | `""` | Advanced. The mod version whose changes you were last shown. The mod sets this itself; clear it to see the list again. |
+| `SettingsUpdate` | `0` | Advanced. Which one-time update of old default values this file has had. The mod sets this itself. |
+| `VenomSeconds` (`[Venom]`) | 8 | How long a bitten player stumbles about (walking slower and slower, see `VenomWalkSlowPercent`) before collapsing and being wrapped (0 = wrapped instantly, as before). Everyone should use the same value |
 | `VenomHeartbeat` (`[Venom]`) | true | A heartbeat sound that speeds up as the venom takes hold (only the bitten player hears it) |
 | `VenomHandoverMeters` (`[Venom]`) | 25 | If the spider dies while the venom is in a player and another spider is within this many metres, that spider takes over and wraps them (0 = off: they collapse and recover) |
 | `BiteCooldownSeconds` (`[Venom]`) | 8 | After a spider bites someone it will not bite anyone else for this long (0 = off) |
@@ -22,34 +25,25 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `SuffocationDeath` | true | The cause of death shown on a victim's body is Suffocation instead of Mauling |
 | `SpiderFootstepRange` | 1 | How far away spider footsteps can be heard, as a fraction of normal (1 = unchanged, 0.5 = half). Only changes what you hear |
 | `EmergencyReleaseKey` | false | Pressing F9 frees you from a cocoon instantly. Off by default because it skips the spider, the hang and the rescue. Turn on if you want a way out if something ever goes wrong (a stuck cocoon is also freed automatically after VictimHoldSeconds). |
-| `StaysAfterChase` (`[Bracken]`) | true | A Bracken that loses its chase target goes back to stalking instead of retreating |
-| `NoBlackoutOnBrackenKill` (`[Bracken]`) | true | No fade to black when a Bracken kills you (you still die and spectate normally) |
 | `BrackenSteals` (`[Thieves]`) | true | A Bracken may carry a hung victim off to its lair |
 | `LootBugSteals` (`[Thieves]`) | true | A loot bug may carry a hung victim off to its nest (its own chance and notice range are `LootBugStealChancePercent` and `LootBugNoticeMeters`; it uses the Bracken's delay, reach and give-up settings) |
-| `BrackenNoticeMeters` | 25 | How close a thief must be to a hung victim to notice them (shared by Bracken and loot bug) |
+| `BrackenNoticeMeters` | 25 | How close a Bracken must be to a hung victim to notice them (loot bugs use `LootBugNoticeMeters`) |
 | `BrackenStealChancePercent` | 50 | Chance that a Bracken that notices a victim goes for them. A Bracken that passes may try again later (see `ThiefRetrySeconds` and `ThiefMaxTries`) |
 | `BrackenStealDelaySeconds` | 5 | How long the victim must have been hanging before a thief may take them |
 | `BrackenReachMeters` | 2 | How close the thief has to get to take the victim |
 | `BrackenGiveUpSeconds` | 45 | A thief that has not reached the victim after this long gives up |
 | `BrackenScaredMeters` | 6 | A Bracken or loot bug will not go for (or is put off from) a victim while another player within this many metres can see the victim or the thief |
 | `BrackenStealExtraSeconds` | 30 | Extra seconds added to the victim's death timer when they are stolen |
-| `LootBugCarryHeight` | 2.2 | How high (metres) above itself a loot bug holds the cocoon |
-| `LootBugRearUpDegrees` | 55 | How far a loot bug rears up while carrying (0 = stays on all fours, negative = tips the other way) |
 | `LootBugYield` | true | A loot bug backs off when a Bracken is going for a cocoon nearby |
 | `LootBugYieldMeters` | 15 | How close a Bracken has to be (to the cocoon or the bug) for the loot bug to back off |
 | `BrackenAmbush` | true | A Bracken hides out of sight until the spider has hung the cocoon and gone invisible. Off = it walks straight to the victim |
-| `BrackenAmbushMinMeters` / `BrackenAmbushMaxMeters` | 8 / 16 | How far from the victim the Bracken looks for a hiding place |
 | `BrackenAmbushMaxWaitSeconds` | 90 | Longest the Bracken hides before giving up |
 | `BrackenAmbushPatienceSeconds` | 12 | If the cocoon has been hung this long and the spider is still about, the Bracken comes out anyway |
 | `BrackenCarryStyle` | Shoulder | How the Bracken carries the cocoon: `Shoulder`, `Drag` (trails behind) or `Hand` (the game's own carry) |
-| `BrackenCarryHeight` / `BrackenCarrySide` / `BrackenCarryBack` | 2.7 / 0.75 / -0.1 | Shoulder style: where the cocoon is held, in metres (height, to the right, behind) |
-| `BrackenCarryPitch` / `BrackenCarryYaw` / `BrackenCarryRoll` | 90 / 0 / 0 | Shoulder style: the angle the cocoon is held at, in degrees |
-| `BrackenDragDistance` / `BrackenDragHeight` | 1.2 / 0.9 | Drag style: how far behind and how high above the floor the cocoon trails |
 | `BrackenDragNormalPose` | true | The Bracken walks in its normal pose while carrying instead of the game's arms-out pose |
 | `BrackenArmOver` | true | The Bracken's arm is draped over the cocoon while carrying |
-| `BrackenArmUp` / `BrackenArmIn` / `BrackenArmForward` | -0.2 / 0.25 / 0 | Where the hand rests relative to the cocoon's carry point, in metres |
 | `DropHeldItems` | true | Victims drop what they are holding when caught |
-| `LookSensitivity` | 0.12 | Mouse speed for the cocoon camera |
+| `LookSensitivity` | 0.12 | Mouse speed for the cocoon camera. A gamepad stick (or whatever you bound to Look) also turns it, at a fixed speed. |
 | `ChaseBoostEnabled` | true | Spider speeds up as it closes in, only with line of sight |
 | `ChaseBoostMaxPercent` | 35 | Extra speed at point-blank range, in percent |
 | `ChaseBoostFarMeters` / `ChaseBoostNearMeters` | 20 / 4 | No boost beyond the far distance, full boost inside the near distance |
@@ -70,16 +64,29 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `PatrolRadiusMultiplier` | 2 | How far from its start the spider roams while placing webs |
 | `EnableDebugSpawnKey` | false | Testing only: turns on the testing keys (each has its own setting below; defaults on the number pad): Numpad1 spawns a bunker spider, Numpad2 a Bracken and Numpad3 a loot bug in front of the host, Numpad4 fakes a hit on a carrying spider, Numpad5 makes you collapse from the venom, Numpad6 kills every enemy, Numpad7 fakes a spider bite, Numpad8 / NumpadMinus mark and remove trapdoor burrow spots, Numpad9 watches the nearest snare flea in the log. Set this to false for normal play. |
 | `DebugLogging` (`[Testing]`) | false | Writes extra, repetitive detail to the log. Leave off unless you are chasing a problem |
+| `DebugSpawnKey` (`[Testing]`) | Numpad1 | The key that spawns a bunker spider (host only, needs `EnableDebugSpawnKey`). |
+| `DebugSpawnBrackenKey` (`[Testing]`) | Numpad2 | The key that spawns a Bracken (host only, needs `EnableDebugSpawnKey`). |
+| `DebugSpawnLootBugKey` (`[Testing]`) | Numpad3 | The key that spawns a loot bug (host only, needs `EnableDebugSpawnKey`). |
+| `DebugFakeHitKey` (`[Testing]`) | Numpad4 | Pretends someone hit a spider that is carrying a wrapped player, so you can test the drop and the struggle on your own (host only, needs `EnableDebugSpawnKey`). |
+| `DebugCollapseKey` (`[Testing]`) | Numpad5 | Makes you collapse from the venom straight away, while the venom is running (needs `EnableDebugSpawnKey`). For timing tests with other monsters. |
+| `DebugClearEnemiesKey` (`[Testing]`) | Numpad6 | Kills every enemy on the level; enemies that cannot die are removed instead (host only, needs `EnableDebugSpawnKey`). |
+| `DebugFakeBiteKey` (`[Testing]`) | Numpad7 | Pretends the nearest spider just bit you, so the venom starts (needs `EnableDebugSpawnKey`). For testing what happens when another monster already has you. |
+| `DebugMarkSpotKey` (`[Testing]`) | Numpad8 | Outdoors: marks a trapdoor burrow spot where you stand (needs `EnableDebugSpawnKey`; see the burrow spots note below). |
+| `DebugRemoveSpotKey` (`[Testing]`) | NumpadMinus | Removes the marked trapdoor burrow spot nearest to you, within 4 m (needs `EnableDebugSpawnKey`). |
+| `DebugKeysNeedShift` (`[Testing]`) | false | The testing keys above only work while you hold Shift, so they do not clash with other mods that use the same keys (needs `EnableDebugSpawnKey`). |
+| `VerboseLogs` (`[Testing]`) | false | Testing only: also writes the noisy log lines (every sound while wrapped, the stalk status each second, web reeling, door dumps, spider diagnostics, weapon-avoidance chatter, audio source dumps). Off keeps the console quiet. |
+| `LogAllSounds` (`[Testing]`) | false | Testing only (needs `DebugLogging` and `VerboseLogs` too): logs every sound that starts anywhere, all the time, not just while wrapped. Used to find the name of a sound. |
+| `WebEvenIfWatched` (`[Testing]`) | false | Testing only: the spider shoots its web even while you are looking straight at it (normally it only shoots when nobody is looking), so you can see where the line comes from. |
 
 ## Added in 1.9.0
 
-Section names in brackets are the headings inside the config file. Settings starting with "Advanced." in the file are hidden from the in-game LethalConfig menu unless `ShowAdvancedInMenu` is on.
+Section names in brackets are the headings inside the config file. Settings starting with "Advanced." in the file are hidden from the in-game LethalConfig menu unless `ShowAdvancedInMenu` is on, and carry BepInEx's "Advanced" tag, so the ConfigurationManager (F1) menu lists them under its "Advanced settings" switch. Settings that start with "Host setting." are decided by the host: while you are in someone else's lobby, theirs replace yours (your own file is never touched). The others are yours alone.
 
 ### Rescue (`[Rescue]`)
 
 | Setting | Default | What it does |
 |---|---|---|
-| `VenomedCutMultiplier` | 3 | While you are venomed (bitten, but not yet wrapped) cutting a friend down takes this many times longer, as your muscles stop obeying you. 1 = no change. |
+| `VenomedCutMultiplier` | 3 | While you are venomed (bitten, but not yet wrapped) cutting a friend down takes this many times longer, as your muscles stop obeying you. 1 = no change. (Replaced by `VenomedRescueStagger` while that is on.) |
 | `KnifeCutMultiplier` | 0.5 | Cutting a friend down with a knife in your hand takes this share of the normal time (0.5 = half as long). 1 = a knife makes no difference. Does not apply to digging someone out. |
 
 ### Venom (`[Venom]`)
@@ -87,7 +94,7 @@ Section names in brackets are the headings inside the config file. Settings star
 | Setting | Default | What it does |
 |---|---|---|
 | `VenomReachMeters` | 15 | When the venom runs out and you collapse, the spider only comes for you if it can actually walk to you: there must be a walkable route, and it must be no longer than this many metres. Otherwise you wake up where you fell (no wrap) and the spider goes back to patrolling. 0 = no limit on the length. |
-| `VenomSpiderSlowPercent` | 50 | After a bite, while the venom is working on its victim, the spider moves this much slower (50 = half speed), giving the victim a fair chance to run. It returns to normal speed when the victim collapses. 0 = no slowdown. |
+| `VenomSpiderSlowPercent` | 50 | After a bite, while the venom is working on its victim, the spider (bunker spider or tarantula wolf spider) moves this much slower (50 = half speed), giving the victim a fair chance to run. It returns to normal speed when the victim collapses. 0 = no slowdown. |
 | `VenomSwaySeconds` | 3 | In the last few seconds of the venom the bitten player is forced to sway: the view drifts left, right, up and down, building up until they collapse. (The forced sideways stagger of the body was removed.) 0 = off. |
 | `VenomSwayStartsAfterSeconds` | 4 | The sway begins this many seconds after the bite and builds until the collapse. -1 = use VenomSwaySeconds instead (the last few seconds only). |
 | `VenomSwayStrength` | 1 | How hard the forced sway pushes (1 = default). |
@@ -103,6 +110,11 @@ Section names in brackets are the headings inside the config file. Settings star
 | `StruggleKey` | E | Mash this key to struggle free of a cocoon the spider has dropped. |
 | `StrugglePresses` | 14 | How many presses it takes to break free if you never stop. |
 | `StruggleDecayPerSecond` | 0.12 | Share of the struggle bar that drains each second you are not pressing (0 = never drains). |
+| `StruggleDrawsSpider` | true | A victim hanging in the web can wriggle (the struggle key). A few wriggles shake the web and draw a free bunker spider back to the cocoon. The host's setting counts. |
+| `StruggleDrawPresses` | 4 | Advanced. Struggle presses within 4 seconds that shake the web hard enough to draw a spider. |
+| `StruggleDrawRange` | 45 | Advanced. How far away (metres) a spider can feel the web shake. The spider that hung the victim counts at any distance up to twice this. |
+| `StruggleDrawCooldown` | 20 | Advanced. Seconds before the same hanging victim can draw a spider again. |
+| `StruggleDrawStaySeconds` | 8 | Advanced. Seconds the spider waits under the cocoon once it gets there (more wriggling extends it). |
 | `DropChaseSeconds` | 10 | Seconds the spider hunts the attacker before it goes back to pick the cocoon up again. |
 
 ### Spawning (`[Spawning]`)
@@ -199,7 +211,7 @@ Section names in brackets are the headings inside the config file. Settings star
 
 ## Added in 1.10.0
 
-Some 1.9.0 settings were renamed or replaced in 1.10.0 (the tables above already show the new names). Your old values for them are not carried over; the old lines stay in the config file but do nothing.
+Some 1.9.0 settings were renamed or replaced in 1.10.0 (the tables above already show the new names). Your old values for them are not carried over; the old lines are removed from the config file the next time the game starts.
 
 | Old (1.9.0) | New (1.10.0) |
 |---|---|
@@ -264,6 +276,12 @@ Some 1.9.0 settings were renamed or replaced in 1.10.0 (the tables above already
 | `TrapdoorLidFollowsSpider` | true | The lid opens only as far as the spider is out of its burrow and rests on its back, and as the spider sinks a front leg reaches up and pulls the lid shut. Off = the lid snaps fully open or shut. |
 | `TrapdoorPeek` | true | Now and then, while someone is near a burrow but not on its trip-lines, the spider lifts its lid a crack for a second or two: a warning for sharp-eyed players. Needs TrapdoorLidFollowsSpider. |
 | `TrapdoorStunLetsGo` | true | Stunning a trapdoor spider that is holding someone at its lid, or a stalking spider that has grabbed someone (zap gun, stun grenade), makes it let go, the same as hitting it with a weapon does. |
+| `TrapdoorHurtHoldsLid` | true | A trapdoor spider that has been hurt and is back under its lid holds the lid shut for a while: it does not strike or peek, and blows on the lid do nothing (the lid rattles). Off = a hurt spider hides like any other. |
+| `TrapdoorHurtHoldSeconds` | 25 | How long (seconds) a hurt spider holds its lid shut after its last blow. Needs TrapdoorHurtHoldsLid. |
+| `TrapdoorFootfalls` | true | A trapdoor spider feels footsteps on its silk: sneaking or standing still on the lines is felt closer in. |
+| `TrapdoorSpiderTripLineMeters` | 4.9 | How far (metres) from the middle of the real trapdoor spider's burrow someone sets it off; its silk is drawn to match (2.5 to 8). Needs OwnTrapdoorSpider. |
+| `TrapdoorRoamWhenNoSpot` | true | If a moon has no free burrow spot for a trapdoor spider, a roaming bunker spider takes its place. Host's setting. |
+| `BurrowMinDistanceMeters` | 15 | How far apart outdoor burrows are kept, in metres (tarantulas and trapdoor spiders together). If a moon has no spot that far from the others, the roomiest one left is used, never closer than 8 m (8 to 40). Only the host's setting matters. |
 
 ### Rescue (`[Rescue]`)
 
@@ -332,6 +350,7 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 |---|---|---|
 | `JumpingSpiderWalls` | true | A jumping spider sometimes leaps on to a wall, a power pole or the underside of a walkway, clings there a while and comes down again. Only the host's setting matters. |
 | `JumpingSpiderWallChance` | 0.25 | How likely one of its hops is to become a leap on to a wall or ceiling, when there is a clear one in reach (0 to 1). Only the host's setting matters. |
+| `JumpingIdleVariety` | true | Bob's idle choices look at the situation: he does not try to leap on a cruiser when none is in reach, he is less likely to repeat the move he just made, and after a few plain hops in a row he is likelier to try something different. Off = the fixed odds of the settings above. Host's setting. |
 | `JumpingSpiderRagdoll` | true | A jumping spider that is killed goes limp and tumbles to the ground instead of lying stiff on its back. Only the host's setting matters. |
 | `PetFetchesScrap` | true | A jumping spider that has become one of the crew may learn a trick or two from watching you work. Only the host's setting matters. |
 | `PetFetchLearnSeconds` | 60 | How long it has to watch before it learns (0 to 900 seconds). Only the host's setting matters. |
@@ -391,7 +410,8 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `HangMaxCeilingMeters` | 8 | A spider will not hang a victim in a room whose ceiling is higher than this many metres: it carries them to the nearest spot with a lower ceiling first (if there is none close by, it hangs them where it is, still low enough to cut down). Stops cocoons ending up out of reach in very tall rooms. 0 = no limit. Only the host's setting matters. |
-| `BehaviouralOverride` | false | Other mods' bunker spider variants built on the game's own bunker spider (for example Boom Variants' Wangerd and Wesley's Infected Bunker Spider) catch, wrap and hang players like this mod's spiders, keeping their own looks and extras; their own acid and spikes don't hurt someone they've caught. Spiders with their own code (Boom Variants' Garnice, Velvet, Palnij, Kabos) are never changed. Only the host's setting matters. |
+| `BehaviouralOverride` | false | Other mods' bunker spider variants built on the game's own bunker spider (for example Boom Variants' Wangerd and Wesley's Infected Bunker Spider) catch, wrap and hang players like this mod's spiders, keeping their own looks and extras; their own acid and spikes don't hurt someone they've caught. Spiders with their own code (Boom Variants' Garnice, Velvet, Palnij, Kabos) are never changed. Only the host's setting matters. A change waits until the ship is back in orbit. |
+| `OverrideSpiders` | `""` | Advanced. Pick which other mods' bunker spider variants get this mod's behaviour without turning on `BehaviouralOverride` for all of them: a comma-separated list of spider names, any case, written as the other mod names the creature (the log line starting `[SPIDERMAP]` shows each spider's name). Empty = none. A change waits until the ship is back in orbit. Only the host's setting matters. |
 
 ## Added in 1.18.0
 
@@ -418,10 +438,39 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | Setting | Default | What it does |
 |---|---|---|
 | `PreyBodies` | true | Once your crew has a jumping spider aboard or has named one, the snare fleas, tulip snakes and manticoils you kill leave a small body you can carry (worth nothing). Hold one and press E on the spider to give it. If it isn't hungry it wraps it up and saves it. With SellBodiesFixed installed, its bodies are used instead, so its settings decide what they sell for. |
-| `PetTreatsTeach` | true | Treats given to the named spider make it learn fetching faster, for as long as it lives: after 1 it needs two thirds of the watching, after 3 a third (and it remembers overnight), after 6 a sixth (and brings one more piece a day), after 10 none at all (and two more a day). Only the host's setting matters. |
-| `PetHammockAfterMoons` | 3 | After this many moons with the crew the named spider has finished its home: a funnel web under the lever desk, or a hammock in a corner with Wider Ship or 2 Story Ship (0 = never, up to 30). Only the host's setting matters. |
+| `PetTreatsTeach` | true | Treats make the named spider a quicker learner, for as long as it lives. Only the host's setting matters. |
+| `PetHammockAfterMoons` | 3 | After this many moons with the crew the named spider has finished its home: a funnel web under the lever desk, or a hammock in a corner with Wider Ship or 2 Story Ship (0 = never, up to 30). Only the host's setting matters. In the finished den he steps out to greet you, and webs the way in shut while he sulks. |
+| `PetFollowsIntoFacility` | true | Your named jumping spider (Bob) follows the crew into the facility on its own: when it is outside and every living crew member is inside (or someone just went in close to it), it walks to the nearest entrance, goes in after them and keeps a few metres from the nearest crew member, then comes back out a few seconds after nobody is left inside. If the ship leaves while he is in there, he runs for it or cloaks aboard like he does anywhere else on the moon. Riding in on a head is separate and always on. Only the host's setting matters. |
+| `PetMedic` | true | With the Injury Overhaul mod installed, the named jumping spider looks after hurt crew members. Needs the Injury Overhaul mod: without it this does nothing. Host's setting. |
+| `PetMedicCarriesOutside` | true | The named jumping spider takes a crawling crew member through the main entrance and to the ship, and sets them down just outside it. Off: it stops at the inside of the main entrance and guards them there. Host's setting. |
+| `PetMedicCallsWildJumpers` | true | Outdoors, the named jumping spider calls wild jumping spiders over to help it drag a crawling crew member; each one makes the carry faster. Host's setting. |
+| `PetMedicNobodyNear` | 15 | Metres. The named jumping spider only tends a hurt crew member when no other living crew member is this near them. Host's setting. |
+| `PetMedicLookSeconds` | 5 | Seconds the named jumping spider looks a hurt crew member over before it does anything. Host's setting. |
+| `PetMedicLookSecondsFavourite` | 1 | The same, for its favourite crew member. Host's setting. |
+| `PetMedicWeaveSeconds` | 3 | Seconds it takes to weave one gauze pad, bandage or tourniquet. Host's setting. |
+| `PetMedicGauzeBleed` | 0.6 | How much of a wound's bleeding is left under a web gauze pad (0.6 = 60%). Host's setting. |
+| `PetMedicBandageBleed` | 0.5 | How much of the bleeding left under the gauze still gets through the web bandage over it (0.5 with gauze 0.6 = 30% in all). Host's setting. |
+| `PetMedicGauzeSeconds` | 180 | Seconds a web gauze pad holds before it gives out. Host's setting. |
+| `PetMedicBandageSeconds` | 180 | Seconds a web bandage holds before it gives out. Host's setting. |
+| `PetMedicTourniquetSeconds` | 120 | Seconds a web tourniquet (arms and legs only; it stops the bleeding below it) holds before it gives out. With Injury Overhaul 1.8.0 or later his tourniquet is that mod's own and its `TourniquetMinutes` applies instead. Host's setting. |
+| `PetMedicCarrySpeedInside` | 1.2 | Metres a second the named jumping spider drags a crawling crew member inside the facility. Host's setting. |
+| `PetMedicCarrySpeedOutside` | 2.5 | The same, outdoors on the way to the ship. Host's setting. |
+| `PetMedicHelperRange` | 40 | Metres. Wild jumping spiders this near hear the call for help. Host's setting. |
+| `PetMedicHelperSpeed` | 0.5 | Metres a second each wild jumping spider that has hold adds to the carry. Host's setting. |
+| `PetMedicCarrySpeedMax` | 4 | Metres a second: the fastest the carry gets with helpers. Host's setting. |
+| `PetMedicKeepAwaySeconds` | 0 | Seconds before the named jumping spider offers the carry again to a crew member who refused it (jump key). 0 = not until they are back on their feet. Until then it stays on guard beside them and still covers their wounds. Host's setting. |
+| `PetNet` | true | The named jumping spider can learn to throw a net. Host's setting. |
+| `PetNetKnowsAlready` | false | The named jumping spider can throw a net from the start. Off: it has to learn it. Host's setting. |
+| `PetLearnsDigging` | true | The named jumping spider can learn to dig. Host's setting. |
+| `PetDigKnowsAlready` | false | The named jumping spider can dig from the start. Off: it has to learn it. Host's setting. |
+| `PetMedicKnowsAlready` | false | The named jumping spider knows how to look after hurt crew members from the start. Off: it has to learn it. Host's setting. |
+| `PetMedicRestSeconds` | 60 | Seconds before the named jumping spider tends the same crew member again after it has finished with them. Host's setting. |
+| `PetLearnsHabits` | true | The named jumping spider picks up its crew's habits. Only the host's setting matters. |
+| `PetHabitFade` | 0.1 | How much of each habit it forgets every day (0 = never, 0.1 = a tenth). Only the host's setting matters. |
+| `PetSulkAfterMoons` | 3 | If the named spider wants to go out but is kept aboard (a storm, meteor shower or tornado outside) for this many landings in a row, it sulks: drooped at its spot, no greeting or dancing. It cheers up when it gets out on a later moon or you give it a treat (0 = it never sulks this way). |
 | `PetGrudgeDays` | 2 | A crewmate who hits the named spider is in its bad books for this many days, counting the day of the hit (0 = off). |
 | `PetLeftBehindTreats` | 5 | A named spider left behind in the facility waits on that moon and is furious with the whole crew when you land there again. This many treats win it round (0 = it isn't angry). |
+| `PetDenTripsPerLanding` | 3 | How many times each landing the named spider carries a leaf, grass stem, twig or pebble home to the ship (0 to 10). On the plain ship each one is added to its den; a full den swaps out its oldest. 0 = no trips, and the den gains finds by itself after each moon. Only the host's setting matters. |
 | `JumpingSpiderAmbushChance` | 0.33 | How likely it is, each day, that your named spider waits by the ship's doors to pretend to pounce on someone running in (0 to 1). Only the host's setting matters. |
 | `ZapModsSpareJumpers` | true | The Ship Turret and Utility Drone mods never target jumping spiders. Off: they can be stunned like any other monster. |
 
@@ -460,22 +509,31 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `TarantulaFurLayersWarm` | 2 | Fur layers on moons without snow (0 = painted skin only). Your own setting. |
 | `TarantulaFurLayersCold` | 4 | Fur layers on snowy moons (0 = none). Your own setting. |
 | `TarantulaFurWarmLength` | 0.6 | Fur length on moons without snow, as a share of the snowy length. Your own setting. |
+| `TarantulaBoardShip` | true | With the ship doors open, the spider leaps over the back railing and comes inside after a player on their own, then carries its catch out the same way. Off = it only reaches in from the ramp. The host's setting counts. |
+| `TarantulaColdHairLength` | 1.5 | How many times as long the Tarantula Wolf Spider's hair strips are on snowy moons (1 to 3; 1 = same as other moons). Each player's own setting. |
+| `TarantulaColdHairExtra` | 0.25 | On snowy moons, this share of its hair strips get a second strip turned across them, for a denser coat (0 to 1; 0 = none). Each player's own setting. |
+| `TarantulaDrumSeconds` | 1 | Seconds the Tarantula Wolf Spider drums its front legs at its burrow, as a warning, before it charges (0 to 3). 0 = it charges at once. The host's setting counts. |
+| `TarantulaBristleSeconds` | 6 | Cornered (rearing at you or fleeing wounded, with you right up close), the Tarantula Wolf Spider kicks bristles that smear your visor for this many seconds (0 to 20). No damage. 0 = off. The host's setting counts. |
+| `TarantulaBristleRange` | 3.5 | Metres: how close you have to be to a cornered Tarantula Wolf Spider for it to kick bristles at you (1.5 to 8). The host's setting counts. |
 
 ### Jumping spider (`[Jumping]`)
 
 | Setting | Default | What it does |
 |---|---|---|
 | `JumpingSpiderRescue` | true | A jumping spider goes after anyone tulip snakes carry off. Host's setting. |
+| `JumpingSpiderLasso` | true | When someone is drowning near your named jumping spider, it runs to the shore, throws a web lasso and pulls them out of the water. Host's setting. |
+| `JumpingSpiderReel` | true | Your named jumping spider (Bob) can shoot a line of silk at a spot a leap cannot reach (a wall or ledge that is too high, a gap too wide, a roof edge) and pull himself along it. Host's setting. |
 | `JumperTarantulaFights` | true | Wild jumping spiders square up to tarantulas, and the named one steps in when its favourite crew member is being hunted. Host's setting. |
 | `JumpingSpiderStowawayChance` | 100 | How often a jumping spider moves into the ship, as a percentage of normal (0 = never, 300 = three times as likely, never above 95%). Host's setting. |
 | `ClassicLook` | false | The first, simpler model. Lighter on a slow PC. Your own setting; needs a restart. |
+| `JumperColours` | true | Each wild jumping spider wears its own colouring (regal black, tan, red, zebra grey, orange-spotted, green or golden), and the crew's named spider keeps his for the whole save. Off: they all look regal. Your own setting, only changes what you see; new spiders only. |
 
 ### Fetch toy (`[Fetch toy]`)
 
 | Setting | Default | What it does |
 |---|---|---|
-| `FetchToy` | true | Sell a plush fly in the ship's store that the named jumping spider brings back. Everyone needs the same setting. |
-| `FetchToyPrice` | 20 | What it costs (0 to 500). Host's setting. |
+| `FetchToy` | true | Sell a plush fly in the ship's store that the named jumping spider brings back. The toy is always loaded, so saved ships keep their toys; this only decides whether it is sold. The host's setting decides for everyone. |
+| `FetchToyPrice` | 20 | What it costs (0 to 500). Everyone's terminal shows the host's price. |
 
 ### Venom, cocoon and other mods
 
@@ -499,7 +557,7 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 
 | Setting | Default | What it does |
 |---|---|---|
-| `OwnTrapdoorSpider` | true | (Off by default in 1.22.1, on from 1.23.0.) The real trapdoor spider: a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
+| `OwnTrapdoorSpider` | true | The real trapdoor spider (on by default since 1.23.0; it was off in 1.22.1): a creature of its own that waits under a hinged lid in its burrow, strikes when anything touches the lid's edge, and drags a caught player under (they can be dug out). Each moon's burrows are shared between it and the Tarantula Wolf Spider (see TrapdoorSpiderMoons). Off = only tarantulas. Needs LethalLib and TarantulaReplacesTrapdoor. |
 | `TrapdoorMinimumPerMoon` | 2 | How many trapdoor spiders are always waiting outside on every moon (not the Company, and none in the `TrapdoorNoSpawnWeather` weathers). They are placed while the ship is still landing, already dug in at their burrow spots, on top of the moon's normal monsters. 0 = off (0 to 10). Only the host's setting matters. |
 | `TrapdoorSpiderMoons` | Experimentation=Trapdoor,Offense=Tarantula | Which burrow spider a moon gets: a comma-separated list of Moon=Trapdoor, Moon=Tarantula or Moon=Mixed (the moon's name or part of it, any case). A moon that is not listed is Mixed: its burrows alternate, trapdoor spider first. |
 
@@ -510,16 +568,17 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 | `OrbWeaverEnabled` | true | Orb weavers: in the tall rooms of the facility, a spider hangs head-down at the middle of a huge web and waits for anyone who is not paying attention. Off = no orb weavers and no webs. Only the host's setting matters. |
 | `OrbWeaverPerInterior` | 2 | Most orb weaver webs in one facility (one per tall room). 0-6. Only the host's setting matters. |
 | `OrbWeaverMinCeiling` | 8 | Metres. A room needs a ceiling this high over the spot to hold a web. Only the host's setting matters. |
+| `OrbWebHeightOverWalkway` | 6 | Metres. The middle of a web must hang at least this high above the walkways and floors players can stand on beside and under it; a room where it cannot gets none. Higher = fewer rooms. 0 = no limit. |
 | `OrbWebMinWidth` | 7 | Metres. A room where the web cannot be at least this wide gets none. Only the host's setting matters. |
-| `OrbWebMaxWidth` | 12 | Metres. The web spans the room wall to wall, but never wider than this. Only the host's setting matters. |
-| `OrbWebClearance` | 2.4 | Metres. How high above the floor the bottom edge of the web hangs (people walk under it). Only the host's setting matters. |
+| `OrbWebMaxWidth` | 40 | Metres (6 to 60). The web spans the room wall to wall, but never wider than this. Only the host's setting matters. |
+| `OrbWebClearance` | 3 | Metres (2.6 to 6). How high above the floor the bottom edge of the web hangs (people walk under it; a standing player's eyes are about 2.35 m up, so less than 2.6 is not allowed). Only the host's setting matters. |
 | `OrbWebInCatwalkRooms` | true | The Facility's only tall rooms are its catwalk and stair rooms, so webs may go there too (only on a clear flat floor, never through a catwalk or railing). Off = webs only in tall rooms without catwalks. Only the host's setting matters. |
+| `OrbWebCondensationChance` | 0.4 | Chance (0 to 1) that a facility is damp. In a damp facility condensation beads on the orb weaver webs, so they glint when a torch falls on them. 0 = never, 1 = always. Only the host's setting matters. |
 | `OrbWebSlow` | true | Touching an orb web slows you by 30% for 2 seconds (it never holds you). Off = touching only sets off the spider. |
-| `OrbSnatchMeters` | 4 | Metres. A player this close to the web (and not looking at the spider) can be snatched. Only the host's setting matters. |
-| `OrbUnwatchedSeconds` | 1.5 | Seconds the spider must stay out of a nearby player's view before it drops on them. Touching the web sets it off at once. Only the host's setting matters. |
 | `OrbHideSeconds` | 10 | Seconds the spider hides curled up on the floor after being hit or stunned, before it climbs back. Only the host's setting matters. |
 | `OrbRestSeconds` | 12 | Seconds the spider rests at the hub after a snatch before it will drop again. Only the host's setting matters. |
 | `OrbWebVisibility` | 0.35 | How easy the orb weaver's web is to see (0.05 to 1). 1 = bright white silk with full-width strands; lower = darker, greyer, thinner silk that is easy to walk into. Each game draws its own. |
+| `OrbDescentSpeed` | 1 | How fast the orb weaver climbs down its line when it drops on a player: 2 = twice as fast, 0.5 = half as fast (0.25 to 4). A slower drop gives the player more time to get away. Only the host's setting matters. |
 
 ### Tarantula, lone players and weapons (`[Trapdoor]`)
 
@@ -550,7 +609,7 @@ Trapdoor burrow spots are listed in `trapdoor_spots.txt` next to the mod (one li
 
 | Setting | Default | What it does |
 |---|---|---|
-| `SpiderPlushie` | true | A big two-handed plush of Bob that turns up as rare scrap. Squeeze it for a squeak. A jumping spider that sees someone holding one stops and waves. Needs DawnLib. Everyone needs the same setting. |
+| `SpiderPlushie` | true | A big two-handed plush of Bob that turns up as rare scrap. Squeeze it for a squeak. A jumping spider that sees someone holding one stops to look up at them (your named one waves). Needs DawnLib. Everyone needs the same setting. |
 | `SpiderPlushieRarity` | 3 | How often it turns up as scrap (0 to 100; most scrap is between 5 and 100). Host's setting. |
 
 ### Mimics (`[General]`)
@@ -565,7 +624,7 @@ This one is always your own. It is never taken from the host.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `Consent` | Unset | `Unset`: the main menu asks you. `Yes`: one anonymous summary is sent after each day, with a random code that changes daily so players can be counted (what's in it is in the README). `No`: nothing is recorded or sent, and the code's secret is deleted. |
+| `Consent` | Unset | `Unset`: the main menu asks you. `Yes`: one anonymous summary is sent after each day, with a random code that changes daily so players can be counted (what's in it is in the README). If what's collected changes, a player who said Yes is asked once more. `No`: nothing is recorded or sent, and the code's secret is deleted. |
 
 ## Added in 1.23.0
 
@@ -583,4 +642,33 @@ This one is always your own. It is never taken from the host.
 | `CullHiddenSpiders` (`[General]`) | true | Performance, only on your own game: a trapdoor spider hidden under its lid is not drawn or posed, and a tarantula sitting in its mound far from you updates its legs less often. Nothing about how they behave changes. Turn off if you ever see a spider missing. |
 | `JumpingSpiderDamselflies` (`[Jumping]`) | true | Needs the Explosive Damselfly mod (by AlterKI). The named jumping spider (Bob) hunts damselflies: it webs one, the web pulls it down, it sets it off and leaps clear. Other jumping spiders leap away from a damselfly that is chasing someone. Only the host's setting matters. |
 | `JumpingSpiderWebShot` (`[Jumping]`) | true | The named jumping spider (Bob) spits a web at a hoarding bug or snare flea that is going for a player next to it: the enemy is held in place for a few seconds. Only the host's setting matters. |
-| `OrbStuckSeconds` (`[OrbWeaver]`) | 20 | Seconds (0 to 120) a player snatched by an orb weaver stays stuck to the web in their cocoon before the struggle prompt appears. Fill the bar and the cocoon drops on a silk line to just above the floor, where the crew can cut it down. The stuck player's own setting counts. |
+| `OrbStuckSeconds` (`[OrbWeaver]`) | 20 | Seconds (0 to 120) a player snatched by an orb weaver stays stuck to the web in their cocoon before the struggle prompt appears. Fill the bar and the cocoon drops on a silk line to just above the floor, where the crew can cut it down. The host's setting counts for everyone. |
+
+## Added after 1.23.0
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OrbRebuildEvening` (`[OrbWeaver]`) | true | Each evening the orb weaver takes down its web and spins a fresh one (different torn gaps). While it works the web cannot be touched and the spider does not drop. Off = the web stays as it was. |
+| `OrbEveningHour` (`[OrbWeaver]`) | 18 | The hour on the in-game clock (24-hour, 18 = 6 PM) from which the orb weaver rebuilds its web, once it is idle at the hub (10 to 23). Landing after this hour leaves the web as it is. |
+| `ButlerSweepsWebs` (`[General]`) | true | With the ProperBritishButler mod: its Butler sweeps spider webs away with his broom when he has nothing else to do and no spider is near. Host's setting; needs a restart. |
+| `ButlerWebSpiderRange` (`[General]`) | 12 | How close a living spider has to be to a web, in metres, for the Butler to leave it alone (2 to 40). Host's setting. |
+| `SpidersRepairWebs` (`[Webs]`) | true | Spiders slowly string webs again that were cut (by a shovel, knife or anything else). A spider only does it while calm, close to the old spot and with nobody standing near it; webs a Butler swept away are left alone. Only the host's setting matters. |
+| `WebRepairDelaySeconds` (`[Webs]`) | 90 | Advanced. How long after a web was cut before its spider starts to repair it, in seconds (5 to 600). |
+| `WebRepairIntervalSeconds` (`[Webs]`) | 30 | Advanced. The shortest time between two repairs by the same spider, in seconds (5 to 300). |
+| `WebFeelEnabled` (`[Webs]`) | true | The bunker spider feels footsteps near its webs (a walking player close to a web without touching it, or another creature blundering into one) and comes to look at that web. It only alerts the spider: no chase starts unless it then notices the player in its usual way. After a look it ignores that web for 45 seconds. Host's setting counts. |
+| `WebFeelMeters` (`[Webs]`) | 3 | How far from a web the spider feels a walking player, in metres. Sprinting doubles it, crouching cuts it to a fifth, standing still is not felt. Walls do not matter. |
+| `ShowRescueProgress` (`[Camera]`) | true | While a friend holds the cut key on you, show who it is and how far along they are. Only changes your own screen. |
+| `ShowCrewWrapped` (`[Camera]`) | true | While a crewmate hangs in a cocoon, show their name and how long they have left (while you are not wrapped yourself). Only changes your own screen. |
+| `HangHeartbeat` (`[Camera]`) | true | In the last 15 seconds of your death timer the timer text pulses and the game's heartbeat plays, faster as time runs out. Uses `VenomHeartbeatVolume`. |
+| `WrapEndFade` (`[Camera]`) | true | A short fade from black when a wrap ends because the round ended or the game refused your death, instead of a hard camera cut. |
+| `HudColourBlind` (`[Camera]`) | false | Colour-blind friendly: the low-time warning is bright cyan instead of red. |
+| `HudScale` (`[Camera]`) | 1 | Size of the wrapped-player text and bars (0.5 to 3; 1 = normal; it also scales with the screen height). |
+| `HudTimerHeight` (`[Camera]`) | 0.08 | How far down the screen the "Time left" line sits (0 to 0.6; 0 = top, 0.5 = middle). The other lines follow it. |
+| `RecenterKey` (`[Camera]`) | Space | While wrapped, press this to put the camera back behind your cocoon looking at the spider (and zoom back to normal). |
+| `VenomWalkSlowPercent` | 50 | While the venom works on a bitten player they walk slower and slower, building up gradually from nothing at the bite to this much slower right before they collapse (50 = half speed; 0 to 90). Only the bitten player's own walking is changed. 0 = no slowdown. |
+| `VenomCues` (`[Venom]`) | true | A bitten player's screen darkens at the edges and the sound muffles as the venom takes hold (the walk slowdown, sway and heartbeat are separate). Only changes your own screen and sound. Your own setting: the host's does not replace it. |
+| `VenomTremble` (`[Venom]`) | true | A player under the venom's grip trembles and leans forward on other players' screens, so teammates can see what is wrong. Only changes how you see others. Your own setting: the host's does not replace it. |
+| `VenomedRescueStagger` (`[Rescue]`) | true | A venomed player trying to cut a friend down has shaking hands: every second or so they lose some progress and stall for a moment. When on, this replaces the flat `VenomedCutMultiplier`. Off = the flat multiplier. Only changes your own rescue. |
+| `RescueGlow` (`[Rescue]`) | true | For the seconds after a rescue (`ImmunitySeconds`) the freed player gives off a faint glow, and sees a countdown. Only changes what you see. Your own setting: the host's does not replace it. |
+| `Antidote` (`[Antidote]`) | true | Lets the ship's store sell the antidote and lets it be used: use it (left mouse) while the venom is working on you, before you collapse, and the venom stops and you are not wrapped. Needs DawnLib. The item is always loaded, so saved ships keep working with this off; the setting only decides whether it can be bought and used. The host's setting decides for everyone. |
+| `AntidotePrice` (`[Antidote]`) | 60 | What the antidote costs in the store (0 to 1000). Everyone's terminal shows the host's price. |
