@@ -315,10 +315,10 @@ namespace SpiderCocoon
             }
         }
 
-        // Climbing back up the silk line with the prey (after Solve, which has put every joint back to rest): the two rear legs go hand over hand on the
+        // Climbing back up the silk line (after Solve, which has put every joint back to rest): the two rear legs go hand over hand on the
         // line (grip and be pulled down past the body as it rises, then reach up for the next hold, the left half a beat behind the right), and the six
-        // others clasp the cocoon. 'cocoon' is the cocoon's middle, 'line' a point on the silk (only its x and z are used), 'cross' the level way across.
-        internal void Climb(float time, float amount, Vector3 cocoon, Vector3 line, Vector3 cross)
+        // others clasp the cocoon, or with none tuck in round the line. 'cocoon' is the cocoon's middle (null = climbing empty-handed), 'line' a point on the silk (only its x and z are used), 'cross' the level way across.
+        internal void Climb(float time, float amount, Vector3? cocoon, Vector3 line, Vector3 cross)
         {
             if (amount <= 0f) return;
             Vector3 mid = spiderRoot.position;
@@ -333,7 +333,8 @@ namespace SpiderCocoon
                 else
                 {
                     float side = Mathf.Sign(Vector3.Dot(restEnd - mid, cross));
-                    target = cocoon + cross * (side * 0.3f) + Vector3.up * ((2f - g.Pair) * 0.5f);
+                    target = cocoon.HasValue ? cocoon.Value + cross * (side * 0.3f) + Vector3.up * ((2f - g.Pair) * 0.5f)
+                        : new Vector3(line.x, mid.y + (g.Pair - 2.5f) * 0.45f * scale, line.z) + cross * (side * 0.45f * scale);
                 }
                 Reach(g, Vector3.Lerp(restEnd, target, amount));
             }

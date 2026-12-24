@@ -2,8 +2,8 @@
 
 Usage:
   gate.py check    --manifest release_manifest.json --zip Militus-Hung_to_Dry-X.Y.Z.zip
-                   [--source src/Plugin.cs | --cfg Militus.HungToDry.cfg] [--settings SETTINGS.md]
-  gate.py snapshot --zip NEW.zip --source src/Plugin.cs --version X.Y.Z [--previous-zip OLD.zip]
+                   [--source src | --cfg Militus.HungToDry.cfg] [--settings SETTINGS.md]
+  gate.py snapshot --zip NEW.zip --source src --version X.Y.Z [--previous-zip OLD.zip]
                    prints a draft manifest (approved=false) for a person to edit and approve.
 
 Exit 0 = pass (warnings allowed), 1 = at least one FAIL. Default deny: anything not in the manifest fails.
@@ -13,12 +13,13 @@ Standard library only.
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import zipfile
 
 STATUSES = ("ship", "ship-off", "hold")
-BIND_RE = re.compile(r'Config\.Bind\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*')
+BIND_RE = re.compile(r'\.Bind(?:Doc)?(?:<[^>(]+>)?\(\s*(?:"([^"]+)"|(\w+))\s*,\s*"([^"]+)"\s*,\s*')
 
 
 class Report:
@@ -78,10 +79,30 @@ def _default_literal(text: str, start: int):
 
 
 def parse_binds(source: str):
-    """'Section/Key' -> normalized default, read from Config.Bind("Section", "Key", default, ...) calls."""
+    """'Section/Key' -> normalized default, read from Bind("Section", "Key", default, ...) and BindDoc(...) calls.
+
+    The section may also be a `const string` of the same file."""
     out = {}
     for m in BIND_RE.finditer(source):
-        out[f"{m.group(1)}/{m.group(2)}"] = normalize(_default_literal(source, m.end()))
+        section = m.group(1)
+        if section is None:
+            consts = set(re.findall(rf'\bconst\s+string\s+{m.group(2)}\s*=\s*"([^"]+)"', source))
+            if len(consts) != 1:
+                raise ValueError(f"cannot tell the section of setting {m.group(3)!r} (section name {m.group(2)})")
+            section = consts.pop()
+        out[f"{section}/{m.group(3)}"] = normalize(_default_literal(source, m.end()))
+    return out
+
+
+def read_binds(path):
+    """parse_binds over one .cs file, or over every .cs file of a source folder (settings are bound in many files)."""
+    names = [path]
+    if os.path.isdir(path):
+        names = [os.path.join(path, n) for n in sorted(os.listdir(path)) if n.endswith(".cs") and not n.endswith("Test.cs")]
+    out = {}
+    for name in names:
+        with open(name, encoding="utf-8-sig") as f:
+            out.update(parse_binds(f.read()))
     return out
 
 
@@ -185,6 +206,8 @@ def check(manifest, files, binds=None, settings_text=None, report=None):
         r.warn("config not checked (no --source or --cfg given)")
     else:
         approved = manifest.get("config", {})
+        if not binds:
+            r.fail("no settings found in the source or cfg: the config check would prove nothing")
         for key in sorted(set(binds) - set(approved)):
             r.fail(f"config key {key} (default {binds[key]!r}) is not in the manifest")
         for key in sorted(set(approved) - set(binds)):
@@ -260,7 +283,7 @@ def main(argv=None):
 
     files = read_zip(a.zip)
     if a.cmd == "snapshot":
-        binds = parse_binds(open(a.source, encoding="utf-8-sig").read())
+        binds = read_binds(a.source)
         prev = read_zip(a.previous_zip) if a.previous_zip else None
         print(json.dumps(snapshot(files, binds, a.version, prev), indent=2))
         return 0
@@ -269,7 +292,7 @@ def main(argv=None):
         manifest = json.load(f)
     binds = None
     if a.source:
-        binds = parse_binds(open(a.source, encoding="utf-8-sig").read())
+        binds = read_binds(a.source)
     elif a.cfg:
         binds = parse_cfg(open(a.cfg, encoding="utf-8-sig").read())
     settings = open(a.settings, encoding="utf-8-sig").read() if a.settings else None

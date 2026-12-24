@@ -3,10 +3,10 @@
 Stops a release that does not match what was approved. The approved state is `release_manifest.json` (repo root).
 
 ## Per release
-1. Build the zip. Run `python3 tools/release_gate/gate.py snapshot --zip NEW.zip --source src/Plugin.cs --version X.Y.Z --previous-zip OLD.zip > release_manifest.json`
+1. Build the zip. Run `python3 tools/release_gate/gate.py snapshot --zip NEW.zip --source src --version X.Y.Z --previous-zip OLD.zip > release_manifest.json`
    (keeps your `features` and `undocumented_settings` by hand: copy them over). It pins every file's sha256 and max size, every setting's default, and last release's sizes.
 2. Set every feature to `ship`, `ship-off` or `hold` (see below). Open a PR with the manifest; **merging it is the approval**. Then set `"approved": true`.
-3. Run `python3 tools/release_gate/gate.py check --manifest release_manifest.json --zip NEW.zip --source src/Plugin.cs --settings SETTINGS.md` before asking for the release yes. Any `FAIL` blocks.
+3. Run `python3 tools/release_gate/gate.py check --manifest release_manifest.json --zip NEW.zip --source src --settings SETTINGS.md` before asking for the release yes. Any `FAIL` blocks.
 4. Publishing the GitHub release runs the gate again (`.github/workflows/release-gate.yml`); the Thunderstore and Nexus uploads only start if it passes, and afterwards `verify_published.py` checks both sites show the version.
 
 ## Statuses

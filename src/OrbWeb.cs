@@ -19,39 +19,45 @@ namespace SpiderCocoon
     // Settings of the orb weaver (bound from Plugin.cs, one call).
     internal static class OrbWeaverSettings
     {
-        internal static BepInEx.Configuration.ConfigEntry<bool> Enabled, Slow, InCatwalkRooms;
-        internal static BepInEx.Configuration.ConfigEntry<float> MinCeiling, MinWidth, MaxWidth, Clearance, Visibility, SnatchMeters, UnwatchedSeconds, HideSeconds, RestSeconds, StuckSeconds;
-        internal static BepInEx.Configuration.ConfigEntry<int> PerInterior;
+        internal static BepInEx.Configuration.ConfigEntry<bool> Enabled, Slow, InCatwalkRooms, RebuildEvening;
+        internal static BepInEx.Configuration.ConfigEntry<float> MinCeiling, MinWidth, MaxWidth, Clearance, Visibility, CondensationChance, HeightOverWalkway, HideSeconds, RestSeconds, StuckSeconds, DescentSpeed;
+        internal static BepInEx.Configuration.ConfigEntry<int> PerInterior, EveningHour;
 
         internal static void Bind(BepInEx.Configuration.ConfigFile c)
         {
-            Enabled = c.Bind("OrbWeaver", "OrbWeaverEnabled", true,
+            Enabled = c.BindDoc("OrbWeaver", "OrbWeaverEnabled", true,
                 "Orb weavers: in the tall rooms of the facility, a spider hangs head-down at the middle of a huge web and waits for anyone who is not paying attention. Off = no orb weavers and no webs.");
-            PerInterior = c.Bind("OrbWeaver", "OrbWeaverPerInterior", 2,
+            PerInterior = c.BindDoc("OrbWeaver", "OrbWeaverPerInterior", 2,
                 new BepInEx.Configuration.ConfigDescription("Most orb weaver webs in one facility (one per tall room).", new BepInEx.Configuration.AcceptableValueRange<int>(0, 6)));
-            MinCeiling = c.Bind("OrbWeaver", "OrbWeaverMinCeiling", 8f,
+            MinCeiling = c.BindDoc("OrbWeaver", "OrbWeaverMinCeiling", 8f,
                 new BepInEx.Configuration.ConfigDescription("Metres. A room needs a ceiling this high over the spot to hold a web.", new BepInEx.Configuration.AcceptableValueRange<float>(6f, 30f)));
-            MinWidth = c.Bind("OrbWeaver", "OrbWebMinWidth", 7f,
+            MinWidth = c.BindDoc("OrbWeaver", "OrbWebMinWidth", 7f,
                 new BepInEx.Configuration.ConfigDescription("Metres. A room where the web cannot be at least this wide gets none.", new BepInEx.Configuration.AcceptableValueRange<float>(4f, 20f)));
-            MaxWidth = c.Bind("OrbWeaver", "OrbWebMaxWidth", 40f,
+            MaxWidth = c.BindDoc("OrbWeaver", "OrbWebMaxWidth", 40f,
                 new BepInEx.Configuration.ConfigDescription("Metres. The web spans the room wall to wall, but never wider than this.", new BepInEx.Configuration.AcceptableValueRange<float>(6f, 60f)));
-            Clearance = c.Bind("OrbWeaver", "OrbWebClearance", 3f,
+            Clearance = c.BindDoc("OrbWeaver", "OrbWebClearance", 3f,
                 new BepInEx.Configuration.ConfigDescription("Metres. How high above the floor the bottom edge of the web hangs (people walk under it; a standing player's eyes are about 2.35 m up, so less than 2.6 is rejected).", new BepInEx.Configuration.AcceptableValueRange<float>(2.6f, 6f)));
-            Visibility = c.Bind("OrbWeaver", "OrbWebVisibility", 0.35f,
+            Visibility = c.BindDoc("OrbWeaver", "OrbWebVisibility", 0.35f,
                 new BepInEx.Configuration.ConfigDescription("How easy the web is to see: 1 = bright white silk with full-width strands, lower = darker, greyer, thinner silk that is easy to walk into. Each game draws its own.", new BepInEx.Configuration.AcceptableValueRange<float>(0.05f, 1f)));
-            InCatwalkRooms = c.Bind("OrbWeaver", "OrbWebInCatwalkRooms", true,
+            InCatwalkRooms = c.BindDoc("OrbWeaver", "OrbWebInCatwalkRooms", true,
                 "The Facility's only tall rooms are its catwalk and stair rooms, so webs may go there too (only on a clear flat floor, and never through a catwalk or railing). Off = webs only in tall rooms without catwalks.");
-            SnatchMeters = c.Bind("OrbWeaver", "OrbSnatchMeters", 4f,
-                new BepInEx.Configuration.ConfigDescription("Metres. A player this close to the web (and not looking at the spider) can be snatched.", new BepInEx.Configuration.AcceptableValueRange<float>(1f, 12f)));
-            UnwatchedSeconds = c.Bind("OrbWeaver", "OrbUnwatchedSeconds", 1.5f,
-                new BepInEx.Configuration.ConfigDescription("Seconds the spider must stay out of a nearby player's view before it drops on them. Touching the web sets it off at once.", new BepInEx.Configuration.AcceptableValueRange<float>(0.2f, 10f)));
-            HideSeconds = c.Bind("OrbWeaver", "OrbHideSeconds", 10f,
+            HeightOverWalkway = c.BindDoc("OrbWeaver", "OrbWebHeightOverWalkway", 6f,
+                new BepInEx.Configuration.ConfigDescription("Metres. A web must hang at least this high above the walkways and floors players can stand on beside and under it, catwalks included; a room where it cannot gets none. Higher = fewer rooms. 0 = no limit.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 20f)));
+            HideSeconds = c.BindDoc("OrbWeaver", "OrbHideSeconds", 10f,
                 new BepInEx.Configuration.ConfigDescription("Seconds the spider hides curled up on the floor after being hit or stunned, before it climbs back.", new BepInEx.Configuration.AcceptableValueRange<float>(2f, 60f)));
-            RestSeconds = c.Bind("OrbWeaver", "OrbRestSeconds", 12f,
+            RestSeconds = c.BindDoc("OrbWeaver", "OrbRestSeconds", 12f,
                 new BepInEx.Configuration.ConfigDescription("Seconds the spider rests at the hub after a snatch before it will drop again.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 120f)));
-            StuckSeconds = c.Bind("OrbWeaver", "OrbStuckSeconds", 20f,
-                new BepInEx.Configuration.ConfigDescription("Seconds a snatched player stays stuck to the sheet in their cocoon before the struggle prompt appears. Fill the bar and the cocoon drops on a silk line to just above the floor, where the crew can cut it down (the death timer starts then). The stuck player's own setting counts; if they never struggle it lets go on its own 60 seconds after the prompt.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 120f)));
-            Slow = c.Bind("OrbWeaver", "OrbWebSlow", true,
+            StuckSeconds = c.BindDoc("OrbWeaver", "OrbStuckSeconds", 20f,
+                new BepInEx.Configuration.ConfigDescription("Seconds a snatched player stays stuck to the sheet in their cocoon before the struggle prompt appears. Fill the bar and the cocoon drops on a silk line to just above the floor, where the crew can cut it down (the death timer starts then). The host's setting counts for everyone; if they never struggle it lets go on its own 60 seconds after the prompt.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 120f)));
+            CondensationChance = c.BindDoc("OrbWeaver", "OrbWebCondensationChance", 0.4f,
+                new BepInEx.Configuration.ConfigDescription("Chance that a facility is damp. In a damp facility condensation beads on the orb weaver webs, so they glint when a torch falls on them. 0 = never, 1 = always.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 1f)));
+            RebuildEvening = c.BindDoc("OrbWeaver", "OrbRebuildEvening", true,
+                "Each evening the orb weaver takes down its web and spins a fresh one (different torn gaps). While it works the web cannot be touched and the spider does not drop. Off = the web stays as it was.");
+            EveningHour = c.BindDoc("OrbWeaver", "OrbEveningHour", 18,
+                new BepInEx.Configuration.ConfigDescription("The hour on the in-game clock (24-hour, 18 = 6 PM) from which the orb weaver rebuilds its web, once it is idle at the hub. Landing after this hour leaves the web as it is.", new BepInEx.Configuration.AcceptableValueRange<int>(10, 23)));
+            DescentSpeed = c.BindDoc("OrbWeaver", "OrbDescentSpeed", 1f,
+                new BepInEx.Configuration.ConfigDescription("How fast the spider climbs down its line when it drops on a player: 1 = normal, 2 = twice as fast, 0.5 = half as fast. A slower drop gives the player more time to get away.", new BepInEx.Configuration.AcceptableValueRange<float>(0.25f, 4f)));
+            Slow = c.BindDoc("OrbWeaver", "OrbWebSlow", true,
                 "Touching an orb web slows you by 30% for 2 seconds (it never holds you). Off = touching only sets off the spider.");
         }
     }
@@ -68,6 +74,7 @@ namespace SpiderCocoon
         internal int Seed;
         internal GameObject Root;
         internal int Triangles;
+        internal bool Rebuilding;             // the evening rebuild is under way (OrbEvening): no touching, the spider stays put
 
         internal Vector3 Normal { get { return Vector3.up; } }
         internal Vector3 Fwd { get { return Vector3.Cross(Vector3.up, Right).normalized; } }
@@ -185,6 +192,7 @@ namespace SpiderCocoon
         {
             foreach (OrbWeb w in All.Values) if (w.Root != null) UnityEngine.Object.Destroy(w.Root);
             All.Clear();
+            OrbEvening.Reset();
         }
 
         // ---------------- picking the rooms
@@ -194,13 +202,18 @@ namespace SpiderCocoon
             GameObject[] nodes = RoundManager.Instance != null ? RoundManager.Instance.insideAINodes : null;
             if (nodes == null) return cands;
             float minCeil = OrbWeaverSettings.MinCeiling.Value;
-            int tilesSeen = 0, tooLow = 0, nearDoor = 0, noFit = 0;
+            int tilesSeen = 0, tooLow = 0, nearDoor = 0, noFit = 0, tooClose = 0;
+            float need = OrbWeaverSettings.HeightOverWalkway.Value;
+            NavMeshTriangulation walk = NavMesh.CalculateTriangulation();
+            List<string> gaps = new List<string>();   // for each room with space for a web: its highest web over the walkways beside it
             foreach (Tile t in UnityEngine.Object.FindObjectsOfType<Tile>())
             {
                 if (t == null) continue;
                 tilesSeen++;
                 if (!OrbWeaverSettings.InCatwalkRooms.Value && IsCatwalkRoom(t)) continue;
-                OrbWeb best = null; float bestScore = 0f;
+                OrbWeb best = null; float bestScore = 0f, roomGap = -1f;
+                string roomNote = null;
+                List<Vector3> walkable = null;
                 foreach (GameObject node in nodes)
                 {
                     if (node == null || !t.Bounds.Contains(node.transform.position)) continue;
@@ -210,10 +223,16 @@ namespace SpiderCocoon
                     if (NestRooms.DoorDistance(nh.position) < Plugin.HangDoorwayMeters.Value) { nearDoor++; continue; }
                     OrbWeb w = Fit(nh.position);
                     if (w == null) { noFit++; continue; }
+                    if (walkable == null) walkable = OrbWalkway.Points(walk, t.Bounds);
+                    float anywhere, gap = OrbWalkway.HeightOver(walkable, w, out anywhere);
+                    if (gap > roomGap) { roomGap = gap; roomNote = t.name + " " + OrbWalkway.Metres(gap) + " (" + OrbWalkway.Metres(anywhere) + " over the whole room's highest), hub " + w.Hub.ToString("F1"); }
+                    if (gap < need) continue;
                     float score = w.Width * w.Depth;
                     if (score > bestScore) { best = w; bestScore = score; }
                 }
                 if (best != null) { cands.Add(best); }
+                else if (roomGap >= 0f) tooClose++;
+                if (roomNote != null) gaps.Add(roomNote);
             }
             cands.Sort((a, b) => (b.Width * b.Depth).CompareTo(a.Width * a.Depth));
             List<OrbWeb> picked = new List<OrbWeb>();
@@ -225,6 +244,7 @@ namespace SpiderCocoon
                 if (apart) picked.Add(w);
             }
             Plugin.Log.LogInfo("[ORBWEB] looked at " + tilesSeen + " rooms: " + cands.Count + " can hold a web; node checks: " + tooLow + " ceiling too low, " + nearDoor + " near a doorway, " + noFit + " no fit.");
+            Plugin.Log.LogInfo("[ORBWEB] height check (needs " + need.ToString("0.#") + " m): " + tooClose + " of " + gaps.Count + " rooms skipped; web height over the walkways beside it, by room: " + (gaps.Count > 0 ? string.Join("; ", gaps.ToArray()) : "no rooms") + ".");
             return picked;
         }
 
@@ -285,7 +305,7 @@ namespace SpiderCocoon
         {
             if (silkCache != null) return silkCache;
             EnemyType bunker = BunkerSpiderType.Get();
-            foreach (EnemyType et in bunker != null ? new[] { bunker } : Resources.FindObjectsOfTypeAll<EnemyType>())
+            foreach (EnemyType et in bunker != null ? new[] { bunker } : System.Array.Empty<EnemyType>())
             {
                 SandSpiderAI ai = et != null && et.enemyPrefab != null ? et.enemyPrefab.GetComponentInChildren<SandSpiderAI>(true) : null;
                 if (ai == null) continue;
@@ -309,6 +329,26 @@ namespace SpiderCocoon
             }
             return silkCache;
         }
+
+        // Condensation: a wetter copy of the silk (very smooth and a little lighter), so a torch beam leaves a bright highlight on the strands.
+        private static Material wetCache;
+        private static Material WetSilk()
+        {
+            Material dry = Silk();
+            if (dry == null) return null;
+            if (wetCache != null) return wetCache;
+            wetCache = new Material(dry) { name = "HungToDry orb web silk (wet)" };
+            if (wetCache.HasProperty("_Smoothness")) wetCache.SetFloat("_Smoothness", 0.95f);
+            if (wetCache.HasProperty("_Metallic")) wetCache.SetFloat("_Metallic", 0.25f);
+            foreach (string pn in new[] { "_BaseColor", "_Color" })
+                if (wetCache.HasProperty(pn)) wetCache.SetColor(pn, Color.Lerp(wetCache.GetColor(pn), Color.white, 0.35f));
+            // a mask map would override _Smoothness in HDRP's Lit shader: logged so a test can tell if the glint does not show
+            Plugin.Log.LogInfo("[ORBCOND] wet silk made: shader " + wetCache.shader.name + ", mask map " + (wetCache.HasProperty("_MaskMap") && wetCache.GetTexture("_MaskMap") != null));
+            return wetCache;
+        }
+
+        // One roll per facility, seeded from the level key every game gets with the webs (the chance is the host's, by config sync).
+        private static bool Damp() { return new System.Random(levelKey ^ 0x44455721).NextDouble() < OrbWeaverSettings.CondensationChance.Value; }
 
         // One ribbon face with its own normal, and its back with the opposite one (separate vertices: shared ones would average the two
         // normals to nothing and light one side black).
@@ -343,8 +383,10 @@ namespace SpiderCocoon
 
         internal static void Build(OrbWeb w)
         {
-            Material silk = Silk();
+            bool damp = Damp();
+            Material silk = damp ? WetSilk() : Silk();
             if (silk == null) { Plugin.Log.LogWarning("[ORBWEB] the game's silk material was not found: web " + w.Id + " not drawn."); return; }
+            Plugin.Log.LogInfo("[ORBCOND] web " + w.Id + ": " + (damp ? "damp facility, wet silk" : "dry facility") + " (level key " + levelKey + ")");
             widthScale = Mathf.Lerp(0.5f, 1f, OrbWeaverSettings.Visibility.Value);
             System.Random rnd = new System.Random(w.Seed);
             List<Vector3> v = new List<Vector3>(); List<Vector3> nm = new List<Vector3>(); List<Vector2> uv = new List<Vector2>(); List<int> tri = new List<int>();
@@ -476,6 +518,7 @@ namespace SpiderCocoon
 
         private void Update()
         {
+            OrbEvening.Tick();
             if (Time.time >= nextTouch) { nextTouch = Time.time + 0.1f; OrbSlow.Tick(); }
             if (Time.time < next) return;
             next = Time.time + 0.5f;

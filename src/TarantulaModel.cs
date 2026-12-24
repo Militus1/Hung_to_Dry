@@ -208,6 +208,61 @@ namespace SpiderCocoon
             StartOfRound sor = StartOfRound.Instance;
             return sor != null && sor.currentLevel != null && sor.currentLevel.levelIncludesSnowFootprints;
         }
+        // Snowy moons: the hair strips are longer and a share of them is doubled by a copy turned round its own length, so the coat looks
+        // fuller and shaggier, not only more shell layers. Warm moons: nothing changes. (Matthew 15 Dec: "longer/denser hair cards on snow moons".)
+        private static void ColdCards(out float longer, out float extra)
+        {
+            longer = 1f; extra = 0f;
+            if (!ColdMoon()) return;
+            longer = Mathf.Clamp(Plugin.TarantulaColdHairLength.Value, 1f, 3f);
+            extra = Mathf.Clamp(Plugin.TarantulaColdHairExtra.Value, 0f, 1f);
+        }
+        private static void FattenCards(List<int> tris, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<BoneWeight> bw, float longer, float extra)
+        {
+            // A strip is 4 vertices of its own (2 on the root edge, uv.y 0, and 2 on the tip edge, uv.y 1) in 2 triangles: group by shared vertices.
+            var groupOf = new Dictionary<int, int>(); var groups = new List<List<int>>();
+            for (int t = 0; t + 2 < tris.Count; t += 3)
+            {
+                int g = -1;
+                for (int k = 0; k < 3 && g < 0; k++)
+                    if (groupOf.TryGetValue(tris[t + k], out int known)) g = known;
+                if (g < 0) { g = groups.Count; groups.Add(new List<int>()); }
+                for (int k = 0; k < 3; k++)
+                    if (groupOf.TryAdd(tris[t + k], g)) groups[g].Add(tris[t + k]);
+            }
+            int made = 0, copies = 0, copyPercent = Mathf.RoundToInt(extra * 100f);
+            for (int g = 0; g < groups.Count; g++)
+            {
+                List<int> ids = groups[g];
+                if (ids.Count != 4) continue;
+                Vector3 root = Vector3.zero, tip = Vector3.zero; int rootCount = 0;
+                foreach (int id in ids)
+                {
+                    if (uv[id].y < 0.5f) { root += v[id]; rootCount++; }
+                    else tip += v[id];
+                }
+                if (rootCount != 2) continue;
+                root /= 2f; tip /= 2f;
+                Vector3 axis = tip - root;
+                foreach (int id in ids) if (uv[id].y >= 0.5f) v[id] += axis * (longer - 1f);
+                made++;
+                if (g * 37 % 100 >= copyPercent) continue;   // (every strip has the same chance, spread evenly over the coat)
+                Quaternion turn = Quaternion.AngleAxis(70f, axis.normalized);
+                int first = v.Count;
+                foreach (int id in ids) { v.Add(root + turn * (v[id] - root)); n.Add(turn * n[id]); uv.Add(uv[id]); bw.Add(bw[id]); }
+                ids.AddRange(new[] { first, first + 1, first + 2, first + 3 });   // a copied strip's group: its own 4 vertices, then the copy's 4 in the same order
+                copies++;
+            }
+            // triangles of the copies: same winding as the strip they copy
+            int total = tris.Count;
+            for (int t = 0; t + 2 < total; t += 3)
+            {
+                List<int> ids = groups[groupOf[tris[t]]];
+                if (ids.Count != 8) continue;
+                for (int k = 0; k < 3; k++) tris.Add(ids[4 + ids.IndexOf(tris[t + k])]);
+            }
+            Plugin.Log.LogInfo("[HtD coldfur] hair strips lengthened x" + longer.ToString("0.00") + " on " + made + " strips, " + copies + " turned copies added.");
+        }
         private static int FurLayers(out float length)
         {
             bool cold = ColdMoon();
@@ -270,7 +325,9 @@ namespace SpiderCocoon
         private static void BuildMerged(Material template)
         {
             float furLength; int layers = FurLayers(out furLength);
+            float cardLong, cardExtra; ColdCards(out cardLong, out cardExtra);
             int meshKey = layers * 1000 + Mathf.RoundToInt(furLength * 100f);
+            if (ColdMoon()) meshKey += 100000 * (1 + Mathf.RoundToInt(cardLong * 10f)) + 10000000 * Mathf.RoundToInt(cardExtra * 100f);
             Texture2D skin = Skin(); Texture2D cardPic = Cards();
             if (meshes.TryGetValue(meshKey, out merged)) { mergedMats = matSets[meshKey]; return; }
             List<string> names = new List<string>(mats.Keys); names.Sort(StringComparer.Ordinal);
@@ -307,6 +364,8 @@ namespace SpiderCocoon
                     }
                 }
             }
+            if (cardLong > 1f || cardExtra > 0f)
+                foreach (List<int> cardTri in cards) FattenCards(cardTri, v, n, uv, bw, cardLong, cardExtra);
             // the fur: every layer is the fur faces again, pushed out along their normals
             var shells = new List<List<int>>();
             if (layers > 0 && furV.Count > 0)

@@ -34,13 +34,14 @@ namespace SpiderCocoon
 
         private static bool RoofWeatherOk { get { return !StowWeather.Stormy && !StowWeather.Flooded && !TornadoBridge.Active; } }
 
-        // host, from MaybeHop: now and then, near the ship, a trip up to the roof. True: under way.
-        private bool MaybeRoof()
+        // host, from the idle pick (JumpingSpiderUtility.cs): may it make a trip up to the roof now at all?
+        private bool RoofReady()
         {
-            if (!RoofOn || !WallsOn || Time.time < roofNext || (roofer != null && roofer != this && !roofer.isEnemyDead)) return false;
-            if (Random.value >= RoofChance) return false;
-            return TryRoof(false) == null;
+            return RoofOn && WallsOn && Time.time >= roofNext && (roofer == null || roofer == this || roofer.isEnemyDead);
         }
+
+        // host: the trip itself. True: under way.
+        private bool StartRoof() { return TryRoof(false) == null; }
 
         // Host: plan the way up and start it. Null when it went; otherwise why not. 'dry': only plan (for the kit).
         internal string TryRoof(bool dry)
@@ -79,7 +80,7 @@ namespace SpiderCocoon
             StartOfRound s = StartOfRound.Instance;
             string why = s == null || s.shipIsLeaving || !s.shipHasLanded || s.inShipPhase ? "the ship is taking off"
                 : stunNormalizedTimer > 0f ? "stunned" : StowWeather.Stormy ? "a storm: lightning" : StowWeather.Seeks(this) ? StowWeather.Why
-                : Time.time >= roofUntil ? "done watching" : null;
+                : Time.time >= roofUntil ? "done watching" : MedicWantsHim() ? "someone is hurt" : null;
             if (why != null) { RoofDown(why); return true; }
             if (Time.time >= roofLookAt)
             {   // turns to watch whoever is nearest (from up here, further than on a wall)

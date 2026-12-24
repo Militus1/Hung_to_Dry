@@ -27,16 +27,18 @@ namespace SpiderCocoon
 
         internal static void Bind(ConfigFile c)
         {
-            ForSale = c.Bind("Fetch toy", "FetchToy", true,
-                "Sell a throwable fetch toy (a plush fly) in the ship's store. The named jumping spider brings a thrown one back to whoever threw it. Needs DawnLib. Everyone needs the same setting.");
-            Price = c.Bind("Fetch toy", "FetchToyPrice", 20,
+            ForSale = c.BindDoc("Fetch toy", "FetchToy", true,
+                "Sell a throwable fetch toy (a plush fly) in the ship's store. The named jumping spider brings a thrown one back to whoever threw it. Needs DawnLib. The toy is always loaded, so every game has the same item list and saved ships keep their toys; this setting only decides whether it is sold. The host's setting decides for everyone.");
+            Price = c.BindDoc("Fetch toy", "FetchToyPrice", 20,
                 new ConfigDescription("What the fetch toy costs in the store. Only the host's setting matters.", new AcceptableValueRange<int>(0, 500)));
         }
 
         // Plugin.Awake
         internal static void Register()
         {
-            if (!ForSale.Value || !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid) || !PropAssets.Load()) return;     // (no htd_props file: no toy)
+            // Always registered (not only when it is for sale), so every game has the same item list and toys already on a ship load
+            // whatever this setting says. The setting only decides whether the store sells it (FetchToyDawn.SaleRule).
+            if (!BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid) || !PropAssets.Load()) return;     // (no DawnLib or no htd_props file: no toy)
             try
             {
                 Item = FetchToyMaker.Make();
@@ -61,7 +63,14 @@ namespace SpiderCocoon
 
             Dawn.DawnLib.RegisterNetworkPrefab(item.spawnPrefab);
             Dawn.DawnLib.DefineItem(Dawn.NamespacedKey<Dawn.DawnItemInfo>.From("hung_to_dry", "fetch_toy"), item,
-                b => b.DefineShop(s => s.OverrideCost(FetchToy.Price.Value).OverrideInfoNode(info)));
+                b => b.DefineShop(s => s.OverrideCost(new PriceNow()).SetPurchasePredicate(new SaleRule()).OverrideInfoNode(info)));
+        }
+
+        // read each time the terminal asks, so a joiner sees the host's price and the host's on/off
+        private sealed class PriceNow : Dawn.IProvider<int> { public int Provide() { return FetchToy.Price.Value; } }
+        private sealed class SaleRule : Dawn.ITerminalPurchasePredicate
+        {
+            public Dawn.TerminalPurchaseResult CanPurchase() { return FetchToy.ForSale.Value ? (Dawn.TerminalPurchaseResult)Dawn.TerminalPurchaseResult.Success() : Dawn.TerminalPurchaseResult.Hidden(); }
         }
     }
 
@@ -220,6 +229,7 @@ namespace SpiderCocoon
                 if (far > FetchToy.ThrownOver && !isHeldByEnemy && Net.IsHost && holder != null)
                 {
                     thrownBy = holder;
+                    SpiderHabits.Add(holder, SpiderHabits.Fetch);
                     if (!FetchToy.Thrown.Contains(this)) FetchToy.Thrown.Add(this);
                     Plugin.Dbg("Fetch toy: " + holder.playerUsername + " threw it " + far.ToString("0.0") + " m.");
                 }

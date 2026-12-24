@@ -14,9 +14,9 @@ namespace SpiderCocoon
         private const string All = "*";         // in place of a crewmate: it is furious with all of them (JumpingSpiderLeftBehind.cs)
         internal static void Bind(ConfigFile c)
         {
-            Days = c.Bind("Jumping", "PetGrudgeDays", 2,
+            Days = c.BindDoc("Jumping", "PetGrudgeDays", 2,
                 "A crewmate who hits the named jumping spider is in its bad books for this many days (the day of the hit counts as one; another hit starts again). Hold E on it to apologise (accepted from the next day). Meanwhile it keeps away from them, will not ride on them, learn from them or be petted by them, and they cannot be its favourite. 0 = no grudges.");
-            TreatsWanted = c.Bind("Jumping", "PetLeftBehindTreats", 5,
+            TreatsWanted = c.BindDoc("Jumping", "PetLeftBehindTreats", 5,
                 "A named jumping spider left behind in the facility waits on that moon, and is furious with the whole crew when you land there again: this many treats win it round. 0 = it is not angry.");
         }
 
@@ -25,8 +25,16 @@ namespace SpiderCocoon
 
         private static bool Enabled { get { return Days == null || Days.Value > 0; } }
         internal static bool Furious { get { return Until.ContainsKey(All); } }
-        internal static bool Any { get { return Furious || (Enabled && Until.Count > 0); } }
-        internal static bool Against(PlayerControllerB p) { return Any && p != null && (Furious || Until.ContainsKey(SpiderFavourite.KeyOf(p))); }
+        internal static bool Any { get { return Furious || Sulky || (Enabled && Until.Count > 0); } }
+        private const string SulkKey = "~sulk";     // kept aboard too long (JumpingSpiderSulk.cs): sulking, with nobody in particular
+        internal static bool Sulky { get { return Until.ContainsKey(SulkKey); } }
+        internal static void Sulk(bool on)
+        {
+            if (!Net.IsHost || on == Sulky) return;
+            if (on) Until[SulkKey] = int.MaxValue; else Until.Remove(SulkKey);
+            SpiderFavourite.Send();
+        }
+        internal static bool Against(PlayerControllerB p) { return p != null && (Furious || (Enabled && Until.ContainsKey(SpiderFavourite.KeyOf(p)))); }
 
         // host: furious with the whole crew, or over it
         internal static void Everyone(bool furious)

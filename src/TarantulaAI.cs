@@ -186,6 +186,7 @@ namespace SpiderCocoon
         internal static float WallUp = 0.5f;          // a surface whose normal points up more than this is ground to walk on, not a wall (0.5 = 60 degrees)
         internal static bool FrontFeelers = true;   // the front pair feels ahead and the other six walk (TarantulaLegs.FrontFeel)
         internal static float RoamRadius = 30f, RoamRestMin = 2f, RoamRestMax = 6f;
+        internal const float AirOver = 0.5f;           // metres the body is over the ground under it before it counts as in the air
         internal static float MaxLean = 56f, MaxLift = 0.6f, LeanQuick = 6f;   // the model on the ground under it: degrees, metres, how fast it settles
 
         internal enum State { Roam, Ordered, Follow, Lurk, Hunt, Fetch, Hold }
@@ -332,6 +333,7 @@ namespace SpiderCocoon
         private void Move(float dt)
         {
             if (agent == null || !agent.enabled || !agent.isOnNavMesh) { speedNow = 0f; return; }
+            if (boarded) return;                            // aboard the ship: moved by hand (BoardFrame)
             if (FightMove(dt)) return;
             if (Phase != Attack.None) { speedNow = 0f; agent.speed = 0f; agent.velocity = Vector3.zero; return; }     // (HuntFrame moves it)
             bool stunned = stunNormalizedTimer > 0f;
@@ -341,6 +343,7 @@ namespace SpiderCocoon
             // (first game test, 13 Dec 2026).
             // It aims a little way along the route, in the middle of the room there is (TarantulaGap.cs), not at the route's next corner.
             Vector3 way = agent.hasPath ? Aim() - transform.position : Vector3.zero; way.y = 0f;
+            way = AroundOthers(way);
             bool going = hasGoal && !stunned && !agent.pathPending && way.sqrMagnitude > 0.01f;
             float off = 0f;
             // at home, waiting or holding someone: it turns back to face out the way it did
@@ -360,6 +363,8 @@ namespace SpiderCocoon
             float want = going ? TopSpeed(Pace) * Mathf.Clamp(1f - (off - TurnHoldFrom) / Mathf.Max(TurnHoldOver, 1f), 0.1f, 1f) : 0f;
             want *= Mathf.Lerp(1f, SqueezeSlow, squeeze);        // tight room: creep
             want *= Mathf.Lerp(1f, TarantulaHunt.TiredSlow, tiredW);   // worn out after its leaps
+            if (Now == State.Fetch && prey != null && TarantulaVenom.Staggering(prey))     // its venom is working: it goes slower, as the bunker spider does (VenomSpiderSlowPercent)
+                want *= 1f - Mathf.Clamp(Plugin.VenomSpiderSlowPercent.Value, 0f, 90f) / 100f;
             // it slows over the last metre
             if (going && !agent.pathPending) want *= Mathf.Clamp(agent.remainingDistance - agent.stoppingDistance, 0.25f, 1f);
             speedNow = Mathf.MoveTowards(speedNow, want, (want > speedNow ? SpeedUp : Brake) * dt);
@@ -466,6 +471,8 @@ namespace SpiderCocoon
                     wantPitch = Mathf.Clamp(-Mathf.Atan(fa) * Mathf.Rad2Deg, -MaxLean, MaxLean);
                     wantRoll = Mathf.Clamp(Mathf.Atan(fr) * Mathf.Rad2Deg, -MaxLean, MaxLean);
                 }
+                // in the air (over the ship's railing, TarantulaAI.Board.cs): the body is where the leap has put it, not pushed down to the ground
+                if (cOk && at.y - c > AirOver) { wantLift = 0f; wantPitch = 0f; wantRoll = 0f; }
             }
             float k = 1f - Mathf.Exp(-LeanQuick * dt);
             lift = Mathf.Lerp(lift, wantLift, k); pitch = Mathf.Lerp(pitch, wantPitch, k); roll = Mathf.Lerp(roll, wantRoll, k);
@@ -720,7 +727,7 @@ namespace SpiderCocoon
             enemyHP -= force;
             if (!IsOwner) return;
             if (enemyHP > 0) Provoke(playerWhoHit);
-            if (enemyHP <= 0) KillEnemyOnOwnerClient(); else Wounded(playerWhoHit);
+            if (enemyHP <= 0) KillEnemyOnOwnerClient(); else { Wounded(playerWhoHit); DrumHit(); }
         }
 
         public override void KillEnemy(bool destroy = false)

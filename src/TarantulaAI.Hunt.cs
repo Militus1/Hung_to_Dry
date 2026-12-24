@@ -9,7 +9,7 @@ namespace SpiderCocoon
     // rules are the old tarantula's (TarantulaHunt, TarantulaSit), so it plays the same.
     public partial class TarantulaAI
     {
-        internal enum Attack : byte { None, Tell, Pounce, Threat, Flick, Sink }
+        internal enum Attack : byte { None, Tell, Pounce, Threat, Flick, Sink, Drum }
         internal Attack Phase { get; private set; }
         private float phaseAt;                              // when this game saw the phase start
 
@@ -23,7 +23,7 @@ namespace SpiderCocoon
         private float rearW, fightTellW;     // (the front legs up: before its own leap; at a jumping spider)
 
         // The one it has bitten: it fetches them, drags them home and holds them (TarantulaVenom does their side of it).
-        private const float ReachBody = 2.5f, FetchGiveUp = 20f, BackOffFor = 15f, BackOffDistance = 8f;
+        private const float ReachBody = 2.5f, ReachHigh = 3f, FetchGiveUp = 20f, BackOffFor = 15f, BackOffDistance = 8f;
         private const int HitsToLetGo = 3;
         private const float PullClear = 1.6f;               // m in front of the middle of the burrow, before the pull's own step
         private const byte Nobody = 255;
@@ -52,6 +52,8 @@ namespace SpiderCocoon
         private static AudioClip[] roars;
 
         internal bool Retreating { get { return Time.time < retreatUntil; } }
+        // gone home to mend and settled there: down the hole where it has one (bleeding stops then, BeastBleedCompat.cs)
+        internal bool SettledToMend { get { return Retreating && (den != null ? Phase == Attack.Sink : Now == State.Lurk && FlatSqrFromHome() < HomeWithin * HomeWithin); } }
         internal float Alert { get { return alert; } }
 
         private void SetPhase(Attack p)
@@ -67,8 +69,15 @@ namespace SpiderCocoon
             if (Phase == Attack.Threat) { HoldGround(); return; }
             if (Phase == Attack.Sink) { if (!SinkFromGroup()) Lurk(arrived); return; }
             if (Phase != Attack.None) return;
+            // aboard the ship (TarantulaAI.Board.cs): only the hunt and the fetch go on in here; the way out is BoardFrame's
+            if (boarded && (bLeaving || (Now != State.Hunt && Now != State.Fetch))) { hasGoal = false; return; }
             if (Now == State.Lurk) Lurk(arrived);
-            else if (Now == State.Hunt) Hunt();
+            else if (Now == State.Hunt)
+            {
+                // It has got where it was going (a wander spot, or where it last had someone): it rests, then picks somewhere new.
+                if (arrived) { hasGoal = false; felt.Clear(); restUntil = Time.time + Random.Range(RoamRestMin, RoamRestMax); }
+                Hunt();
+            }
             else if (Now == State.Fetch) Fetch();
             else Hold(arrived);
         }
@@ -92,8 +101,8 @@ namespace SpiderCocoon
             Vector3 eye = transform.position + Vector3.up * 1.0f + transform.forward * 1.5f, look = transform.forward;
             if (den != null) { eye = MouthCentre + MouthAxis * 0.4f; look = den.transform.forward; }
             PlayerControllerB seen = TarantulaSit.Watch(this, eye, look, ref alert, ref lastLook, ref nextLook);
-            if (seen != null) StartHunt(true, "it saw player " + seen.playerClientId);
-            else if ((seen = FeltAtHome()) != null) StartHunt(true, "it felt player " + seen.playerClientId + " walking nearby");
+            if (seen != null) DrumThenCharge(seen, "it saw player " + seen.playerClientId);
+            else if ((seen = FeltAtHome()) != null) DrumThenCharge(seen, "it felt player " + seen.playerClientId + " walking nearby");
         }
 
         private void StartHunt(bool charge, string why)
@@ -151,23 +160,13 @@ namespace SpiderCocoon
             return u != null && u.isBeingUsed;
         }
 
-        // Is this player speaking on the voice chat right now? voicePlayerState is Dissonance's VoicePlayerState (no compile-time reference
-        // to Dissonance: read through reflection and cached). TestTalker (test kit only) makes one player id count as speaking.
+        // Is this player speaking on the voice chat right now (Dissonance's VoicePlayerState)? TestTalker (test kit only) makes one
+        // player id count as speaking.
         internal static int TestTalker = -1;
-        private static System.Reflection.PropertyInfo speakingProp;
-        private static readonly System.Reflection.FieldInfo voiceState = typeof(PlayerControllerB).GetField("voicePlayerState");
         private static bool Talking(PlayerControllerB p)
         {
             if ((int)p.playerClientId == TestTalker) return true;
-            if (voiceState == null) return false;
-            try
-            {
-                object st = voiceState.GetValue(p);
-                if (st == null) return false;
-                if (speakingProp == null) speakingProp = st.GetType().GetProperty("IsSpeaking");
-                return speakingProp != null && (bool)speakingProp.GetValue(st, null);
-            }
-            catch { return false; }
+            return p.voicePlayerState != null && p.voicePlayerState.IsSpeaking;
         }
 
         // How far a sense reaches for this player's gait, as a multiple of the walking range.
@@ -272,16 +271,26 @@ namespace SpiderCocoon
             {
                 if (slinkFrom != null && (night || dayCharge)) { Slink(slinkFrom); return; }
                 // nobody to hunt: at night it wanders round its home
-                if (night && !hasGoal && RoundManager.Instance != null) GoTo(RoundManager.Instance.GetRandomNavMeshPositionInRadius(home, TarantulaHunt.RoamRadius), Gait.Walk);
+                if (night && !hasGoal && Time.time >= restUntil && RoundManager.Instance != null)
+                {
+                    Vector3 wander = RoundManager.Instance.GetRandomNavMeshPositionInRadius(home, TarantulaHunt.RoamRadius);
+                    Plugin.Log.LogInfo("[TAIHUNT] nobody to hunt: it wanders to " + wander.ToString("F1") + ".");
+                    GoTo(wander, Gait.Walk);
+                }
                 else if (!night && !dayCharge) GoHome("day");
                 else if (dayCharge) hasGoal = false;
                 return;
             }
-            bool aboard = best.isInHangarShipRoom;              // only ever as far as the doors: it reaches in
+            bool aboard = best.isInHangarShipRoom && !boarded;  // not over the railing (or not allowed): only ever as far as the doors, it reaches in
+            if (aboard && BoardApproach()) return;              // (TarantulaAI.Board.cs: to the foot of the railing, then over it)
             Vector3 goal = aboard ? Stowaway.DoorOutside() : best.transform.position;
             Gait pace = Gait.Run;
-            if (!aboard) Stalk(best, ref goal, ref pace);
-            GoTo(goal, pace);
+            if (boarded) BoardAim(best, goal);                        // aboard: it walks the ship's floor by hand
+            else
+            {
+                if (!aboard) Stalk(best, ref goal, ref pace);
+                GoTo(goal, pace);
+            }
 
             Vector3 to = best.transform.position - transform.position; float dy = Mathf.Abs(to.y); to.y = 0f;
             if (to.magnitude > (aboard ? TarantulaHunt.ShipReach + 1.5f : TarantulaHunt.PounceRange) || dy > 3f) return;
@@ -338,13 +347,16 @@ namespace SpiderCocoon
         private void HuntFrame(float dt)
         {
             FaceThreat(dt);
+            BristleCheck();
             if (Retreating && enemyHP < TarantulaHunt.FullHP && Time.time >= nextHeal)
             {
                 nextHeal = Time.time + healTick; enemyHP++;
                 Plugin.Log.LogInfo("[TAIHUNT] mending (" + enemyHP + " of " + TarantulaHunt.FullHP + ").");
             }
+            if (BoardFrame(dt)) return;                     // aboard the ship and walking, leaping or standing (TarantulaAI.Board.cs)
             if (Phase == Attack.None || Phase == Attack.Threat || Phase == Attack.Sink) return;
             if (Phase == Attack.Flick) { FlickFrame(dt); return; }
+            if (Phase == Attack.Drum) { DrumFrame(dt); return; }
             if (stunNormalizedTimer > 0f || target == null || !TarantulaHunt.Prey(this, target)) { EndAttack(1f); return; }
             if (Phase == Attack.Tell)
             {
@@ -356,8 +368,9 @@ namespace SpiderCocoon
                 Vector3 to = target.transform.position - pounceFrom; to.y = 0f;
                 float far = to.magnitude; Vector3 dir = far > 0.01f ? to / far : transform.forward;
                 // Never a dive at point blank (Matthew, 14 Dec 2026): already near enough to pin them, it strikes from where it stands.
-                if (!target.isInHangarShipRoom && far <= TarantulaHunt.PinRange) { Plugin.Log.LogInfo("[TAIHUNT] no leap, player " + target.playerClientId + " is at point blank (" + far.ToString("0.0") + " m)."); Bite(target); return; }
-                pounceTo = target.isInHangarShipRoom ? pounceFrom + dir * Mathf.Min(1.2f, far) : target.transform.position - dir * (0.9f * TarantulaHunt.K);
+                bool reachIn = target.isInHangarShipRoom && !boarded;   // a player in the ship, and it is not: it reaches in from the ramp
+                if (!reachIn && far <= TarantulaHunt.PinRange) { Plugin.Log.LogInfo("[TAIHUNT] no leap, player " + target.playerClientId + " is at point blank (" + far.ToString("0.0") + " m)."); Stats.CloseBite(); Bite(target); return; }
+                pounceTo = reachIn ? pounceFrom + dir * Mathf.Min(1.2f, far) : target.transform.position - dir * (0.9f * TarantulaHunt.K);
                 // never through a wall or a hillside: it lands a step short of anything solid
                 Vector3 up = Vector3.up * 1.5f; RaycastHit wall;
                 if (Physics.Linecast(pounceFrom + up, pounceTo + up, out wall, StartOfRound.Instance.collidersAndRoomMask, QueryTriggerInteraction.Ignore))
@@ -371,11 +384,10 @@ namespace SpiderCocoon
                 return;
             }
             float k = Mathf.Clamp01((Time.time - phaseAt) / TarantulaHunt.PounceTime);
-            NavMeshHit nh;
-            if (NavMesh.SamplePosition(Vector3.Lerp(pounceFrom, pounceTo, k), out nh, 3f, NavMesh.AllAreas)) agent.Warp(nh.position);
+            PounceStep(Vector3.Lerp(pounceFrom, pounceTo, k));
             if (k < 1f) return;
             Vector3 gap = target.transform.position - transform.position; gap.y = 0f;
-            bool aboard = target.isInHangarShipRoom;
+            bool aboard = target.isInHangarShipRoom && !boarded;
             if (TarantulaHunt.TestMiss || gap.magnitude > (aboard ? TarantulaHunt.ShipReach + 1.2f : TarantulaHunt.PinRange))
             {
                 Plugin.Log.LogInfo("[TAIHUNT] its pounce missed player " + target.playerClientId + " (" + gap.magnitude.ToString("0.0") + " m off).");
@@ -431,18 +443,23 @@ namespace SpiderCocoon
         {
             if (prey == null || !TarantulaVenom.Busy(prey)) { LetGo("they are gone"); return; }
             // aboard the ship it only ever goes as far as the doors (as in the hunt), and reaches in from there
-            bool aboard = prey.isInHangarShipRoom;
-            Vector3 goal = aboard ? Stowaway.DoorOutside() : prey.transform.position;
-            Vector3 gap = goal - transform.position; gap.y = 0f;
-            bool there = gap.magnitude <= (aboard ? 2f : ReachBody);
+            bool aboard = prey.isInHangarShipRoom && !boarded;
+            // Once they are down it goes to the body itself: their hidden player can be left higher up than where the body fell.
+            DeadBodyInfo lying = TarantulaVenom.Down(prey) ? prey.deadBody : null;
+            Vector3 at = lying != null && lying.bodyParts != null && lying.bodyParts.Length > 6 ? lying.bodyParts[6].transform.position : prey.transform.position;
+            Vector3 goal = aboard ? Stowaway.DoorOutside() : at;
+            Vector3 gap = goal - transform.position; float up = Mathf.Abs(gap.y); gap.y = 0f;
+            bool there = aboard ? gap.magnitude <= 2f : gap.magnitude <= ReachBody && up <= ReachHigh;   // never up or down through a floor
             if (!TarantulaVenom.Down(prey) || !there || (aboard && !TarantulaHunt.ShipReachable(prey)))
             {
                 if (Time.time - fetchSince > FetchGiveUp) { LetGo("it cannot get to them"); return; }
-                if (!there) GoTo(goal, Gait.Run); else hasGoal = false;
+                if (there) hasGoal = false;
+                else if (boarded) BoardAim(prey, goal);
+                else GoTo(goal, Gait.Run);
                 return;
             }
             carrying = true; carriedId = (byte)prey.playerClientId; Now = State.Hold; hasGoal = false;
-            GoTo(home, Gait.Walk);
+            if (!boarded) GoTo(home, Gait.Walk);        // (aboard: BoardFrame takes it out over the railing first)
             Plugin.Log.LogInfo("[TAIHUNT] has player " + carriedId + " in its mouth and drags them home.");
         }
 
@@ -453,7 +470,7 @@ namespace SpiderCocoon
             if (prey == null || !TarantulaVenom.Busy(prey)) { LetGo("they are gone"); return; }
             PlayerControllerB shiner;
             if (TarantulaHunt.Night() && TarantulaHunt.InTorchBeam(transform.position + Vector3.up * 0.6f, out shiner)) { LetGo("player " + shiner.playerClientId + " shone a torch in its eyes"); return; }
-            if (holding) return;
+            if (holding || boarded) return;
             Vector3 off = home - transform.position; off.y = 0f;
             if (off.magnitude > HomeWithin && !arrived) { if (!hasGoal) GoTo(home, Gait.Walk); return; }
             hasGoal = false; holding = true;
@@ -490,10 +507,26 @@ namespace SpiderCocoon
         internal static Vector3 PullAt = new Vector3(0f, 0.22f, 1.02f);    // the head drawn right out, all but free
         private bool tugged;
 
+        // Just cured: no tarantula goes for them for as long as a freed player is protected (ImmunitySeconds), unless they hit it.
+        private static readonly Dictionary<ulong, float> sparedUntil = new Dictionary<ulong, float>();
+        internal static bool Spared(PlayerControllerB p)
+        {
+            float until;
+            return p != null && sparedUntil.TryGetValue(p.playerClientId, out until) && Time.time < until;
+        }
+        private static void Spare(PlayerControllerB p)
+        {
+            float seconds = Plugin.ImmunitySeconds.Value;
+            sparedUntil[p.playerClientId] = Time.time + seconds;
+            Plugin.Log.LogInfo("[TAIHUNT] player " + p.playerClientId + " was cured: no tarantula goes for them for " + seconds.ToString("0") + " s.");
+        }
+
         // Eaten, pulled out, died or gone: whatever ended it, the spider has nobody now.
         private void OnVenomEnded(PlayerControllerB who)
         {
             if (!IsOwner || who != prey || prey == null) return;
+            // Alive and not yet picked up: the antidote (or something else that took them out of the bite) ended it.
+            if (Now == State.Fetch && !carrying && !who.isPlayerDead && who.isPlayerControlled) Spare(who);
             prey = null; carrying = false; holding = false; carriedId = Nobody; hasGoal = false;
             if (!isEnemyDead) Now = State.Lurk;
         }
@@ -545,13 +578,26 @@ namespace SpiderCocoon
             bool hurt = !Retreating && enemyHP <= TarantulaHunt.RetreatAtHP;
             if (prey != null && (++hitsTaken >= HitsToLetGo || hurt)) LetGo("hit " + hitsTaken + " times");
             if (!hurt) return;
+            Retreat();
+            if (!FightHasIt) StartFlick(by);
+        }
+
+        // Owner: bleeding (BeastBleedCompat.cs) has just taken health; badly hurt it goes home, as after a blow.
+        internal void BledDown()
+        {
+            if (!IsOwner || isEnemyDead || Retreating || enemyHP <= 0 || enemyHP > TarantulaHunt.RetreatAtHP) return;
+            if (prey != null) LetGo("bleeding");
+            Retreat();
+        }
+
+        private void Retreat()
+        {
             float stay = TarantulaHunt.StayDown(enemyHP);
             retreatUntil = Time.time + stay;
             healTick = TarantulaHunt.HealTickFor(enemyHP, stay);
             nextHeal = Time.time + healTick;
             SetPhase(Attack.None); CancelFeel();
             GoHome("wounded (" + enemyHP + " health left, stays " + stay.ToString("0") + " s)");
-            if (!FightHasIt) StartFlick(by);
         }
 
         // Every game, at the moment they die: the bite itself.
@@ -630,6 +676,8 @@ namespace SpiderCocoon
                 legs.AirW = Mathf.MoveTowards(legs.AirW, Phase == Attack.Pounce || SpiderFight.Lunging(this) ? 1f : 0f, dt * 8f);
             }
             FlickLegs(dt);
+            DrumLegs(dt);
+            BristleLegs(dt);
             TellPose(dt);
             if (Phase != Attack.Pounce) return SpiderFight.LungeHeight(this, IsOwner ? 0f : PlayBehind) + tellDip;
             return Mathf.Sin(Mathf.Clamp01((Time.time - phaseAt) / TarantulaHunt.PounceTime) * Mathf.PI) * TarantulaHunt.PounceHigh;

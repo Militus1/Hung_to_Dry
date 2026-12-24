@@ -1,5 +1,200 @@
 # Changelog
 
+## 1.24.0
+
+- **Bob** follows you into the facility, pulls drowning players out of the water, and learns by watching you.
+- **The Tarantula Wolf Spider** can come aboard the ship.
+- **The trapdoor spider** feels footsteps on its silk.
+- **Wild jumping spiders** no longer wave at you or dance with you. Bob still does.
+- **Venom** slows your walk. The ship's store sells an antidote (needs the DawnLib mod).
+- **Rescues:** you see who is cutting you down, and how long a wrapped crewmate has left.
+- **Fixes** for every spider and for the thieves, and joining someone else's lobby no longer replaces your own look and sound settings.
+
+**Check before you play**
+
+- **If Bob tries to move you** and you'd rather stay put, press jump.
+- **Old defaults in your config file are updated once:** `OwnTrapdoorSpider` goes on, `TrapdoorNoSpawnWeather` adds Hurricane, `CarryTimeoutSeconds` goes from 30 to 20, and the testing keys move to the keypad. If you want an old value back, set it again and it stays.
+- **Removed settings:** `StaysAfterChase`, `NoBlackoutOnBrackenKill`, `OrbSnatchMeters`, `OrbUnwatchedSeconds` and the thieves' fine-tuning numbers.
+- **Play stats:** if you said Yes before, the main menu may ask you once more.
+- **Going back to an older version** loses Bob's den in that save.
+
+<details>
+<summary>⚠ Spoilers: full details</summary>
+
+<details>
+<summary>Bob, your named jumping spider</summary>
+
+- **Bob follows you into the facility.** Your named jumping spider no longer waits outside: when the whole crew is inside, or someone walks in close to him, he goes in after you through the main entrance or a fire exit, keeps close even when you sprint, and comes back out once nobody is left inside. He can still ride in on a head. If the ship leaves while he is in there, he is left behind. Setting: `PetFollowsIntoFacility` (on by default).
+- **Bob learns.** Your named jumping spider learns by watching his crew, and picks up new habits the longer he is with you. A new pet starts from scratch. Type `bob` at the ship's terminal to see how he is getting on.
+- **Bob and hurt players (needs the Injury Overhaul mod).** When a crew member is hurt, your named jumping spider goes to them and stands guard. What more he does for them is something he grows into. If he wants to move you and you'd rather stay put, press jump. Without Injury Overhaul none of this happens. Settings: `PetMedic` and the `PetMedic...` keys.
+- **Bob rescues drowning players.** Your named jumping spider now pulls drowning players out of the water: within 20 m it runs to dry ground, throws a web lasso and pulls them out (their air is held full while it pulls). It covers any water that drowns and quicksand, tries three times, and skips cocooned players. Setting: `JumpingSpiderLasso` (on by default).
+- **Bob frees anyone from a tarantula.** Outdoors, your named jumping spider runs in to fight a tarantula that has caught any player within 15 m, not only his favourite. His favourite still comes first.
+- **Bob warns you about a feiopar.** When a feiopar is stalking you, your named jumping spider turns to face it, rears up and points at it, and hisses a warning. He only warns his favourite.
+- **Bob guards your head from the web spiders.** While your named jumping spider is riding on your head, the orb weaver will not grab you and the ogre-faced spider's net will not land on you. When an orb weaver would have struck, Bob leaps off, hisses at it, and hops back onto your head. Where there is no floor close by (a catwalk), he hisses from your head instead.
+- **Bob stays on your head under a web.** While your named jumping spider rides on your head and you are under an orb weaver's sheet or an ogre-faced spider's net, he stays on.
+- **Bob reels himself up.** Your named jumping spider now shoots a line of silk at a spot a leap cannot reach (a wall or ledge too high, a gap too wide, a roof edge), is pulled along it in about a second and lands or perches as usual. Setting: `JumpingSpiderReel` (on by default).
+- **Waiting at the door.** The stowed-away jumping spider now heads to the ship door as soon as you pull the lever, and is waiting there when you land.
+- **Bob carries things home for his den.** A few times each landing, your named jumping spider carries a leaf, grass stem, twig or pebble home to the ship and adds it to his den (`PetDenTripsPerLanding`, 3 by default, 0 turns the trips off).
+- **Bob's den.** It looks better while he builds it (unbroken web threads, proper leaves, no more black hole floating under the desk). He greets you from his den again: with his home under the desk finished, he steps out to the doorway, waves, and backs in. While he sulks he webs his den's doorway shut.
+- **Bob sulks when he is kept aboard.** If your named jumping spider wants to go out but a storm, meteor shower or tornado keeps him in for three landings in a row (`PetSulkAfterMoons`), he sulks: drooped at his spot, no greeting or dancing. Taking him out on a later moon, or giving him a treat, cheers him up.
+- **Bob's idle moods** now go through one shared picker that looks at the situation: he does not try to leap on a cruiser when none is in reach, is less likely to repeat the move he just made, and after a few plain hops in a row is likelier to try something different. Setting: `JumpingIdleVariety` (on by default; off = the old fixed odds).
+- **Bob's palps rest uncrossed** beside his jaws; he still touches the tips together now and then and every second time crosses them.
+- **`bob` at the ship's terminal.** Typing `bob` shows your named jumping spider's species, mood, favourite crew member, hat and what he has learnt so far, the same for everyone on the ship. Without a named spider it says so. No setting.
+
+</details>
+
+<details>
+<summary>What Bob can learn</summary>
+
+He learns these by watching the crew. Most also come by themselves once he has had enough moons with you.
+
+- **First aid** (with Injury Overhaul). He picks it up in four steps: a rough web patch, then a proper wrap (taught by an ogre-faced spider), then gauze and a bandage (a lost arm or leg gets its stump wrapped first), and at last a tourniquet, once he has wrapped up a few treats and seen someone lose a limb. Then he copies one he sees tied, or works it out after a few moons. Without the sightings it all still comes, just more slowly. The web gives out after a few minutes. With Injury Overhaul 1.8.0 or later his tourniquet is that mod's own: the limb needs a bandage in time or it goes dead, and the bandage he puts over it is a real one that stays. (`PetMedicKnowsAlready`)
+- **Taking his first aid off** (with Injury Overhaul). Back in the ship, a crewmate who carries a bandage roll can look at you and hold J (rebindable) to take off what he put on, then bandage you properly. Give him a pet afterwards for the effort.
+- **The rescue carry** (with Injury Overhaul). He carries a player who can't walk to the ship on his head. (`PetMedicKnowsAlready`)
+- **Digging out burrows.** He helps dig players out of a trapdoor spider's burrow. (`PetLearnsDigging`, `PetDigKnowsAlready`)
+- **The net throw.** He throws a net at a monster that is going for the crew, which blinds and slows it for a few seconds. He only learns this from an ogre-faced spider. (`PetNet`, `PetNetKnowsAlready`)
+- **Danger spots.** He remembers where the crew died to turrets, mines or burrows, and hisses when someone gets close.
+- **Who needs him.** He works out who gets hurt and caught the most, and stays nearer to them.
+- **Your habits.** He notices who runs in through the ship doors, who throws the toy and which entrance you use. (`PetLearnsHabits`, `PetHabitFade`)
+- **Bringing scrap to the ship.** Pet him for it or give him treats, and after three of those he remembers how for good. (`PetFetchesScrap`)
+
+</details>
+
+<details>
+<summary>Wild jumping spiders</summary>
+
+- **Jumping spiders come in colours.** Each wild jumping spider now wears a colouring picked from a few real jumping spiders (regal black, tan, red, zebra grey, orange-spotted, green, golden), the same on every screen. Your named spider keeps the colours he had when he came aboard, for the whole save. `JumperColours` turns it off.
+- Jumping spiders now court: a wild one dances at another it meets, and Bob dances for his favourite when they come back aboard.
+- Wild jumping spiders no longer wave at you, copy your dance or dance to a boombox. They still stop to look up at you, rear up if you rush them, and court each other.
+
+</details>
+
+<details>
+<summary>Tarantula Wolf Spider</summary>
+
+- **Coming aboard.** With the ship doors open, the Tarantula Wolf Spider can now leap the back railing and come inside after a player who is on their own, then carry them out the same way (`TarantulaBoardShip`).
+- **The Tarantula Wolf Spider drums before it charges.** It drums its front legs on the ground at its burrow as a warning (`TarantulaDrumSeconds`, 1 second by default, 0 turns it off). A hit that does not badly hurt it ends the drum and it charges at once.
+- **Cornered Tarantula Wolf Spiders kick bristles.** A cornered one kicks bristles that smear your visor for a few seconds (`TarantulaBristleSeconds`, `TarantulaBristleRange`).
+- **The tarantula slows after it bites,** like the bunker spider, while its victim staggers (same `VenomSpiderSlowPercent` setting).
+- **Winter coat.** On snowy moons the Tarantula Wolf Spider grows longer, denser hair (`TarantulaColdHairLength`, `TarantulaColdHairExtra`).
+
+</details>
+
+<details>
+<summary>Trapdoor spider and burrows</summary>
+
+- **A hurt trapdoor spider holds its lid shut.** Once you have hurt a trapdoor spider and it has drawn back under its lid, it clamps the lid shut for 25 seconds (`TrapdoorHurtHoldSeconds`): it will not strike or peek, and shovel or weapon blows on the lid do nothing but rattle it, each blow restarting the clock (`TrapdoorHurtHoldsLid`).
+- **Trapdoor spider feels footsteps on its silk:** sneaking or standing still on the lines is felt closer in (`TrapdoorFootfalls`).
+- **Trapdoor spider settings.** New `TrapdoorSpiderTripLineMeters` (how far its silk trips it) and `TrapdoorRoamWhenNoSpot` (a roaming bunker spider when a moon has no free burrow spot).
+- **Burrow spiders keep their distance.** Burrows are now kept apart from each other, whatever kind of spider dug them (new setting `BurrowMinDistanceMeters`, 15 m).
+
+</details>
+
+<details>
+<summary>Orb weaver</summary>
+
+- **Orb weaver drop speed.** New setting `OrbDescentSpeed` changes how fast it climbs down on a player (1 by default, 0.25 to 4).
+- **Orb weaver webs need height.** A room where the web would hang barely above a catwalk no longer gets one. Setting: `OrbWebHeightOverWalkway` (6 m by default, 0 turns it off).
+- **Damp facilities.** Some facilities are damp, and condensation beads on the orb weaver webs so they glint in torchlight. Setting: `OrbWebCondensationChance` (0.4 by default, 0 turns it off).
+
+</details>
+
+<details>
+<summary>Ogre-faced spider</summary>
+
+- **The ogre-faced spider's net is darker and looks like web.** The net over a caught player's screen is now a dense sheet of fine tangled silk with a looser mesh at the edges, and it dims with the light in the room, so it no longer flashes bright in the dark.
+
+</details>
+
+<details>
+<summary>Bunker spiders and webs</summary>
+
+- **Web vibration sensing.** Bunker spiders now feel footsteps near their webs, and creatures blundering into them: a spider on its rounds, or one sitting on the wall, stops, walks to that web to look, and then goes back to what it was doing. It only alerts the spider; it does not start a chase, and it ignores that web for 45 seconds afterwards (`WebFeelEnabled`, `WebFeelMeters`).
+- **Wrapped catch.** A bunker spider that catches a loot bug, snare flea or tulip snake in its web now wraps it in a small cocoon and eats it, instead of leaving the body lying there (`CatchSmallPrey`).
+- **Wriggling draws the spider back.** A player hanging alive in the web can wriggle (the struggle key): a few quick presses shake the web and call a free bunker spider back to the cocoon (`StruggleDrawsSpider`, host setting). Spiders waiting on a ceiling or in a burrow are not called.
+- **Blue spider blood.** Spiders now bleed blue: the knife spray, and with Injury Overhaul their drips, spurts and floor pools. Players and other monsters still bleed red.
+
+</details>
+
+<details>
+<summary>Venom, rescue and your screen</summary>
+
+- **Venom slows your walk.** A bitten player now walks slower and slower while the venom works, from normal speed at the bite to slower right before they collapse (`VenomWalkSlowPercent`, default 50 = half speed, 0 = off). Only the bitten player's own walking changes.
+- **Venom is felt.** A bitten player's screen darkens at the edges and the sound muffles as the venom takes hold, and teammates see them tremble and lean forward (`VenomCues`, `VenomTremble`).
+- **Shaky hands.** A venomed player cutting a friend down now loses progress every second or so instead of just being slower (`VenomedRescueStagger`; off = the old flat slowdown).
+- **Antidote.** The ship's store sells an antidote (`Antidote`, price `AntidotePrice` 60, needs DawnLib). Use it while the venom is working, before you collapse: the venom stops and you are not wrapped. The host's `Antidote` setting decides whether it can be bought and used.
+- **Rescue glow.** A freed player glows faintly while they are protected, and sees a countdown (`RescueGlow`).
+- **Cutting a dead player's cocoon open** now uses the knife's speed-up and the venom slowdown, the same as cutting a living player down.
+- **Rescue and wrap HUD.** While a friend cuts you free you see who it is and how far along they are, and a crewmate hanging in a cocoon shows their name and time left on your screen. In the last 15 seconds your death timer pulses and a heartbeat plays, and a wrap that ends because the round ended fades in from black. Settings in `[Camera]`: `ShowRescueProgress`, `ShowCrewWrapped`, `HangHeartbeat`, `WrapEndFade`, `HudColourBlind`, `HudScale`, `HudTimerHeight`.
+- **Wrapped camera.** Press `RecenterKey` (Space) while wrapped to put the camera back behind your cocoon. A gamepad stick, or whatever you bound to Look, now turns the view too.
+
+</details>
+
+<details>
+<summary>Thieves (Brackens and loot bugs)</summary>
+
+- **Fewer thieves settings.** The fine-tuning numbers for how a Bracken or loot bug holds a cocoon, and how far off a Bracken hides, are now built in at the same values. Old lines for them are removed from your config file.
+- **Removed settings.** `StaysAfterChase` and `NoBlackoutOnBrackenKill` (both `[Bracken]`) are gone: a Bracken that loses its target retreats as in the normal game, and a Bracken kill shows the game's normal death screen. Old config lines are removed.
+
+</details>
+
+<details>
+<summary>Other mods</summary>
+
+- **Injury Overhaul support (optional).** If you have the Injury Overhaul mod, the two now work together: a wrapped player can't be picked up and carried, venom damage lands for exactly what it should, other players see a crawling player's legs drag limp, and the crawler's own view stays clear. Bleeding is 80% slower while you are in a cocoon, and blood drips from the cocoon. A player who bleeds out stays hanging until someone cuts them out. Nothing changes without the mod.
+- **Injury Overhaul 1.4.0: bleeding monsters.** Your named jumping spider does not bleed. Blows a spider turns aside leave no wound, and a tarantula that bleeds badly goes home to mend. A bleeding wild jumping spider that is left alone lays a patch of webbing over the wound and stops bleeding. A tarantula that makes it back into its burrow stops bleeding there.
+- **The Butler sweeps webs.** With the ProperBritishButler mod, his Butler now sweeps the game's spider webs away with his broom when he has nothing else to do, but only while no spider is within 12 m of the web. Settings: `ButlerSweepsWebs` (on by default), `ButlerWebSpiderRange`.
+- **Pick which other mods' spiders change.** New setting `OverrideSpiders`: a list of other mods' bunker spider variants that get this mod's behaviour without turning on `BehaviouralOverride` for all of them.
+- **For modders.** The jumping spider API (`ApiVersion` 4) has new events: `OnPounce`, `OnPreyCaught` (host only), `OnThreatDisplay`, `OnFetchDelivered` (host only), `OnMourningStarted` and `OnMourningEnded`, plus the queries `IsMourning` and `GetThreatenedPlayer`. See API.md.
+
+</details>
+
+<details>
+<summary>Settings, menu and play stats</summary>
+
+- **Host settings are marked.** A setting the host decides for everyone now starts with "Host setting." in the config file and in the LethalConfig menu, so you can tell it from your own personal ones. Advanced settings also carry BepInEx's "Advanced" tag, so the F1 ConfigurationManager menu files them under its "Advanced settings" switch. No value or default changes. The first start rewrites the comment lines of your config file; your values stay as they were.
+- **What's new box.** After the mod updates, the main menu shows the changes of the new version once (scroll with the mouse wheel or the up and down keys). OK closes it for that version; "Don't show again" turns it off (`ShowWhatsNew`). A first install shows nothing.
+- **Fetch toy and mixed settings.** The fetch toy is now always loaded when DawnLib is installed, so a host and joiner with different `FetchToy` settings no longer end up with different item lists; the setting only decides whether the store sells it, and the host's setting and price apply to everyone.
+- **Play stats ask again, once.** If you said Yes before the daily random code was added, the main menu asks you once more, and nothing is sent until you answer. A No stays a No. Summaries now also note whether MoreCompany or BiggerLobby is installed.
+- **Settings docs corrected.** `OrbWebMaxWidth` is 40 (was listed as 12) and `OrbWebClearance` is 3 (was 2.4); both were this way in 1.23.0. The testing keys, `DebugKeysNeedShift`, `VerboseLogs`, `LogAllSounds` and `WebEvenIfWatched` now have rows. `OwnTrapdoorSpider` is no longer described as work in progress. `PetHammockAfterMoons` now says what the setting does on the plain ship (a funnel web under the lever desk) as well as in the bigger ships.
+
+</details>
+
+<details>
+<summary>Fixes</summary>
+
+**Spider fixes**
+
+- Hitting or stunning an orb weaver while it wraps or carries a player now makes it drop the cocoon, which is let down to hang where the crew can cut it down. The settings `OrbSnatchMeters` and `OrbUnwatchedSeconds`, which did nothing, are gone.
+- Bunker spiders no longer pace around and fail to hang a caught player when their chosen spot can't be walked to.
+- The bunker spider tries the nearest four trees before dropping a cocoon on the ground, gives up a ceiling climb that never finishes, lets go of a grab whose release never arrives, and a stunned stalking spider stops, along with its web pull. Joining players now see a roaming stalker fade out.
+- Trapdoor spiders no longer strike a player in another spider's tug of war or sitting in a Cruiser, strikes from the far end of the trip-lines can hit, and a trapdoor spider killed while it wraps someone frees them.
+- Trapdoor spider and tarantula burrows are no longer dug on catwalks, concrete or other built surfaces; they go on natural ground (terrain, dirt, grass, gravel, rock, snow). A trapdoor spider that finds no spot now stops trying every second and tries again every 20 seconds.
+- The trapdoor spider's lid and rim now lie along the slope of the ground it is dug into, instead of sitting level.
+- Ogre-faced spiders: players who join can hit and scan the spider where it moved to, a hit or stun during the warning or lunge means that attack nets nobody, killing it frees everyone caught in its net, and it no longer strikes through a wall or a shut door.
+- The tarantula leaves you alone for a moment after the antidote (while a rescue protects you), keeps wandering at night, and no longer picks up a collapsed player through a floor.
+- The orb weaver now moves its legs when it climbs back up its line empty-handed, instead of gliding up stiff.
+
+**Other fixes**
+
+- Joining someone else's lobby no longer replaces your own look and sound settings with the host's, such as spider fur, web look, footstep range and heartbeat volume. This was so in released versions too.
+- A Bracken that gave up on a cocoon no longer keeps returning to its lair after that cocoon is gone. A victim who dies while being carried is set down instead of staying on the thief, and thieves no longer keep a hold on a cocoon after passing to another player's game or take a buried victim.
+- A wrapped player no longer keeps the cocoon camera into the next landing when the round ended and the game refused their death, or when the body the camera followed was destroyed: the camera lets go.
+- A wrapped player whose own timer had not run out can no longer be counted as dead by a rescuer's game that is a little ahead. Only the victim's own game decides that the time ran out; the other games wait for it for up to 20 seconds.
+- A player who dies while held or wrapped no longer gets a stuck camera as a spectator.
+- With `BehaviouralOverride` off, another mod's spider no longer has its outdoor web changed. If the game's own bunker spider cannot be found, spiders are left alone instead of guessed at. Two bunker spiders backing off from armed players each dodge on their own.
+- Changing `BehaviouralOverride` while the ship is in orbit now takes effect on the next landing, instead of needing a game restart. This was so in released versions too.
+- Some settings whose default changed in an earlier version stayed at the old value in existing config files. They move to the new default once: the trapdoor spider is switched back on (`OwnTrapdoorSpider`), trapdoor spiders stay away in Hurricane weather too (`TrapdoorNoSpawnWeather`), a stuck carry ends after 20 seconds instead of 30 (`CarryTimeoutSeconds`), and the testing keys are on the keypad. If you wanted an old value, set it again and it stays.
+- Play stats now count the ogre-faced spider (how many appeared and who its net caught) and the burrows and webs placed while a level loads. Only players who said Yes send anything.
+- Play stats from lobbies using MoreCompany are accepted again.
+- Players who join late (with a mod that allows it) now see cocoons that already hang or lie on the ground. A cocoon that is being carried or still being wrapped at that moment isn't shown.
+- A wrapped player who is still alive no longer gets Poltergeist's ghost mode, so the ghost camera and its Possess prompt stay off for them. Only a real death turns it on.
+- With Injury Overhaul, a player brought back by CPR while wrapped in a cocoon now stays held until someone cuts them down. Before, they could walk off while the cocoon stayed hanging.
+
+</details>
+
+</details>
+
 ## 1.23.2
 A small fix on 1.23.1.
 

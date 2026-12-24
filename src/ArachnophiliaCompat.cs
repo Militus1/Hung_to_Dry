@@ -221,6 +221,7 @@ namespace SpiderCocoon
     // Arachnophilia's per-frame Update patch makes any spider in the chase state (2) let go of the body it holds. For a spider
     // carrying one of our wrapped players that drops or unwraps the player. While Arachnophilia is loaded, a let-go requested
     // from inside the spider's Update is refused when the held body is a wrapped player's; our own drops come from elsewhere.
+    // guardcheck: ok - only sets a flag for the patch below
     [HarmonyPatch(typeof(SandSpiderAI), "Update")]
     internal static class ArachnophiliaUpdateScopePatch
     {
@@ -230,6 +231,7 @@ namespace SpiderCocoon
         private static void Finalizer() { InUpdate = false; }
     }
 
+    // guardcheck: ok - acts only on a spider holding one of our cocooned players
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.CancelSpoolingBody))]
     internal static class ArachnophiliaKeepCocoonPatch
     {
@@ -244,6 +246,7 @@ namespace SpiderCocoon
         }
     }
 
+    // guardcheck: ok - ArachnophiliaCompat.Interval guards with PlainSpider.Is
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.DoAIInterval))]
     internal static class ArachnophiliaNudgePatch
     {

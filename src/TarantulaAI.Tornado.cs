@@ -10,7 +10,7 @@ namespace SpiderCocoon
 {
     public partial class TarantulaAI
     {
-        internal static float TornadoDeeper = 1.6f;      // times SinkDepth while the tornado is up (the tunnel depth is not measured)
+        internal static float TornadoDeeper = 1.6f;      // times SinkDepth while the tornado is up (tunnel depth not measured: eyeball in a test)
         private bool tornadoHiding;
 
         // Owner: on its way down, or down, with a tornado up. TornadoBridge leaves it out of the tornado's push (no push, stun or hit).
@@ -38,7 +38,7 @@ namespace SpiderCocoon
                 tornadoHiding = true;
                 SpiderFight.Bout bout = SpiderFight.Of(this);
                 if (bout != null) SpiderFight.End(bout, "a tornado");
-                if (Phase == Attack.Tell || Phase == Attack.Threat) SetPhase(Attack.None);
+                if (Phase == Attack.Tell || Phase == Attack.Threat || Phase == Attack.Drum) SetPhase(Attack.None);
                 CancelFeel();
                 Now = State.Lurk; target = null; targetPlayer = null; hasGoal = false; dayCharge = false;
                 Plugin.Log.LogInfo("[TATORNADO] a tornado is up: it goes down into its burrow (" + Mathf.Sqrt(FlatSqrFromHome()).ToString("0") + " m from it, " + (bout != null ? "fight ended" : "no fight") + ").");
@@ -49,7 +49,7 @@ namespace SpiderCocoon
             {
                 if (Phase == Attack.Sink) SetPhase(Attack.None);       // (it was down for a group: it must walk, so it comes up first)
                 if (!hasGoal) GoTo(home, Gait.Run);
-                else if (agent.enabled && agent.isOnNavMesh && !agent.hasPath && !agent.pathPending) agent.SetDestination(destination);   // (its route was wiped under it: [TAIPATHLOST]; Regain gives up after 5 tries)
+                else if (agent.enabled && agent.isOnNavMesh && !agent.hasPath && !agent.pathPending) agent.SetDestination(destination);   // (its route was wiped under it: [TAIPATHLOST], seen on the way home in the tornado test; Regain gives up after 5 tries)
                 return true;
             }
             hasGoal = false;

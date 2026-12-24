@@ -12,6 +12,11 @@
   </PropertyGroup>
 
   <!-- Thunderstore rule for AI-made mods: the assembly must name the AI used (wiki: llms-and-ai-generated-files) -->
+  <!-- WhatsNew.txt: the changelog's top section, shown once after an update (WhatsNewBox.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="WhatsNew.txt" LogicalName="HungToDry.WhatsNew.txt" />
+  </ItemGroup>
+
   <ItemGroup>
     <AssemblyMetadata Include="AI_Assisted_Creation" Value="Code and 3D models generated with generative AI (Claude Code), directed and tested by hand" />
     <AssemblyMetadata Include="AI_Model_Vendor" Value="Anthropic" />
@@ -56,6 +61,8 @@
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.*.dll" Exclude="$(GameDir)\Lethal Company_Data\Managed\Unity.Netcode.Runtime.dll" Private="false" />
     <!-- Netcode is publicized too, so the festive hats can set NetworkObject.GlobalObjectIdHash (internal) directly -->
     <Reference Include="$(GameDir)\Lethal Company_Data\Managed\Unity.Netcode.Runtime.dll" Private="false" Publicize="true" />
+    <!-- Dissonance, the voice chat: whether a player is speaking (the tarantula hears it) -->
+    <Reference Include="$(GameDir)\Lethal Company_Data\Managed\DissonanceVoip.dll" Private="false" />
   </ItemGroup>
 
 </Project>

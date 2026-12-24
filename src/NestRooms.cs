@@ -97,7 +97,8 @@ namespace SpiderCocoon
             string why;
             if (NodeVerdicts.TryGetValue(node, out why)) return why;
             why = WhyBad(OnFloor(node.position));
-            NodeVerdicts[node] = why;
+            // While no rooms are known (interior not built yet, or none to find) the room check said "fine" for lack of rooms: do not keep that.
+            if (Rooms.Count > 0 || !Plugin.AvoidBadNestRooms.Value) NodeVerdicts[node] = why;
             return why;
         }
 
@@ -107,10 +108,15 @@ namespace SpiderCocoon
             return NavMesh.SamplePosition(p, out nh, 2f, NavMesh.AllAreas) ? nh.position : p;
         }
 
+        private static float nextLook;   // no rooms found: the earliest time to look again
+
         // First look this moon visit (the tiles of the last interior are gone): list the rooms and doorways of this one.
         private static void Refresh()
         {
             if (Rooms.Count > 0 && Rooms[0].Tile != null) return;
+            // Nothing found last time (an interior without Tile objects, or not built yet): look again only now and then, not on
+            // every call (each node the home search judges comes here, and each look is three scans of the whole level).
+            if (Rooms.Count == 0 && Time.time < nextLook) return;
             Rooms.Clear();
             Doors.Clear();
             NodeVerdicts.Clear();
@@ -121,6 +127,7 @@ namespace SpiderCocoon
             foreach (EntranceTeleport e in Object.FindObjectsOfType<EntranceTeleport>())
                 if (e != null && !e.isEntranceToBuilding) Doors.Add(e.transform.position); // the main entrance and fire exits, inside
             if (Rooms.Count > 0) Plugin.Log.LogInfo("Nest rooms: " + Rooms.Count + " rooms, " + Doors.Count + " doorways in this interior.");
+            else nextLook = Time.time + 10f;
         }
 
         private static Room RoomAt(Vector3 p)
@@ -239,6 +246,9 @@ namespace SpiderCocoon
                 float len = 0f;
                 for (int i = 1; i < path.corners.Length; i++) len += Vector3.Distance(path.corners[i - 1], path.corners[i]);
                 if (len >= bestLen) continue;
+                // The spider walks to the node itself, not to the floor spot checked above. A node just off the walkable mesh fails the
+                // game's own walk check, which then swaps the spider's home for a node beside it: it paces there and never arrives.
+                if (s.PathIsIntersectedByLineOfSight(n.transform.position, false, false)) continue;
                 best = n.transform; bestLen = len;
             }
             pathLen = bestLen;
@@ -247,6 +257,7 @@ namespace SpiderCocoon
     }
 
     // Owner only, after the game's own AI step: keep the spider's home out of tall and catwalk rooms (NestRooms.CheckHome).
+    // guardcheck: ok - NestRooms.CheckHome guards with PlainSpider.Is
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.DoAIInterval))]
     internal static class NestRoomsHomePatch
     {

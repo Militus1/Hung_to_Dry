@@ -342,6 +342,7 @@ namespace SpiderCocoon
     // Right after wrapping its catch the game's spider hangs it on the spot (DoAIInterval, "decidedChanceToHangBodyEarly", a 150 in
     // 100 chance, so always). Under a ceiling higher than HangMaxCeilingMeters, mark that early hang as already decided (not done),
     // so the spider carries the victim on and hangs them from a wall instead, where HangCeilingLimitPatch picks a lower room.
+    // guardcheck: ok - HangHeight.Applies guards with PlainSpider.Is
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.DoAIInterval))]
     internal static class HangEarlyLimitPatch
     {
@@ -451,6 +452,7 @@ namespace SpiderCocoon
     }
 
     // A spider carrying a victim looks for the wall to hang them from: rule out rooms whose ceiling is too high (HangHeight.WallSearch).
+    // guardcheck: ok - HangHeight.Applies guards with PlainSpider.Is
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.GetWallPositionForSpiderMesh))]
     internal static class HangCeilingLimitPatch
     {

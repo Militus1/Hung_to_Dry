@@ -23,7 +23,7 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> On;
         internal static void Bind(ConfigFile c)
         {
-            On = c.Bind("Jumping", "PreyBodies", true,
+            On = c.BindDoc("Jumping", "PreyBodies", true,
                 "Once the crew has a stowaway jumping spider, the snare fleas, tulip snakes and manticoils they kill leave a small body that can be carried (worth nothing). Hold one and press E on the spider aboard the ship to give it to them: they pounce on it, pick it up and eat it, and it counts toward who their favourite is. If they are not hungry they wrap it in silk and store it by their spot for later instead. With SellBodiesFixed installed, its bodies are used instead, so its settings decide what they sell for; a kind switched off there leaves this mod's worthless body. Only the host's setting matters.");
         }
 
@@ -286,6 +286,8 @@ namespace SpiderCocoon
         {
             if (by == null) return;                              // one it had put by
             SpiderGrudge.Forgive(SpiderFavourite.KeyOf(by));
+            SpiderSulk.Cheer();                                   // (a sulk from being kept aboard: JumpingSpiderSulk.cs)
+            if (stored || !Plugin.JumpingSpiderHunger.Value) SpiderSchool.WrappedTreat();     // (never too full to wrap one with hunger off: any gift)
             if (SpiderLeftBehind.Treat(prey)) return;                  // it was left behind and is still cross (JumpingSpiderLeftBehind.cs)
             if (SpiderPet.Named) SpiderFavourite.Petted(by, false);
             string spider = SpiderPet.Named ? SpiderPet.Name : "the jumping spider";
@@ -479,7 +481,7 @@ namespace SpiderCocoon
     // ---- the stowaway's meal ----
     internal static partial class Stowaway
     {
-        private const byte RoamFeast = 6;                  // (roamKind: 0-5 are taken, here and in JumpingSpiderUpstairs.cs)
+        private const byte RoamFeast = 8;                  // (roamKind: 0-5 are taken in JumpingSpiderStowaway/Upstairs.cs, 6 and 7 are RoamHammock and RoamSpin in JumpingSpiderHammock.cs; all share the one roamKind)
         internal static float WrapSeconds = 2.5f, FeastSeconds = 6f, JoySeconds = 3f, JoyFavouriteSeconds = 5.5f;
         internal static float LiftSeconds = 0.9f, FoodFloorAhead = 0.5f;     // picking it up: how long, and how far ahead of it the food lies
         private static GrabbableObject meal;               // host: what it is eating, who gave it

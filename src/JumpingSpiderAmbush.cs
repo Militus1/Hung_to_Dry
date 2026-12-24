@@ -37,7 +37,11 @@ namespace SpiderCocoon
             if (!SpiderPet.Is(this) || Recalled || stunNormalizedTimer > 0f || !s.shipHasLanded || s.shipIsLeaving || s.hangarDoorsClosed || StowWeather.StaysAboard(s)) return false;
             if (!AmbushForce)
             {
-                if (s.randomMapSeed != ambushDay) { ambushDay = s.randomMapSeed; ambushToday = Random.value < Plugin.JumpingSpiderAmbushChance.Value; }
+                if (s.randomMapSeed != ambushDay)
+                {
+                    ambushDay = s.randomMapSeed;
+                    ambushToday = Random.value < Plugin.JumpingSpiderAmbushChance.Value * SpiderHabits.AmbushBoost();
+                }
                 if (!ambushToday) return false;
             }
             Vector3 door = Stowaway.DoorOutside(), home = Stowaway.HomeSpot();
@@ -94,6 +98,7 @@ namespace SpiderCocoon
             if (stunNormalizedTimer > 0f && ambush != Ambush.Leaving) return EndAmbush("stunned");
             if (ambush < Ambush.Waiting && s.hangarDoorsClosed) return EndAmbush("the doors shut");
             if (ambush < Ambush.Dropping && MonsterNear(transform.position)) return EndAmbush("a monster is close");
+            if (ambush != Ambush.Dropping && ambush != Ambush.Leaving && !InFlight && !(ambushInShip && s.hangarDoorsClosed) && MedicUrgent()) return EndAmbush("someone is bleeding fast");   // (JumpingSpiderMedic.cs)
             // a leap under way: the mood switch after this moves and lands it (JumpingSpiderAttack.cs)
             if (InFlight) return false;
             Vector3 catwalk, rail; float top;

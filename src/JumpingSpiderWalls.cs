@@ -119,6 +119,7 @@ namespace SpiderCocoon
             }
             else
             {
+                if (!force && !dry && Reel.On(this) && Random.value < Reel.Share && TryReelWall(from)) return true;   // now and then a wall too high to leap on: by a silk line (JumpingSpiderReel.cs)
                 float start = Random.value * 360f;
                 for (int k = 0; k < 16 && !found; k++)
                 {

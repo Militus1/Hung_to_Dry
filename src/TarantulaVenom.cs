@@ -70,6 +70,12 @@ namespace SpiderCocoon
 
         internal static bool Busy(PlayerControllerB v) { return Find(v) != null; }
 
+        // Bitten and still staggering (not yet down): the spider that bit them is slowed by VenomSpiderSlowPercent meanwhile (TarantulaAI.Move).
+        internal static bool Staggering(PlayerControllerB v) { Victim s = Find(v); return s != null && s.Stage == Kind.Bitten; }
+        internal static bool Bitten(int id) { Victim s; return Victims.TryGetValue(id, out s) && s.Stage == Kind.Bitten; }
+        // Host: the antidote. Stands them up for everyone while they are still staggering (nobody has collapsed, so there is nothing to lift).
+        internal static void Cure(int id) { if (Net.IsHost && Bitten(id)) Send(Kind.Up, id, Vector3.zero, Vector3.zero); }
+
         // Collapsed and draggable: v.deadBody is the body.
         internal static bool Down(PlayerControllerB v)
         {
@@ -331,6 +337,8 @@ namespace SpiderCocoon
         {
             int id = (int)victim.playerClientId;
             Venomed.Add(id);
+            VenomWalkSlow.Begin(victim, seconds);
+            VenomIdeas.Mark(victim, seconds);
             if (!IsLocal(victim)) return;
             VenomEpoch++;
             swayLogged = false;
@@ -389,7 +397,7 @@ namespace SpiderCocoon
         private static void VenomCritical(PlayerControllerB victim)
         {
             if (IsLocal(victim) && victim.health > VenomCriticalHealth)
-                victim.DamagePlayer(victim.health - VenomCriticalHealth, hasDamageSFX: false, causeOfDeath: CauseOfDeath.Mauling);
+                InjuryOverhaulCompat.Exact(() => victim.DamagePlayer(victim.health - VenomCriticalHealth, hasDamageSFX: false, causeOfDeath: CauseOfDeath.Mauling));
         }
 
         internal static void VenomStandUp(PlayerControllerB victim, Vector3? clear)

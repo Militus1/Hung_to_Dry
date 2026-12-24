@@ -77,9 +77,9 @@ The config file is `BepInEx/config/Militus.HungToDry.cfg`, and it shows up after
 
 ## Play stats (optional)
 
-The first time you start the game with this version, a box on the main menu asks if you want to share anonymous play stats with me, so I can tune the spiders. Nothing is recorded or sent unless you press **Yes**. The mod works the same either way.
+The first time you start the game with this version, a box on the main menu asks if you want to share anonymous play stats with me, so I can tune the spiders. Nothing is recorded or sent unless you press **Yes**. The mod works the same either way. If what's collected changes, the box asks people who said Yes once more, and nothing is sent until they answer.
 
-If you say yes, it sends one small summary after each day: the date, the mod and game version, moon, weather, how long the day lasted, group size and whether you were the host; which kinds of spider showed up and which caught people; rescues and deaths while wrapped; tarantula pounces that hit or missed; a few things the jumping spider did; this mod's errors (which part of the code, not the error text) and your frame times; which of the mods it has extra support for are installed; and which of this mod's settings you've changed, with the value for switches, numbers and choices.
+If you say yes, it sends one small summary after each day: the date, the mod and game version, moon, weather, how long the day lasted, group size and whether you were the host; which kinds of spider showed up and which caught people; rescues and deaths while wrapped; tarantula pounces that hit or missed; a few things the jumping spider did; this mod's errors (which part of the code, not the error text) and your frame times; which of the mods it has extra support for are installed, and whether a bigger-lobby mod (MoreCompany or BiggerLobby) is; and which of this mod's settings you've changed, with the value for switches, numbers and choices.
 
 Each summary also carries a random code, so I can count how many different players there are each day. Your computer makes a random secret once and keeps it; the code is only a scrambled mix of that secret and the date, and the secret never leaves your computer. So the code is different every day, and the codes of two days can't be linked to each other or to you. Choosing No deletes the secret.
 

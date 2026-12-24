@@ -597,7 +597,7 @@ namespace SpiderCocoon
         // test it did, pinned a player there and could not find its way back out with them), it reaches in from the ramp.
         internal static bool Prey(EnemyAI s, PlayerControllerB p)
         {
-            return p != null && s.PlayerIsTargetable(p) && !p.isInsideFactory && (!InShip(p) || ShipReachable(p)) && !p.inVehicleAnimation && !Cocoon.IsCocooned(p) && !Cocoon.IsVenomed(p) && !SpiderFight.Spared(p) && !HungToDry.HungToDryAPI.Tarantula.Spared(p);   // (left alone a while after a jumper fought it off: JumperTarantulaFight.cs)
+            return p != null && s.PlayerIsTargetable(p) && !TarantulaAI.Spared(p) && !p.isInsideFactory && (!InShip(p) || ShipReachable(p) || (s is TarantulaAI tarantula && tarantula.BoardAllowed)) && !p.inVehicleAnimation && !Cocoon.IsCocooned(p) && !Cocoon.IsVenomed(p) && !TrapdoorGrip.Holds((int)p.playerClientId) && !SpiderFight.Spared(p) && !HungToDry.HungToDryAPI.Tarantula.Spared(p);   // (left alone a while after a jumper fought it off: JumperTarantulaFight.cs)
         }
 
         // Owner, the AI step (about five times a second): where it goes.

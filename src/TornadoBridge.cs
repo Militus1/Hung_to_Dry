@@ -20,6 +20,7 @@ namespace SpiderCocoon
     internal static class TornadoBridge
     {
         internal const string Guid = "MadHacker_999.TornadoWatch";
+        internal static bool Enabled = true;                 // tuning: false = the tornado changes nothing for our spiders
         internal const float OuterPerCore = 5.5f;            // its Storm.Outer = Core * 5.5 (where the wind is felt)
         internal const float ShelterMargin = 15f;            // a shelter spot this much further out than that is clear of it
 
@@ -68,7 +69,7 @@ namespace SpiderCocoon
         {
             get
             {
-                if (active == null) return false;
+                if (!Enabled || active == null) return false;
                 try { return active(); } catch (Exception) { return false; }
             }
         }

@@ -37,17 +37,17 @@ namespace SpiderCocoon
         private bool GuardIsDragging { get { return (guardFlags & GuardDragging) != 0; } }
         private bool GuardIsHiding { get { return (guardFlags & GuardHiding) != 0; } }
 
-        // the named one is inside the facility (riding there, or guarding a body): the ship lever asks first
+        // the named one is inside the facility (riding there, guarding a body, or on foot): the ship lever asks first
         internal static bool PetStillInside()
         {
             foreach (JumpingSpiderAI a in All.Values)
-                if (a != null && !a.isEnemyDead && SpiderPet.Is(a) && (a.Guarding || (a.mood == Mood.Latch && a.victim != null && a.victim.isInsideFactory))) return true;
+                if (a != null && !a.isEnemyDead && SpiderPet.Is(a) && (a.Guarding || a.InFacilityOnFoot || (a.mood == Mood.Latch && a.victim != null && a.victim.isInsideFactory))) return true;
             return false;
         }
 
         private static Vector3 MainEntrance(bool outside, Vector3 orElse)
         {
-            foreach (EntranceTeleport e in Object.FindObjectsOfType<EntranceTeleport>())
+            foreach (EntranceTeleport e in DoorCrossing.Doors())
                 if (e != null && e.entranceId == 0 && e.isEntranceToBuilding == outside && e.entrancePoint != null) return e.entrancePoint.position;
             return orElse;
         }

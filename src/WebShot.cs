@@ -104,6 +104,8 @@ namespace SpiderCocoon
         private static Material silk;
         private const int Points = 14, LoopCount = 5, LoopPoints = 18;
 
+        internal static Material SilkMaterial() { return Silk(); }
+
         private static Material Silk()
         {
             if (silk != null) return silk;

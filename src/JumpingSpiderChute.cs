@@ -84,7 +84,8 @@ namespace SpiderCocoon
             {
                 webLooked = true;
                 EnemyType bt = BunkerSpiderType.Get();
-                foreach (EnemyType t in bt != null ? new[] { bt } : Resources.FindObjectsOfTypeAll<EnemyType>())
+                if (bt == null) webLooked = false;   // the game's own bunker spider is not known yet: look again later
+                foreach (EnemyType t in bt != null ? new[] { bt } : System.Array.Empty<EnemyType>())
                 {
                     SandSpiderAI sp = t != null && t.enemyPrefab != null ? t.enemyPrefab.GetComponentInChildren<SandSpiderAI>() : null;
                     if (sp == null) continue;

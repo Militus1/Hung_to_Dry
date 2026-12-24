@@ -146,7 +146,7 @@ namespace SpiderCocoon
         }
 
         // The net: the game's own see-through HDRP/Lit (SpiderFadePatch.TransparentDonor), the net picture's alpha cuts the strands out; lit to show in the dark.
-        private static Material ClothMaterial()
+        internal static Material ClothMaterial()
         {
             if (clothMat != null) return clothMat;
             Material donor = SpiderFadePatch.TransparentDonor();

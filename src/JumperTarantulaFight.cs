@@ -12,8 +12,10 @@
 // Then both back off to ApartRange and that jumper keeps away from that tarantula for ApartFor seconds.
 // The named pet keeps clear of tarantulas, unless its favourite crew member is being hunted, pounced on or carried off by one and it
 // is within PetRange: then it runs in and starts the same fight. The tarantula is busy with it, so the favourite can get away; one
-// it was carrying is dropped, still wrapped. After the fight the tarantula leaves that crewmate alone for SpareFor seconds. On the
-// last lunge the pet is clipped one time in five (ClipChance): knocked back (no damage), it scuttles back to the ship.
+// it was carrying is dropped, still wrapped. Someone the pet is treating, escorting or guarding
+// (JumpingSpiderMedic.cs) counts in the same way, in place of the favourite; it goes back to them after.
+// After the fight the tarantula leaves that crewmate alone for SpareFor seconds. On the
+// last lunge the pet is clipped one time in five (ClipChance): knocked back (no damage), it scuttles back to the ship (looking after someone: it only flinches, and goes back to them).
 // The host decides (it owns both creatures; a fight only starts when it owns both). The jumper's part goes out with its own mood
 // messages (the threat display, its hops), where the tarantula is with its movement (TarantulaAI), and what it is doing with this
 // file's message, so every game poses it. The tarantula's side of the moving is in TarantulaAI.Fight.cs.
@@ -28,12 +30,12 @@ using UnityEngine.AI;
 
 namespace SpiderCocoon
 {
-    internal static class SpiderFight
+    internal static partial class SpiderFight
     {
         internal static ConfigEntry<bool> On;
         internal static void Bind(ConfigFile c)
         {
-            On = c.Bind("Jumping", "JumperTarantulaFights", true,
+            On = c.BindDoc("Jumping", "JumperTarantulaFights", true,
                 "A wild jumping spider that meets a Tarantula Wolf Spider squares up to it: both rear up, the tarantula lunges, the jumper side-steps, two or three times, then they back off and keep apart for a while. The named spider only steps in when its favourite crew member is being hunted, pounced on or carried off by one (the tarantula drops a carried crewmate, still wrapped). Only the host's setting matters.");
         }
         internal static bool Enabled { get { return On == null || On.Value; } }
@@ -116,6 +118,7 @@ namespace SpiderCocoon
         }
 
         internal static void Spare(PlayerControllerB p, float seconds) { if (p != null) spare[p.playerClientId] = Time.time + seconds; }
+        internal static void Unspare(PlayerControllerB p) { if (p != null) spare.Remove(p.playerClientId); }   // (grabbed all the same)
 
         // host (SpiderPet.Tick): a pet clipped by a tarantula runs back to the ship
         internal static bool Hurt(JumpingSpiderAI j) { return j != null && j.NetworkObject != null && hurt.Contains(j.NetworkObjectId); }
@@ -158,12 +161,16 @@ namespace SpiderCocoon
             return !Physics.Linecast(a + Vector3.up * 0.9f, b + Vector3.up * 0.9f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
         }
 
+        static partial void TestNoRoom(ref bool none);
+
         // host: room for the lunges (Matthew, 7 Dec 2026): the two of them on one level, with ground to walk on all the way between them
         // (no ledge, drop, wall or gap). Without it no lunge: they stand and display at each other, then go their separate ways.
         internal static bool Room(TarantulaAI t, JumpingSpiderAI j)
         {
             Vector3 a = t.transform.position, b = j.transform.position;
-            if (Mathf.Abs(a.y - b.y) > 1.5f) return false;
+            bool none = false;
+            TestNoRoom(ref none);                       // (only test builds have a body for it: FightTest.cs)
+            if (none || Mathf.Abs(a.y - b.y) > 1.5f) return false;
             NavMeshHit ha, hb, cut;
             if (!NavMesh.SamplePosition(a, out ha, 2f, NavMesh.AllAreas) || !NavMesh.SamplePosition(b, out hb, 1f, NavMesh.AllAreas)) return false;
             return !NavMesh.Raycast(ha.position, hb.position, out cut, NavMesh.AllAreas);
@@ -198,7 +205,7 @@ namespace SpiderCocoon
             return best;
         }
 
-        private static bool Apart(JumpingSpiderAI j, TarantulaAI t)
+        internal static bool Apart(JumpingSpiderAI j, TarantulaAI t)
         {
             float until; var k = new KeyValuePair<ulong, ulong>(j.NetworkObjectId, t.NetworkObjectId);
             if (!apart.TryGetValue(k, out until)) return false;
@@ -206,17 +213,16 @@ namespace SpiderCocoon
             apart.Remove(k); return false;
         }
 
-        // host: a tarantula after the pet's favourite (hunting them, rearing or leaping at them, or with its venom in them) with the
-        // pet near enough to step in, or null
-        internal static TarantulaAI Endangering(JumpingSpiderAI pet, out PlayerControllerB fav)
+        // host: a tarantula after 'fav', the pet's favourite or the one it is looking after (hunting them, rearing or leaping at them,
+        // or with its venom in them) with the pet near enough to step in, or null
+        internal static TarantulaAI Endangering(JumpingSpiderAI pet, PlayerControllerB fav)
         {
-            fav = SpiderFavourite.Player;
-            if (fav == null || !SpiderFavourite.Has) return null;
+            if (fav == null || Spared(fav)) return null;
             Vector3 me = pet.transform.position;
             foreach (TarantulaAI t in Tarantulas())
             {
-                if (!t.IsOwner || t.NetworkObject == null || Of(t) != null || t.Retreating) continue;
-                bool hunted = fav.isPlayerControlled && !fav.isPlayerDead && !Spared(fav) && t.After(fav);
+                if (!t.IsOwner || t.NetworkObject == null || Of(t) != null || t.Retreating || t.Boarded) continue;   // (aboard there is no nav mesh to fight on)
+                bool hunted = fav.isPlayerControlled && !fav.isPlayerDead && t.After(fav);
                 if (!hunted && !t.Holds(fav)) continue;
                 float d = Mathf.Min(Vector3.Distance(me, fav.transform.position), Vector3.Distance(me, At(t)));
                 if (d > PetRange || Mathf.Abs(At(t).y - me.y) > 6f) continue;
@@ -225,13 +231,41 @@ namespace SpiderCocoon
             return null;
         }
 
+        // host: a tarantula within 'range' of 'at' that is after 'p' (hunting, rearing or leaping at them), or null
+        internal static TarantulaAI Charging(PlayerControllerB p, Vector3 at, float range)
+        {
+            foreach (TarantulaAI t in Tarantulas())
+                if (t.IsOwner && !t.Retreating && t.After(p) && Vector3.Distance(At(t), at) <= range) return t;
+            return null;
+        }
+
+        // host: a tarantula near the pet with anyone at all in its mouth (Matthew, 23 Dec), and who, or null. Not held back by the
+        // spared time or by having just fought that one (someone grabbed again is saved again): only by MouthPause after any pet fight.
+        internal static float MouthPause = 3f;        // s
+        internal static TarantulaAI Mouthful(JumpingSpiderAI pet, out PlayerControllerB who)
+        {
+            Vector3 me = pet.transform.position;
+            who = null;
+            if (Time.time < pet.mouthAfter) return null;
+            foreach (TarantulaAI t in Tarantulas())
+            {
+                who = t.Mouthed;
+                if (who == null || !t.IsOwner || t.NetworkObject == null || Of(t) != null || t.Retreating || t.Boarded) continue;
+                if (Vector3.Distance(At(t), me) <= PetRange && Mathf.Abs(At(t).y - me.y) <= 6f) return t;
+            }
+            who = null;
+            return null;
+        }
+
         // ---- host: starting, moving on and ending a fight ----
-        internal static Bout Begin(JumpingSpiderAI j, TarantulaAI t, bool pet, PlayerControllerB saved)
+        // ward: a wild jumper running in to take the tarantula off 'saved', as the pet does, but never clipped
+        internal static Bout Begin(JumpingSpiderAI j, TarantulaAI t, bool pet, PlayerControllerB saved, bool ward = false)
         {
             Bout b = new Bout { J = j, T = t, Pet = pet, Saved = saved, JId = j.NetworkObjectId, TId = t.NetworkObjectId, Left = UnityEngine.Random.Range(2, 4), Ticked = Time.time };
             byJ[b.JId] = b; byT[b.TId] = b;
-            Set(b, pet ? Phase.Run : Phase.Square, SquareTime);
-            Plugin.Log.LogInfo("Spider fight: " + (pet ? SpiderPet.Name + " runs in to save " + (saved != null ? saved.playerUsername : "its favourite") + " from" : "a jumping spider squares up to") + " a tarantula " + Vector3.Distance(j.transform.position, At(t)).ToString("0.0") + " m away (" + b.Left + " lunges).");
+            j.MedicLeftOff();
+            Set(b, pet || ward ? Phase.Run : Phase.Square, SquareTime);
+            Plugin.Log.LogInfo("Spider fight: " + (pet || ward ? (pet ? SpiderPet.Name : "a wild jumping spider") + " runs in to save " + (saved != null ? saved.playerUsername : "its favourite") + " from" : "a jumping spider squares up to") + " a tarantula " + Vector3.Distance(j.transform.position, At(t)).ToString("0.0") + " m away (" + b.Left + " lunges).");
             return b;
         }
 
@@ -251,12 +285,14 @@ namespace SpiderCocoon
         {
             if (b.J != null && b.T != null && b.P >= Phase.Square) apart[new KeyValuePair<ulong, ulong>(b.JId, b.TId)] = Time.time + ApartFor;
             if (b.Saved != null && b.P >= Phase.Square) Spare(b.Saved, SpareFor);
+            if (b.Pet && b.J != null) b.J.mouthAfter = Time.time + MouthPause;
             Plugin.Log.LogInfo("Spider fight over: " + why + ".");
             Drop(b);
         }
 
         private static void Drop(Bout b)
         {
+            if (b.J != null) b.J.MedicLeftOff();               // every way a fight ends comes through here
             Bout o;
             if (byJ.TryGetValue(b.JId, out o) && o == b) byJ.Remove(b.JId);
             if (byT.TryGetValue(b.TId, out o) && o == b) byT.Remove(b.TId);
@@ -274,7 +310,8 @@ namespace SpiderCocoon
             if (b.T.Retreating) return "the tarantula was driven off";
             if (b.P == Phase.Run)
             {
-                if (Time.time - b.At > RunMost) return "it could not get to the tarantula";
+                // (spared a moment, so it does not set off after the same one again straight away)
+                if (Time.time - b.At > RunMost) { Spare(b.Saved, 3f); return "it could not get to the tarantula"; }
                 if (b.Saved == null || Spared(b.Saved)) return "nobody to save";
                 if (!b.Turned && !b.T.After(b.Saved) && !b.T.Holds(b.Saved)) return "the tarantula has let its favourite be";
                 return null;
@@ -532,7 +569,8 @@ namespace SpiderCocoon
                     if (!b.Decided && into >= SpiderFight.CoilTime - SpiderFight.FeintEarly)
                     {
                         b.Decided = true; b.Origin = transform.position;
-                        b.Clip = b.Pet && b.Left <= 1 && UnityEngine.Random.value < SpiderFight.ClipChance;
+                        b.Clip = b.Pet && b.Left <= 1 && !(medicFor != null && medicClipped) &&   // (tending: once, not over and over
+                             UnityEngine.Random.value < SpiderFight.ClipChance;
                         Vector3 to = there - transform.position; to.y = 0f;
                         Vector3 side = to.sqrMagnitude > 0.01f ? Vector3.Cross(Vector3.up, to.normalized) : transform.right, spot;
                         if (UnityEngine.Random.value < 0.5f) side = -side;
@@ -579,9 +617,11 @@ namespace SpiderCocoon
                     SpiderFight.Set(b, SpiderFight.Phase.Recover, SpiderFight.RecoverTime);
                     if (b.Clip)
                     {
-                        SpiderFight.Clipped(this);
+                        // looking after someone (JumpingSpiderMedic.cs), it only flinches back and returns to them: it is not hurt enough to go home
+                        bool tending = medicFor != null;
+                        if (tending) medicClipped = true; else SpiderFight.Clipped(this);
                         Knocked(there);
-                        Plugin.Log.LogInfo("Spider fight: the lunge clips " + SpiderPet.Name + "; it scuttles back to the ship.");
+                        Plugin.Log.LogInfo("Spider fight: the lunge clips " + SpiderPet.Name + (tending ? "; it flinches back, then returns to the one it is looking after." : "; it scuttles back to the ship."));
                         SpiderFight.End(b, SpiderPet.Name + " was clipped");
                         foe = null;
                         return !InFlight;
@@ -621,20 +661,28 @@ namespace SpiderCocoon
 
         // Host: not fighting. The pet: its favourite in trouble? Otherwise it keeps clear. A wild one: a tarantula to square up to, or
         // one it fought lately to keep away from.
+        internal float mouthAfter;                          // host: the pet's short rest before it goes for a mouthful again
         private bool FightLook()
         {
+            // with a patient on his head he starts no fight, he gets them away (JumpingSpiderFlee.cs) unless cornered; towing, he lets go and faces it off
+            if (medicOnHead && medicHolding && medicStage == MedicCarry && !SpiderRide.Tow && Time.time >= medicCorneredUntil) return false;
             if (!SpiderFight.Enabled || isEnemyDead || stowed || Recalled || rescueFor != null || Jumping || Hiding || stunNormalizedTimer > 0f || !Settled
                 || agent == null || !agent.enabled || !agent.isOnNavMesh || Time.time < nextFoeLook || TarantulaEntity.Type == null) return false;
             nextFoeLook = Time.time + 0.4f;
             bool calm = mood == Mood.Calm || mood == Mood.Greet;
             if (SpiderPet.Is(this))
             {
-                PlayerControllerB fav;
-                TarantulaAI t = SpiderFight.Endangering(this, out fav);
-                if (t != null && (calm || mood == Mood.Threat || mood == Mood.Annoyed))
+                PlayerControllerB fav = medicFor;                 // the one it is looking after comes before its favourite
+                if (fav == null && SpiderFavourite.Has) fav = SpiderFavourite.Player;
+                TarantulaAI t = SpiderFight.Endangering(this, fav);
+                bool mouthCatch = false;
+                // or anyone being carried off in its mouth (not while his own patient is on his head)
+                if (t == null && !(medicOnHead && medicHolding)) { PlayerControllerB caught; t = SpiderFight.Mouthful(this, out caught); if (t != null) { fav = caught; mouthCatch = true; } }
+                if (t != null && (calm || mood == Mood.Threat || mood == Mood.Annoyed || (medicFor != null && mood == Mood.Guard)))
                 {
                     helping = false; victim = null; watching = null; looking = null; fleeUntil = 0f;
                     if (mood != Mood.Calm) SetMood(Mood.Calm);
+                    if (mouthCatch) SpiderFight.Unspare(fav);      // (else the fight ends at once: "nobody to save")
                     SpiderFight.Begin(this, t, true, fav);
                     foe = t;
                     return true;
@@ -655,6 +703,21 @@ namespace SpiderCocoon
             SpiderFight.Begin(this, m, false, null);
             foe = m;
             SetMood(Mood.Threat);
+            return true;
+        }
+
+        // Host: a wild jumper asked to step in while the medic gets 'p' away. True = it has taken the tarantula on.
+        private bool WardOff(TarantulaAI t, PlayerControllerB p)
+        {
+            if (SpiderPet.Is(this) || !IsOwner || NetworkObject == null || isEnemyDead || stowed || Recalled || rescueFor != null || Jumping || Hiding
+                || stunNormalizedTimer > 0f || !Settled || agent == null || !agent.enabled || !agent.isOnNavMesh
+                || (mood != Mood.Calm && mood != Mood.Greet && !(medicBoss != null && mood == Mood.Guard)) || SpiderFight.Of(this) != null || SpiderFight.Apart(this, t) || !t.OutOfBurrow || t.Holds(p)) return false;   // (just fought it: it stays away)
+            // one helping him carry is the nearest wild one there is: it lets go and goes (as in HelperUpdate, JumpingSpiderMedic.cs)
+            if (medicBoss != null) { medicBoss = null; medicFor = null; medicStage = 0; hasGoal = false; MedicSend(); SetMood(Mood.Calm); }
+            if (mood == Mood.Greet) { greetReadyAt = Time.time + GreetCooldown; SetMood(Mood.Calm); }
+            helping = false; hopping = false; victim = null; watching = null; looking = null; fleeUntil = 0f; skitters = 0;
+            SpiderFight.Begin(this, t, false, p, true);
+            foe = t;
             return true;
         }
 

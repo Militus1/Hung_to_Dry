@@ -22,16 +22,16 @@ namespace SpiderCocoon
         internal static ConfigEntry<bool> FiredRide;
         internal static void Bind(ConfigFile c)
         {
-            On = c.Bind("Jumping", "PetFavourite", true,
+            On = c.BindDoc("Jumping", "PetFavourite", true,
                 "The named jumping spider has a favourite crew member: whoever has petted it most (a tie keeps the old favourite). It greets them first, and if they die and their body is brought into the ship it sits by the body, drooped, until the ship is back in orbit and they are alive again.");
-            MopeFor = c.Bind("Jumping", "PetFavouriteMopeSeconds", 60,
+            MopeFor = c.BindDoc("Jumping", "PetFavouriteMopeSeconds", 60,
                 "If the favourite died and their body was never brought back: how many seconds it waits by the doors, drooped, once the ship is back in orbit (0 = it does not).");
-            ComfortCounts = c.Bind("Jumping", "PetFavouriteComfortCounts", true,
+            ComfortCounts = c.BindDoc("Jumping", "PetFavouriteComfortCounts", true,
                 "While it is sad, comforting it (E: Comfort) counts toward who its favourite is (once per crewmate each time it is sad; the favourite only changes on a later pet). It does not end the sadness.");
         }
         internal static void BindFired(ConfigFile c)
         {
-            FiredRide = c.Bind("Jumping", "StowawayRidesOutWhenFired", true,
+            FiredRide = c.BindDoc("Jumping", "StowawayRidesOutWhenFired", true,
                 "When the crew is fired (the quota was not met), the stowaway aboard leaps on to a crewmate's head and goes out of the airlock with them: the named one picks its favourite (the most-petted crewmate there if they are not), an unnamed one the nearest crewmate.");
         }
 
@@ -242,7 +242,7 @@ namespace SpiderCocoon
         private static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
 
         // every game: the stowaway figure's E prompt and the creature's greeting are worked out from these
-        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); SpiderGrudge.Clear(); SpiderLeftBehind.Clear(); diedToday = mourned = false; backAt = 0f; SpiderFetch.Treats = 0; }
+        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); SpiderGrudge.Clear(); SpiderHabits.Clear(); SpiderSulk.Clear(); SpiderLeftBehind.Clear(); diedToday = mourned = false; backAt = 0f; SpiderFetch.ForgetRewards(); }
 
         // ---- the save (host; DawnLib, beside the name) ----
         // Save format: first line "fav<TAB>key", then one line per crewmate "key<TAB>pets<TAB>name" (and the grudge lines, JumpingSpiderGrudge.cs). Tabs and newlines are taken out
@@ -254,12 +254,16 @@ namespace SpiderCocoon
             b.Append("fav\t").Append(Key).Append('\n');
             b.Append("treats\t").Append(SpiderFetch.Treats).Append('\n');
             if (SpiderFetch.KeepsLesson) b.Append("knows\t1\n");
+            if (SpiderFetch.Pats > 0) b.Append("pats\t").Append(SpiderFetch.Pats).Append('\n');     // (two fields: older versions skip it)
+            if (SpiderFetch.Overnight > 0) b.Append("rem\t").Append(SpiderFetch.Overnight).Append('\n');
             foreach (KeyValuePair<string, int> kv in Count)
             {
                 string n; Names.TryGetValue(kv.Key, out n);
                 b.Append(kv.Key.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(kv.Value).Append('\t').Append((n ?? "").Replace('\t', ' ').Replace('\n', ' ')).Append('\n');
             }
             SpiderGrudge.Save(b);
+            SpiderHabits.Save(b);
+            SpiderSulk.Save(b);
             if (SpiderLeftBehind.Waiting || SpiderGrudge.Furious) b.Append("left\t").Append(SpiderLeftBehind.Moon).Append('\t').Append(SpiderLeftBehind.Treats).Append('\t').Append(SpiderLeftBehind.Craving).Append('\n');
             return b.ToString();
         }
@@ -270,18 +274,22 @@ namespace SpiderCocoon
             if (string.IsNullOrEmpty(blob)) return;
             string fav = "";
             bool knows = false;
+            int rem = 0;
             foreach (string line in blob.Split('\n'))
             {
                 string[] w = line.Split('\t');
                 if (w.Length >= 2 && w[0] == "fav") { fav = w[1]; continue; }
                 if (w.Length == 2 && w[0] == "treats") { int.TryParse(w[1], out SpiderFetch.Treats); continue; }
                 if (w.Length == 2 && w[0] == "knows") { knows = true; continue; }
-                if (SpiderGrudge.Load(w)) continue;
+                if (w.Length == 2 && w[0] == "pats") { int.TryParse(w[1], out SpiderFetch.Pats); continue; }
+                if (w.Length == 2 && w[0] == "rem") { int.TryParse(w[1], out rem); continue; }
+                if (SpiderGrudge.Load(w) || SpiderSulk.Load(w) || SpiderHabits.Load(w)) continue;
                 if (w.Length >= 3 && w[0] == "left") { SpiderLeftBehind.Moon = w[1]; int.TryParse(w[2], out SpiderLeftBehind.Treats); if (w.Length > 3) SpiderLeftBehind.Craving = w[3]; continue; }
                 int n;
                 if (w.Length >= 3 && w[0].Length > 0 && int.TryParse(w[1], out n) && n > 0) { Count[w[0]] = n; Names[w[0]] = w[2]; }
             }
             if (knows) SpiderFetch.Recall();                    // (after the count, which says how long the lesson is)
+            SpiderFetch.RecallOvernight(rem);
             if (fav.Length > 0 && Count.ContainsKey(fav)) { Key = fav; Who = Names[fav]; }
             Plugin.Dbg("Jumping Spider: " + Count.Count + " crewmate(s) have petted " + SpiderPet.Name + "; favourite " + (Who.Length > 0 ? Who + " (" + Count[Key] + ")" : "none") + ".");
             Send();

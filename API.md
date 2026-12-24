@@ -77,6 +77,8 @@ any other. Aboard the ship it is not an enemy: it has a name and a position but 
 | `Jumper.IsPetAboard` | true if the pet is the stowaway aboard the ship (or on its short trips to and from it) |
 | `Jumper.GetPetPosition()` | the pet's position on the moon or aboard, as `Vector3?`; `null` when there is no pet or it is out of sight in stealth |
 | `Jumper.GetFavourite()` | the pet's favourite crew member (alive or dead), or `null` |
+| `Jumper.IsMourning` | true while the pet is aboard the ship, sad that its favourite has died (added in `ApiVersion` 4) |
+| `Jumper.GetThreatenedPlayer(jumper)` | the player this jumper is putting a threat display on (rearing up at someone who rushed it), or `null` (added in `ApiVersion` 4) |
 
 `JumperActivity` values: `Idle`, `Greeting`, `Warning` (rearing up before a lunge), `Leaping` (a hop or climb, or just landed),
 `Helping` (going to pull a tulip snake off a player), `Hunting`, `Eating`, `Riding` (on a player's head), `Perched`, `Dancing`,
@@ -105,6 +107,21 @@ They are raised once per change, checked once a frame. A handler that throws is 
 | `Jumper.OnPetNamed` | `string` name | the crew has a pet with this name: newly named, renamed, loaded from the save, or heard of on joining |
 | `Jumper.OnPetLost` | `string` name | the pet is gone: it died or was left behind, or the crew was fired |
 | `Jumper.OnFavouriteChanged` | `PlayerControllerB` | the pet has a new favourite (`null`: none now, or they are not in this game) |
+| `Jumper.OnPounce` | `EnemyAI` jumper | a jumper crouched and launched itself at prey |
+| `Jumper.OnThreatDisplay` | `EnemyAI` jumper, `PlayerControllerB` | a jumper started a threat display (rearing up) at this player, who rushed it |
+| `Jumper.OnMourningStarted` | `PlayerControllerB` favourite | the pet is sad about its favourite's death and waits by the body or the doors |
+| `Jumper.OnMourningEnded` | `PlayerControllerB` favourite, or `null` | the pet stopped mourning: it cheered up, the favourite was revived, or the crew was fired |
+
+These four were added in `ApiVersion` 4 (check `HungToDryAPI.ApiVersion >= 4` before using them) and work on every player's game.
+
+**Host-only events.** Two more events are raised on the **host's game only**, because only the host knows the prey or the fetched item. They never fire on a joiner's game:
+
+| Event | Passes | When |
+|---|---|---|
+| `Jumper.OnPreyCaught` | `EnemyAI` jumper, `EnemyAI` prey | a jumper caught something: the prey it pounced on, or a tulip snake it pulled off a player. This is the moment of the catch, so the prey may take a moment to die. |
+| `Jumper.OnFetchDelivered` | `GrabbableObject` item | the pet fetched something and left it in the ship |
+
+There is no separate "mood changed" event: `OnActivityChanged` is the one for that.
 
 ### Example
 
