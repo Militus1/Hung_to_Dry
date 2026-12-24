@@ -1,6 +1,8 @@
 // Consent for the play stats (Stats.cs), and sending them.
 // Two things must both say yes: the setting, and this computer's own record that the player chose Yes. A modpack can ship a
 // setting with Yes in it; it cannot answer for the player, so they are still asked.
+// The record also holds which version of the question they said Yes to. An ordinary update does not ask again; raising
+// DataVersion does (once, and only players who said Yes).
 using System;
 using System.Collections;
 using System.IO;
@@ -19,10 +21,15 @@ namespace SpiderCocoon
         internal static string PrefKey = "Militus.HungToDry.StatsYes";   // the game's own saved preferences (not the config file)
         internal static ConfigEntry<StatsAnswer> Entry;
 
+        // Raise this only when what a summary collects changes, and update the question, the setting text and the README with it.
+        // 1 (not stored): the first question, "no names, no IDs". 2: the daily random code, and lobby-size mods.
+        internal const int DataVersion = 2;
+        private static string VersionKey { get { return PrefKey + ".Version"; } }
+
         internal static void Bind(ConfigFile config)
         {
-            Entry = config.Bind(Section, "Consent", StatsAnswer.Unset,
-                "Anonymous play stats. Yes: after each in-game day, one small summary (which spiders caught players, rescues, moon, group size, errors, frame times, which settings you changed) is sent to the mod's author to help tune the mod. It also carries a random code that changes every day, so days can be counted by player; it can't be linked from one day to the next. No names, no Steam ID, no chat. A copy of everything sent is kept in the HungToDry-stats folder next to this file. No: nothing is recorded or sent. Unset: the main menu asks you. This setting is yours alone: a host's settings never change it.");
+            Entry = config.BindDoc(Section, "Consent", StatsAnswer.Unset,
+                "Anonymous play stats. Yes: after each in-game day, one small summary (which spiders caught players, rescues, moon, group size, errors, frame times, which related mods are installed, such as bigger-lobby mods, which settings you changed) is sent to the mod's author to help tune the mod. It also carries a random code that changes every day, so days can be counted by player; it can't be linked from one day to the next. No names, no Steam ID, no chat. A copy of everything sent is kept in the HungToDry-stats folder next to this file. No: nothing is recorded or sent. Unset: the main menu asks you. This setting is yours alone: a host's settings never change it.");
             // a change made while the game runs is the player's own (a config file loaded at start does not raise this)
             Entry.SettingChanged += (sender, args) =>
             {
@@ -34,15 +41,16 @@ namespace SpiderCocoon
         private static void Remember(bool yes)
         {
             PlayerPrefs.SetInt(PrefKey, yes ? 1 : 0);
+            PlayerPrefs.SetInt(VersionKey, DataVersion);
             if (!yes) StatsId.Forget();
             PlayerPrefs.Save();
         }
 
-        private static bool SaidYesHere { get { return PlayerPrefs.GetInt(PrefKey, 0) == 1; } }
+        private static bool SaidYesHere { get { return PlayerPrefs.GetInt(PrefKey, 0) == 1 && PlayerPrefs.GetInt(VersionKey, 1) >= DataVersion; } }
 
         internal static bool Sharing { get { return StatsUpload.Enabled && Entry != null && Entry.Value == StatsAnswer.Yes && SaidYesHere; } }
 
-        // the main menu asks: never answered, or a Yes that this player did not give
+        // the main menu asks: never answered, or a Yes that this player did not give to the question as it is now
         internal static bool MustAsk
         {
             get { return StatsUpload.Enabled && Entry != null && (Entry.Value == StatsAnswer.Unset || (Entry.Value == StatsAnswer.Yes && !SaidYesHere)); }

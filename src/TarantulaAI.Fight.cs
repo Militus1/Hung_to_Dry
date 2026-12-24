@@ -15,10 +15,11 @@ namespace SpiderCocoon
         // owner: the fight moves it, so its own hunting waits
         private bool FightHasIt { get { SpiderFight.Bout b = SpiderFight.Of(this); return b != null && (b.P >= SpiderFight.Phase.Square || b.Turned); } }
 
-        // Out where a jumper can meet it: not sitting in its burrow.
-        internal bool OutOfBurrow { get { return sitW <= 0.05f && !(Now == State.Lurk && FlatSqrFromHome() < HomeWithin * HomeWithin); } }
+        // Out where a jumper can meet it: not sitting in its burrow, and not aboard the ship (a fight moves it on the navmesh, and the ship has none).
+        internal bool OutOfBurrow { get { return !boarded && sitW <= 0.05f && !(Now == State.Lurk && FlatSqrFromHome() < HomeWithin * HomeWithin); } }
         internal bool Busy { get { return prey != null || Phase != Attack.None || Retreating; } }
         internal bool Holds(PlayerControllerB p) { return p != null && prey == p; }
+        internal PlayerControllerB Mouthed { get { return carrying ? prey : null; } }   // the one in its mouth
         internal bool After(PlayerControllerB p) { return p != null && target == p && (Now == State.Hunt || Phase != Attack.None); }
         internal bool ClearOfMouth { get { return den == null || FlatSqrFromHome() > OutOfMouth * OutOfMouth; } }
 

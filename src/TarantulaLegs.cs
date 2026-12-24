@@ -114,6 +114,7 @@ namespace SpiderCocoon
             public int Seq;                                        // steps begun (a refused one counts: the leg has "moved on"), for the wave gait
             public bool Stepped;                                   // it has taken a step, so From is the spot it stood on before its latest one
             public float YawLast, YawLo = 999f, YawHi = -999f;     // test: the hip swing seen since the last read-out
+            public int Taps;                                       // drumming: taps this foot has made
             public float NextTry;                                  // a refused step is not asked again before this time
             public bool Held;                                      // this step's landing spot was moved by the terrain (a wall, an edge): no re-aiming in the air
             public bool OnGround;                                  // its latest landing spot is real ground it found (not its usual spot kept for want of any)
@@ -163,9 +164,12 @@ namespace SpiderCocoon
         internal float JointSpeed;
         internal float JointEase;      // how quickly a joint closes on its pose under the limit (per second; 0 = at once)
         internal System.Action Planted;      // a foot has just come down from a step that moved it
-        private bool Quick { get { return FlickW > 0.01f || TellW > 0.01f || AirW > 0.01f || StrikeW > 0.01f || RearUp > 0.01f || LatchW > 0.01f || PerchW > 0.01f; } }
+        private bool Quick { get { return KickW > 0.01f || DrumW > 0.01f || FlickW > 0.01f || TellW > 0.01f || AirW > 0.01f || StrikeW > 0.01f || RearUp > 0.01f || LatchW > 0.01f || PerchW > 0.01f; } }
         internal float FollowW; internal Vector3[] FollowFeet = new Vector3[8];   // the tarantula: each foot put where the bunker spider's leg would be (world; left legs 0-3), so the trapdoor's leg moves carry over
         internal float SadW;                                      // set by SpiderLife: sad, the front legs drawn in under it
+        internal float DrumW, DrumT;                              // drumming before a charge: the front legs tap the ground in turn
+        private const float DrumRate = 5f, DrumHigh = 0.28f;      // taps a second for each leg; how high the foot lifts (model units)
+        internal float KickW, KickT;                              // kicking bristles off its abdomen: the back pair scrapes
         internal float TellW, AirW;                               // rearing up before a leap, and in the air
         internal float FlickW, FlickT;                            // the flick (TarantulaAI.Flick.cs): how far into it, and seconds since it began
         internal static float FrontY0 = 1.30f, FrontY1 = 1.42f;   // reared front pair's hold height (1.62 / 1.78 until 15 Dec 2026). Live: 'set SpiderCocoon.TarantulaLegs.FrontY1 1.78'
@@ -496,7 +500,7 @@ namespace SpiderCocoon
             {
                 // a waving front leg is off the ground: keep its planted spot under it for when it comes down
                 if (Probing(l)) { Probe(l, up, scale, vel, dt); Bend(l); continue; }
-                if ((Waving(l) && Wave > 0.05f) || (l.Front && (FlickW > 0.05f || TellW > 0.05f || StrikeW > 0.05f || (l.Left ? FeelL : FeelR) > 0.05f)) || Rear2(l) || AirW > 0.05f || LatchW > 0.05f || FollowW > 0.05f || PerchW > 0.05f || (DanceW > 0.05f && (l.Front || (DanceKind == SpiderDancing.Jam && l.N == 3)))) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
+                if ((Waving(l) && Wave > 0.05f) || (l.Front && (DrumW > 0.05f || FlickW > 0.05f || TellW > 0.05f || StrikeW > 0.05f || (l.Left ? FeelL : FeelR) > 0.05f)) || Rear2(l) || (l.N == 4 && KickW > 0.05f) || AirW > 0.05f || LatchW > 0.05f || FollowW > 0.05f || PerchW > 0.05f || (DanceW > 0.05f && (l.Front || (DanceKind == SpiderDancing.Jam && l.N == 3)))) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
                 if (l.T >= 0f)
                 {
                     l.T += dt / l.Dur;
@@ -614,6 +618,20 @@ namespace SpiderCocoon
             Vector3 danceHold; float danceUp = DanceRaise(l, out danceHold);
             if (danceUp > 0f) foot = Vector3.Lerp(foot, danceHold, danceUp);
             else if (DanceW > 0f) foot.y += 0.13f * Room * DanceW * Mathf.Max(0f, Mathf.Sin(Mathf.PI * 4f * DanceT + l.Set * Mathf.PI));   // the others tap in time
+            if (l.Front && DrumW > 0f)
+            {
+                // half a beat apart: one foot is up while the other is on the ground; a tap sounds each time a foot comes down
+                float beat = DrumT * DrumRate + (l.Left ? 0f : 0.5f);
+                foot.y += DrumHigh * Mathf.Max(0f, Mathf.Sin(beat * Mathf.PI * 2f)) * DrumW;
+                int taps = Mathf.FloorToInt(beat + 0.5f);
+                if (taps != l.Taps) { if (taps > 0 && DrumW > 0.5f && Planted != null) Planted(); l.Taps = taps; }
+            }
+            if (l.N == 4 && KickW > 0f)
+            {
+                // up over the back of the abdomen and scraping down it, fast, the two legs in turn
+                float rub = Mathf.Sin(KickT * 38f + (l.Left ? 0f : Mathf.PI));
+                foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * 0.28f, 0.72f + 0.10f * rub, -0.80f + 0.22f * rub), KickW);
+            }
             if (l.Front && TellW > 0f)
             {
                 // rearing up: both front legs thrown up and apart, quivering

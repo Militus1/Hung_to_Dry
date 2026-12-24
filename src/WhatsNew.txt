@@ -1,0 +1,17 @@
+## 1.24.0
+
+- **Bob** follows you into the facility, pulls drowning players out of the water, and learns by watching you.
+- **The Tarantula Wolf Spider** can come aboard the ship.
+- **The trapdoor spider** feels footsteps on its silk.
+- **Wild jumping spiders** no longer wave at you or dance with you. Bob still does.
+- **Venom** slows your walk. The ship's store sells an antidote (needs the DawnLib mod).
+- **Rescues:** you see who is cutting you down, and how long a wrapped crewmate has left.
+- **Fixes** for every spider and for the thieves, and joining someone else's lobby no longer replaces your own look and sound settings.
+
+**Check before you play**
+
+- **If Bob tries to move you** and you'd rather stay put, press jump.
+- **Old defaults in your config file are updated once:** `OwnTrapdoorSpider` goes on, `TrapdoorNoSpawnWeather` adds Hurricane, `CarryTimeoutSeconds` goes from 30 to 20, and the testing keys move to the keypad. If you want an old value back, set it again and it stays.
+- **Removed settings:** `StaysAfterChase`, `NoBlackoutOnBrackenKill`, `OrbSnatchMeters`, `OrbUnwatchedSeconds` and the thieves' fine-tuning numbers.
+- **Play stats:** if you said Yes before, the main menu may ask you once more.
+- **Going back to an older version** loses Bob's den in that save.

@@ -24,7 +24,7 @@ namespace SpiderCocoon
         internal const string Question =
             "<size=130%>Hung to Dry: share anonymous play stats?</size>\n\n"
             + "After each in-game day, a small summary would be sent to the mod's author to help tune the spiders: "
-            + "which spiders caught players, rescues, moon and group size, errors, frame times and which mod settings you changed.\n\n"
+            + "which spiders caught players, rescues, moon and group size, errors, frame times, which related mods are installed (such as bigger-lobby mods) and which of this mod's settings you changed.\n\n"
             + "It includes a random code that changes every day, so days can be counted by player but not followed from one day to the next. No names, no Steam ID, no chat. A copy of everything sent stays on your computer. "
             + "You can change your answer any time in the mod's settings (Stats, Consent).";
 
@@ -72,12 +72,12 @@ namespace SpiderCocoon
 
             RectTransform shade = Panel(transform, "shade", new Color(0f, 0f, 0f, 0.85f), Vector2.zero);
             shade.anchorMin = Vector2.zero; shade.anchorMax = Vector2.one; shade.sizeDelta = Vector2.zero;
-            RectTransform edge = Panel(shade, "edge", orange, new Vector2(984f, 524f));
-            RectTransform box = Panel(edge, "box", new Color(0.08f, 0.03f, 0.02f, 1f), new Vector2(980f, 520f));
+            RectTransform edge = Panel(shade, "edge", orange, new Vector2(984f, 584f));
+            RectTransform box = Panel(edge, "box", new Color(0.08f, 0.03f, 0.02f, 1f), new Vector2(980f, 580f));
 
-            Text(box, font, Question, 28f, orange, new Vector2(0f, 60f), new Vector2(900f, 360f));
-            Yes = Choice(box, font, "Yes, share", new Vector2(-190f, -190f), orange, true);
-            No = Choice(box, font, "No", new Vector2(190f, -190f), orange, false);
+            Text(box, font, Question, 28f, orange, new Vector2(0f, 60f), new Vector2(900f, 420f));
+            Yes = MakeButton(box, font, "Yes, share", new Vector2(-190f, -220f), orange, () => Choose(true));
+            No = MakeButton(box, font, "No", new Vector2(190f, -220f), orange, () => Choose(false));
 
             // keyboard and gamepad stay on the two buttons
             Navigation yes = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = No, selectOnLeft = No };
@@ -85,7 +85,8 @@ namespace SpiderCocoon
             Yes.navigation = yes; No.navigation = no;
         }
 
-        private static RectTransform Panel(Transform parent, string name, Color colour, Vector2 size)
+        // the box pieces below are shared with the what's-new box (WhatsNewBox.cs)
+        internal static RectTransform Panel(Transform parent, string name, Color colour, Vector2 size)
         {
             GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
@@ -95,7 +96,7 @@ namespace SpiderCocoon
             return r;
         }
 
-        private static void Text(Transform parent, TMP_FontAsset font, string words, float size, Color colour, Vector2 at, Vector2 area)
+        internal static TextMeshProUGUI Text(Transform parent, TMP_FontAsset font, string words, float size, Color colour, Vector2 at, Vector2 area)
         {
             GameObject go = new GameObject("text", typeof(RectTransform), typeof(TextMeshProUGUI));
             go.transform.SetParent(parent, false);
@@ -107,11 +108,13 @@ namespace SpiderCocoon
             t.raycastTarget = false;
             RectTransform r = (RectTransform)go.transform;
             r.anchoredPosition = at; r.sizeDelta = area;
+            return t;
         }
 
-        private Button Choice(Transform parent, TMP_FontAsset font, string label, Vector2 at, Color colour, bool yes)
+        internal static Button MakeButton(Transform parent, TMP_FontAsset font, string label, Vector2 at, Color colour, UnityEngine.Events.UnityAction onClick)
         {
-            RectTransform r = Panel(parent, label, Color.white, new Vector2(320f, 70f));
+            Vector2 size = new Vector2(320f, 70f);
+            RectTransform r = Panel(parent, label, Color.white, size);
             r.anchoredPosition = at;
             Button b = r.gameObject.AddComponent<Button>();
             ColorBlock c = b.colors;
@@ -119,8 +122,8 @@ namespace SpiderCocoon
             c.highlightedColor = c.selectedColor = new Color(0.55f, 0.22f, 0.06f);
             c.pressedColor = colour;
             b.colors = c;
-            b.onClick.AddListener(() => Choose(yes));
-            Text(r, font, label, 32f, Color.white, Vector2.zero, new Vector2(320f, 70f));
+            b.onClick.AddListener(onClick);
+            Text(r, font, label, 32f, Color.white, Vector2.zero, size);
             return b;
         }
 

@@ -102,6 +102,15 @@ namespace SpiderCocoon
             }
         }
 
+        // Does this player wear a custom model right now?
+        internal static bool Has(PlayerControllerB p)
+        {
+            if (!tried) Resolve();
+            if (bodyType == null || p == null) return false;
+            Component suit = p.GetComponent(bodyType);
+            return suit != null && modelField.GetValue(suit) as GameObject != null;
+        }
+
         // The custom-model renderers of a player (their dead body's ragdoll when asked for that).
         internal static void Renderers(PlayerControllerB p, bool ofBody, List<Renderer> into)
         {

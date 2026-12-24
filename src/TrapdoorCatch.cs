@@ -54,6 +54,25 @@ namespace SpiderCocoon
             st.Catcher = "trapdoor";
             Plugin.Log.LogInfo(Tag + "player " + victim.playerClientId + " is being dragged under at " + spider.Home.ToString("F1") + ".");
             CocoonRunner.Run(Drag(st, spider));
+            CocoonRunner.Run(FreeIfKilled((int)victim.playerClientId, st, spider));
+        }
+
+        // Host: the spider is killed before it has its catch underground, so they go free (Matthew 23 Dec 2026). The host's release
+        // reaches every game, and the drag there stops with the cocoon. Once buried it is the ordinary dig-out.
+        private static IEnumerator FreeIfKilled(int id, CocoonState st, TrapdoorSpiderAI spider)
+        {
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            if (nm == null || !nm.IsServer) yield break;
+            while (spider != null && Alive(id, st) && !st.Buried)
+            {
+                if (spider.isEnemyDead)
+                {
+                    Plugin.Log.LogInfo(Tag + "the spider is dead: player " + id + " goes free.");
+                    CocoonNet.RequestRelease(id);
+                    yield break;
+                }
+                yield return null;
+            }
         }
 
         private static bool Alive(int id, CocoonState st)

@@ -151,9 +151,15 @@ namespace SpiderCocoon
         private float stay;             // how long it waits at its current spot before it moves on
         private float resendAt;         // host: a spider that moved itself at spawn tells the other games once they have it
         private float lenNow = 0.7f;    // the line length drawn now (it clings to the ceiling while it crawls)
+        private Transform hitBox, scanNode;   // follow the body down its line, so what is seen is what can be hit and scanned
+        private bool spoiled;           // this attack was hit or stunned: its net takes nobody
+        private static OgreSpiderAI netOnMe;  // the spider whose net is on this game's player, so its death frees them
 
+        internal OgreState State { get { return state; } }
+        internal PlayerControllerB Victim { get { return victim; } }
         internal Vector3 Anchor { get { return anchor; } }
         private bool Attacking { get { return state == OgreState.Tell || state == OgreState.Lunge; } }
+        internal string NetInfo() { return model != null ? model.NetInfo() : "no model"; }
 
         private static void Log(string s) { if (LogEvents) Plugin.Log.LogInfo(LogTag + s); }
 
@@ -161,6 +167,8 @@ namespace SpiderCocoon
         {
             foreach (Transform t in GetComponentsInChildren<Transform>(true)) t.gameObject.hideFlags = HideFlags.None;
             anchor = transform.position;
+            hitBox = transform.Find("Collision"); scanNode = transform.Find("ScanNode");
+            OgreNet.Prepare();
             base.Start();
             if (NetworkObject != null) { Prune(); All[NetworkObjectId] = this; }
             nestPos = anchor; nestYaw = transform.eulerAngles.y;
@@ -245,8 +253,17 @@ namespace SpiderCocoon
         public override void OnDestroy()
         {
             if (model != null) model.Destroy();
+            FreeMine();   // a despawned spider (a kill with destroy, another mod) leaves no net behind
             if (NetworkObject != null) All.Remove(NetworkObjectId);
             base.OnDestroy();
+        }
+
+        // Every game frees its own player if this spider's net is on them.
+        private void FreeMine()
+        {
+            if (netOnMe != this) return;
+            netOnMe = null;
+            if (StartOfRound.Instance != null) OgreNet.Remove(StartOfRound.Instance.localPlayerController, false);
         }
 
         // ---------------------------------------------------------------- the host decides
@@ -311,6 +328,7 @@ namespace SpiderCocoon
             // no home web (Matthew 20 Dec): wherever it stops becomes where it hangs
             anchor = roamTo; atNest = true; nestPos = anchor; nestYaw = roamYawTo;
             transform.position = anchor; transform.rotation = Quaternion.Euler(0f, roamYawTo, 0f);
+            serverPosition = anchor;   // the game pulls a non-owner's spider back to serverPosition every frame
             if (model != null) model.Place(anchor, roamYawTo);
             Measure();
             stay = Random.Range(StayHideMin, StayHideMax);
@@ -325,7 +343,7 @@ namespace SpiderCocoon
         // Walking speed of each player, measured between the host's AI ticks (so the drop can start before they are under it).
         private static readonly Dictionary<int, Vector3> lastPos = new Dictionary<int, Vector3>();
         private static readonly Dictionary<int, Vector3> speedOf = new Dictionary<int, Vector3>();
-        private float lastSpeedAt;
+        private static float lastSpeedAt;
         private float faceYaw = float.NaN;
         internal const float LeadSeconds = TellSecondsConst + 0.3f;   // from the start of the tell until the net is at the bottom
         private const float TellSecondsConst = 1.2f;
@@ -334,7 +352,7 @@ namespace SpiderCocoon
         private void MeasureSpeeds()
         {
             float dt = Time.time - lastSpeedAt;
-            if (dt < 0.05f) return;
+            if (dt < 0.2f) return;   // shared by all ogres: whichever thinks first measures, the others read it
             lastSpeedAt = Time.time;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
@@ -355,6 +373,33 @@ namespace SpiderCocoon
             return d;
         }
 
+        // Is that player under the rig, where FindPrey would pick them (standing there; the lead for a walking player is not counted)?
+        // (Bob asks before he leaves his rider: JumpingSpiderWard.cs)
+        internal bool Threatens(PlayerControllerB p)
+        {
+            if (isEnemyDead || !Eligible(p)) return false;
+            float dy = anchor.y - p.transform.position.y;
+            return dy >= 0.5f && dy <= FloorBelow && FlatDist(p) < DetectRadius && ClearTo(p);
+        }
+
+        // Nothing solid between the spot under the rig and the player, level with their head, and no shut door. A facility door's panel is on
+        // layer 9 (InteractableObject), which the level mask leaves out; on that layer only a shut door counts.
+        private bool ClearTo(PlayerControllerB p)
+        {
+            Vector3 head = p.transform.position + Vector3.up * 1.5f;
+            Vector3 from = new Vector3(anchor.x, head.y, anchor.z);
+            if (Physics.Linecast(from, head, OgrePlacement.Mask(), QueryTriggerInteraction.Ignore)) return false;
+            Vector3 d = head - from;
+            foreach (RaycastHit h in Physics.RaycastAll(from, d.normalized, d.magnitude, 1 << 9, QueryTriggerInteraction.Ignore))
+            {
+                // the panel is the DoorLock's object, a child of it or beside it
+                DoorLock door = h.collider.GetComponentInParent<DoorLock>();
+                if (door == null && h.collider.transform.parent != null) door = h.collider.transform.parent.GetComponentInChildren<DoorLock>();
+                if (door != null && !door.isDoorOpened) return false;
+            }
+            return true;
+        }
+
         // A living, free player inside the facility on this floor and close enough under the rig.
         private PlayerControllerB FindPrey()
         {
@@ -368,7 +413,11 @@ namespace SpiderCocoon
                 // leading the player: under it already, or walking so that the net will land on their head
                 bool led = LedFlat(p).magnitude <= LeadRadius && d <= DetectRadius + 6f && speedOf.ContainsKey((int)p.playerClientId) && speedOf[(int)p.playerClientId].sqrMagnitude > 1f;
                 if (led) d = Mathf.Min(d, DetectRadius - 0.01f);
-                if (d < bestD) { bestD = d; best = p; }
+                if (d < bestD && ClearTo(p))
+                {
+                    if (JumpingSpiderAI.PetOn(p)) { Ward.NoteNetRefused(p); continue; }   // Bob on their head: the net never sticks to them (JumpingSpiderWard.cs); logged only when this would have been the target
+                    bestD = d; best = p;
+                }
             }
             return best;
         }
@@ -386,6 +435,7 @@ namespace SpiderCocoon
             float t = Time.time - stateAt;
             if (IsOwner) OgreHeat.Tick();   // host-side footfall field (the owner is the host)
             if (IsOwner && resendAt > 0f && Time.time > resendAt) { resendAt = 0f; Send(); }
+            if (Attacking && stunNormalizedTimer > 0f) spoiled = true;
             if (IsOwner && !isEnemyDead) Advance(t);
             LocalContact();
             Animate(t);
@@ -440,18 +490,23 @@ namespace SpiderCocoon
         // game decides (so a joiner's hit is what they saw), and OgreNet.Apply tells everyone.
         private void LocalContact()
         {
-            if (isEnemyDead || !(state == OgreState.Lunge || (state == OgreState.FallBack && drop > 0.5f))) return;
+            if (isEnemyDead || spoiled || stunNormalizedTimer > 0f || !(state == OgreState.Lunge || (state == OgreState.FallBack && drop > 0.5f))) return;
             PlayerControllerB me = StartOfRound.Instance != null ? StartOfRound.Instance.localPlayerController : null;
             if (me == null || !Eligible(me) || me.gameplayCamera == null) return;
             Vector3 cam = me.gameplayCamera.transform.position;
             float netY = anchor.y - (restLen + drop * dropLen) - BodyBelowAnchor - NetBelowBody;
             Vector3 d = cam - anchor; d.y = 0f;
             if (d.magnitude > ContactRadius || cam.y > netY + ContactAbove || cam.y < netY - ContactBelow) return;
+            if (JumpingSpiderAI.PetOn(me)) { Ward.NoteNetRefused(me); return; }   // (the rider's own game: Bob's mood is synced to every game)
             Log("CONTACT: player " + me.playerClientId + "'s camera touched the net (flat " + d.magnitude.ToString("0.00") + " m, " + (cam.y - netY).ToString("0.00") + " m from it).");
             OgreNet.Apply(me);
+            netOnMe = this;
             try { if (Caught != null) Caught(this, me); }
             catch (System.Exception e) { Plugin.Log.LogWarning("OgreSpiderAI: a Caught handler failed (" + e.Message + ")"); }
         }
+
+        internal bool TestRoam() { return StartRoam(); }
+        internal void TestForce(OgreState to) { if (victim == null) victim = StartOfRound.Instance.localPlayerController; Go(to); }
 
         // The lunge drops far enough to put the net just over the victim's head: the body's origin ends NetOverHead + NetBelowBody above their feet.
         private void SetDropLen()
@@ -464,6 +519,7 @@ namespace SpiderCocoon
         private void Go(OgreState to)
         {
             dropFrom = drop;
+            if (to == OgreState.Tell) spoiled = false;
             if (to == OgreState.Lunge) SetDropLen();
             if (to == OgreState.Roam) roaming = true;
             state = to; stateAt = Time.time; seq++;
@@ -494,6 +550,11 @@ namespace SpiderCocoon
             }
             lenNow = Mathf.MoveTowards(lenNow, lineOut ? restLen : 0.05f, Time.deltaTime * (state == OgreState.Tell ? 4f : 1.5f));
             if (state == OgreState.Roam && roaming && !isEnemyDead) CrawlTo(t);
+            // 0.15 m under the body origin the model draws (OgreSpiderModel.Pose)
+            float bodyY = Mathf.Lerp(-(lenNow + drop * dropLen) - BodyBelowAnchor, -0.15f, cl) - 0.15f;
+            Vector3 bodyAt = new Vector3(0f, bodyY, 0f);
+            if (hitBox != null) hitBox.localPosition = bodyAt;
+            if (scanNode != null) scanNode.localPosition = bodyAt;
             if (model == null) return;
             float spread = 0f, shimmer = 0f;
             if (state == OgreState.Tell) { spread = Mathf.Clamp01(t / 0.4f); shimmer = 1f; }
@@ -523,6 +584,7 @@ namespace SpiderCocoon
             Vector3 p = Vector3.Lerp(roamFrom, roamTo, k);
             float yaw = Mathf.LerpAngle(roamYawFrom, roamYawTo, k);
             transform.position = p; transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            serverPosition = p;
             if (model != null) model.Place(p, yaw);
         }
 
@@ -563,6 +625,7 @@ namespace SpiderCocoon
                 OgreSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner || a.seq == sq) return;
                 a.SyncPlace(at, nest, nestY, (OgreState)st);
+                if ((OgreState)st == OgreState.Tell) a.spoiled = false;
                 a.seq = sq; a.state = (OgreState)st; a.stateAt = Time.time; a.dropFrom = a.drop; a.victimId = vic;
                 if (a.state == OgreState.Roam)
                 {
@@ -587,7 +650,7 @@ namespace SpiderCocoon
             if (next != OgreState.Roam && (at - anchor).sqrMagnitude > 0.01f)
             {
                 anchor = at; atNest = (at - nestPos).sqrMagnitude < 0.25f;
-                transform.position = at;
+                transform.position = at; serverPosition = at;
                 if (model != null) model.Place(at, atNest ? nestYaw : transform.eulerAngles.y);
                 Measure(); lenNow = restLen;
             }
@@ -619,6 +682,7 @@ namespace SpiderCocoon
         {
             base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
             if (isEnemyDead) return;
+            if (Attacking) spoiled = true;
             enemyHP -= force;
             if (!IsOwner) return;
             if (enemyHP <= 0) { KillEnemyOnOwnerClient(); return; }
@@ -635,8 +699,7 @@ namespace SpiderCocoon
             roaming = false;   // it dies where it is
             state = OgreState.Dead;
             Log("died.");
-            // a dead spider lets go: whoever is under its net is freed
-            if (IsOwner && victim != null && OgreNet.IsNetted(victim)) OgreNet.Remove(victim, false);
+            FreeMine();   // a dead spider lets go
         }
     }
 }

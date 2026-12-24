@@ -27,15 +27,34 @@ namespace SpiderCocoon
 
         internal static void Count(string key) { if (Day != null) Day.Add(Day.Counts, key); }
 
+        // a catch that wraps nobody, so there is no cocoon for WatchCocoons to see (the ogre-faced spider's net)
+        internal static void Catch(string kind) { if (Day != null) Day.Add(Day.Catches, kind); }
+
+        // burrows and webs put down while the level is still being built, before the day's recording has begun
+        internal static readonly Dictionary<string, int> Early = new Dictionary<string, int>();
+
         // a tarantula's pounce at a player has landed
         internal static void Pounce(bool caught) { Count(caught ? "tarantula_pounce_hit" : "tarantula_pounce_dodged"); }
 
+        // a tarantula bit a player at point blank, with no leap
+        internal static void CloseBite() { Count("tarantula_bite_close"); }
+
         // a burrow or web was put down, or there was no room for one
-        internal static void Placed(string what, bool ok, int n = 1) { if (Day != null && n > 0) Day.Add(Day.Counts, what + (ok ? "_placed" : "_no_room"), n); }
+        internal static void Placed(string what, bool ok, int n = 1)
+        {
+            if (n <= 0) return;
+            string key = what + (ok ? "_placed" : "_no_room");
+            if (Day != null) { Day.Add(Day.Counts, key, n); return; }
+            if (!StatsConsent.Sharing) return;                  // nothing is counted without a Yes
+            int have;
+            Early.TryGetValue(key, out have);
+            Early[key] = have + n;
+        }
 
         // ---------------- the packet ----------------
 
-        // the mods we have code for: only whether each one is there
+        // mods we have code for, and the lobby-size mods (frame times and errors read differently in a big lobby): only whether
+        // each one is there. The receiver must know a name before the mod sends it, or it refuses the whole summary.
         private static readonly string[,] KnownMods =
         {
             { "lethallib", "evaisa.lethallib" }, { "dawnlib", "com.github.teamxiaolan.dawnlib" }, { "lethalconfig", "ainavt.lc.lethalconfig" },
@@ -46,6 +65,7 @@ namespace SpiderCocoon
             { "butler_knife", "ProperButler" }, { "bullmoose", "lethalmoose.bullmoose" }, { "tempcy_gun", "TempcyGunMod" },
             { "true_terror", "TrueTerrorInside" }, { "model_replacement", "meow.ModelReplacementAPI" }, { "ship_turret", "daniel.lethalcompany.shipturret" },
             { "utility_drone", "achachala.utilitydrone" },
+            { "more_company", "me.swipez.melonloader.morecompany" }, { "bigger_lobby", "BiggerLobby" },
         };
 
         internal static string Build(StatsDay day, string ended)
@@ -95,7 +115,7 @@ namespace SpiderCocoon
             foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> kv in (IDictionary<ConfigDefinition, ConfigEntryBase>)Plugin.Cfg)
             {
                 ConfigEntryBase e = kv.Value;
-                if (kv.Key.Section == StatsConsent.Section || Equals(e.BoxedValue, e.DefaultValue)) continue;
+                if (kv.Key.Section == StatsConsent.Section || kv.Key.Key == "SettingsUpdate" || Equals(e.BoxedValue, e.DefaultValue)) continue;
                 string name = kv.Key.Section + "/" + kv.Key.Key;
                 Type t = e.SettingType;
                 if (t == typeof(bool) || t == typeof(int) || t == typeof(float) || t.IsEnum)
@@ -295,6 +315,7 @@ namespace SpiderCocoon
         {
             StartOfRound sor = StartOfRound.Instance;
             bool onMoon = sor != null && !sor.inShipPhase && sor.currentLevel != null;
+            if (sor == null || !StatsConsent.Sharing) Stats.Early.Clear();    // back at the menu, or switched off
             if (Stats.Day == null)
             {
                 if (onMoon && StatsConsent.Sharing) Begin(sor);
@@ -325,6 +346,8 @@ namespace SpiderCocoon
                 Moon = sor.currentLevel.PlanetName,
                 Players = sor.connectedPlayersAmount + 1,
             };
+            foreach (KeyValuePair<string, int> kv in Stats.Early) Stats.Day.Add(Stats.Day.Counts, kv.Key, kv.Value);
+            Stats.Early.Clear();
             spiders.Clear();
             lock (pendingErrors) pendingErrors.Clear();
             wasStowed = wasPerched = wasMourning = false;
@@ -403,6 +426,7 @@ namespace SpiderCocoon
             if (e is TrapdoorSpiderAI) return "trapdoor";
             if (e is OrbWeaverAI) return "orb_weaver";
             if (e is JumpingSpiderAI) return "jumper";
+            if (e is OgreSpiderAI) return "ogre";
             SandSpiderAI s = e as SandSpiderAI;
             if (s == null) return null;
             if (TarantulaSpider.Is(s)) return "tarantula";

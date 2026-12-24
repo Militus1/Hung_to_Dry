@@ -30,6 +30,7 @@ namespace SpiderCocoon
             if (p == null) return;
             provokedUntil[p.playerClientId] = Time.time + ProvokedFor;
             waryUntil.Remove(p.playerClientId);
+            sparedUntil.Remove(p.playerClientId);
             if (Phase == Attack.Threat) standUntil = 0f;
             Plugin.Log.LogInfo("[TAILONER] player " + p.playerClientId + " hit it: provoked, it stops posing and fights back for " + ProvokedFor.ToString("0") + " s.");
         }
@@ -45,7 +46,7 @@ namespace SpiderCocoon
             float radius = Plugin.TarantulaGroupRadius.Value;
             foreach (PlayerControllerB o in StartOfRound.Instance.allPlayerScripts)
             {
-                if (o == p || !o.isPlayerControlled || o.isPlayerDead || Cocoon.IsCocooned(o)) continue;
+                if (o == null || o == p || !o.isPlayerControlled || o.isPlayerDead || Cocoon.IsCocooned(o)) continue;
                 if (Vector3.Distance(o.transform.position, p.transform.position) <= radius) return true;
             }
             return false;

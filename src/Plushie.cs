@@ -47,9 +47,9 @@ namespace SpiderCocoon
 
         internal static void Bind(ConfigFile c)
         {
-            Enabled = c.Bind("Plushie", "SpiderPlushie", true,
-                "A squeezable plush jumping spider that turns up as rare scrap. A jumping spider that sees someone holding one stops and waves. Needs DawnLib. Everyone needs the same setting.");
-            Rarity = c.Bind("Plushie", "SpiderPlushieRarity", 3,
+            Enabled = c.BindDoc("Plushie", "SpiderPlushie", true,
+                "A squeezable plush jumping spider that turns up as rare scrap. A jumping spider that sees someone holding one stops to look up at them (your named one waves). Needs DawnLib. Everyone needs the same setting.");
+            Rarity = c.BindDoc("Plushie", "SpiderPlushieRarity", 3,
                 new ConfigDescription("How often the plushie turns up as scrap (the game's own scrap rarity; most scrap is between 5 and 100, the festive hats are 8). Only the host's setting matters.", new AcceptableValueRange<int>(0, 100)));
         }
 

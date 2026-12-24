@@ -52,7 +52,10 @@ namespace SpiderCocoon
             Both(torn ? Torn : Cleared, (int)p.playerClientId, 0f);
         }
 
-        // Round over: this game's player is freed and every net is forgotten.
+        internal static void TestHelp(int victim, float amount) { Send(HelperPull, victim, amount); }
+        internal static void TestAdd(PlayerControllerB p, float amount) { NetState s; if (p != null && nets.TryGetValue((int)p.playerClientId, out s)) s.Progress += amount; }
+
+        // test hook and helpers: this game's player is netted / not
         internal static void Reset()
         {
             PlayerControllerB me = Local();
@@ -88,7 +91,7 @@ namespace SpiderCocoon
                 reader.ReadValueSafe(out kind); reader.ReadValueSafe(out victim); reader.ReadValueSafe(out value);
                 Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
                 // a joiner's message: the host passes it on to everyone; SendNamedMessageToAll also reaches the host itself, so it is
-                // applied by that second delivery (applying here too would count a helper's tear twice)
+                // applied by that second delivery (applying here too counted a helper's tear twice, seen in the test)
                 if (nm != null && nm.IsServer && sender != Unity.Netcode.NetworkManager.ServerClientId) { Send(kind, victim, value); return; }
                 ApplyMsg(kind, victim, value, false);
             }
@@ -107,7 +110,9 @@ namespace SpiderCocoon
                 case Applied:
                     if (nets.ContainsKey(victim)) return;
                     s = new NetState { Since = Time.time };
+                    if (me) { tint = tintWant = TintDark; nextLook = 0f; lookLogged = false; }   // starts dim, so it never flashes
                     nets[victim] = s;
+                    Stats.Catch("ogre");
                     Log("player " + victim + " is netted" + (me ? " (you: mash " + Plugin.StruggleKey.Value + ")." : "."));
                     if (me) { Slow(p, s); Ensure(); }
                     break;
@@ -160,6 +165,7 @@ namespace SpiderCocoon
             NetState s;
             if (nets.TryGetValue((int)me.playerClientId, out s))
             {
+                Look(me);
                 if (me.isPlayerDead || !me.isPlayerControlled || me.isInHangarShipRoom || !me.isInsideFactory) Remove(me, false);
                 else
                 {
@@ -217,6 +223,88 @@ namespace SpiderCocoon
         private static Texture2D tex;
         private static GUIStyle big, shadow;
 
+        // ---- how bright the net is drawn. A screen picture is not lit by the world, so it follows what the player's camera sees. ----
+        internal const float TintDark = 0.42f, TintLit = 0.70f;       // the picture's brightness in the dark / in a bright place
+        private const float LumDark = 0.02f, LumLit = 0.30f;          // average brightness of the view that counts as dark / bright
+        private static float tint = TintDark, tintWant = TintDark;
+        private static float nextLook, lookAt;                        // when the next reading is due / when the last one was asked for
+        private static bool looking, lookLogged;
+        private static RenderTexture small;
+
+        // Netted player's game only: a few times a second, shrink the camera's picture (the net is not in it) and read its average brightness.
+        private static void Look(PlayerControllerB me)
+        {
+            tint = Mathf.MoveTowards(tint, tintWant, Time.deltaTime * 0.6f);
+            // a reading whose answer never comes back (a scene change) is given up after a second
+            if ((looking && Time.time - lookAt < 1f) || Time.time < nextLook) return;
+            nextLook = Time.time + 0.25f;
+            RenderTexture view = me.gameplayCamera != null ? me.gameplayCamera.targetTexture : null;
+            if (view == null) return;
+            if (small == null) small = new RenderTexture(16, 16, 0, RenderTextureFormat.ARGB32) { hideFlags = HideFlags.HideAndDontSave };
+            RenderTexture was = RenderTexture.active;
+            Graphics.Blit(view, small);
+            RenderTexture.active = was;
+            looking = true;
+            lookAt = Time.time;
+            UnityEngine.Rendering.AsyncGPUReadback.Request(small, 0, TextureFormat.RGBA32, req =>
+            {
+                looking = false;
+                if (req.hasError) return;
+                var px = req.GetData<Color32>();
+                float sum = 0f;
+                for (int i = 0; i < px.Length; i++) sum += 0.2126f * px[i].r + 0.7152f * px[i].g + 0.0722f * px[i].b;
+                float lum = sum / (255f * px.Length);
+                tintWant = Mathf.Lerp(TintDark, TintLit, Mathf.InverseLerp(LumDark, LumLit, lum));
+                if (lookLogged) return;
+                lookLogged = true;
+                Log("view brightness " + lum.ToString("0.000") + " -> net drawn at " + tintWant.ToString("0.00"));
+            });
+        }
+
+        // How solid the dim film behind the strands is: 1 = nothing shows through.
+        internal const float Murk = 1f;
+
+        // The net on the screen: a sheet and mesh of silk over a dim film, painted once (OgreNetArt). Painting takes a few seconds of CPU, so it
+        // runs on its own thread, started when an ogre spider appears.
+        private const int PictureWidth = 1600, PictureHeight = 900;
+        private static System.Threading.Tasks.Task<Color32[]> painting;
+        private static bool paintFailLogged;
+
+        internal static void Prepare()
+        {
+            if (tex == null && painting == null) painting = System.Threading.Tasks.Task.Run((System.Func<Color32[]>)PaintPixels);
+        }
+
+        private static Color32[] PaintPixels()
+        {
+            float[] art = OgreNetArt.Paint(PictureWidth, PictureHeight, Murk, 7);
+            Color32[] px = new Color32[PictureWidth * PictureHeight];
+            for (int y = 0; y < PictureHeight; y++)
+                for (int x = 0; x < PictureWidth; x++)
+                {
+                    int i = (y * PictureWidth + x) * 4;   // the painter's rows run top down, a texture's bottom up
+                    px[(PictureHeight - 1 - y) * PictureWidth + x] = new Color(art[i], art[i + 1], art[i + 2], art[i + 3]);
+                }
+            return px;
+        }
+
+        // Null while the picture is still being painted.
+        private static Texture2D NetPicture()
+        {
+            Prepare();
+            if (painting.IsFaulted && !paintFailLogged)
+            {
+                paintFailLogged = true;
+                Plugin.Log.LogWarning("[OGRENET] painting the net picture failed, the view is only darkened: " + painting.Exception.GetBaseException());
+            }
+            if (painting.Status != System.Threading.Tasks.TaskStatus.RanToCompletion) return null;
+            Texture2D t = new Texture2D(PictureWidth, PictureHeight, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            t.SetPixels32(painting.Result);
+            t.Apply(true, true);
+            painting = null;
+            return t;
+        }
+
         internal static void Draw()
         {
             PlayerControllerB me = Local();
@@ -224,12 +312,20 @@ namespace SpiderCocoon
             NetState s;
             if (nets.TryGetValue((int)me.playerClientId, out s))
             {
-                if (tex == null) tex = OgreSpiderModel.Overlay ?? MakeTex();
+                if (tex == null) tex = NetPicture();
                 float a = Mathf.Clamp01((Time.time - s.Since) / 0.3f) * 0.94f;
-                GUI.color = new Color(1f, 1f, 1f, a);
-                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), tex, ScaleMode.StretchToFill);
+                Texture2D picture = tex;
+                Color color = new Color(tint, tint, tint, a);
+                if (picture == null)
+                {
+                    // no picture yet (an ogre's first seconds): the view is just darkened, so the player is still blinded
+                    picture = Texture2D.whiteTexture;
+                    color = new Color(0.03f, 0.035f, 0.045f, a);
+                }
+                GUI.color = color;
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), picture, ScaleMode.StretchToFill);
                 GUI.color = Color.white;
-                Text("STRUGGLE! Mash [" + Plugin.StruggleKey.Value + "]", 0.12f, new Color(0.1f, 0.1f, 0.1f));
+                Text("STRUGGLE! Mash [" + Plugin.StruggleKey.Value + "]", 0.12f, new Color(0.95f, 0.92f, 0.85f));
                 float bw = Screen.width * 0.3f, bx = (Screen.width - bw) * 0.5f, by = Screen.height * 0.12f + 62f;
                 GUI.color = new Color(0f, 0f, 0f, 0.6f);
                 GUI.DrawTexture(new Rect(bx - 3f, by - 3f, bw + 6f, 22f), Texture2D.whiteTexture);
@@ -250,34 +346,18 @@ namespace SpiderCocoon
             {
                 big = new GUIStyle(GUI.skin.label) { fontSize = 34, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
                 shadow = new GUIStyle(big);
-                shadow.normal.textColor = new Color(1f, 1f, 1f, 0.5f);
+                shadow.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
             }
             big.normal.textColor = c;
             Rect r = new Rect(0f, Screen.height * y, Screen.width, 60f);
             GUI.Label(new Rect(r.x + 2f, r.y + 2f, r.width, r.height), t, shadow);
             GUI.Label(r, t, big);
         }
-
-        // Fallback woolly silk when the overlay picture (OgreSpiderModel.Overlay) is missing: thick white-grey with wavy, crinkled strands.
-        private static Texture2D MakeTex()
-        {
-            int n = 256;
-            Texture2D t = new Texture2D(n, n, TextureFormat.RGBA32, false);
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float wave = Mathf.Sin(x * 0.11f + Mathf.PerlinNoise(x * 0.03f, y * 0.01f) * 9f) * 0.5f + 0.5f;
-                    float fibre = Mathf.PerlinNoise(x * 0.45f, y * 0.06f);
-                    float v = 0.72f + 0.18f * wave + 0.1f * fibre;
-                    t.SetPixel(x, y, new Color(v, v, v * 0.98f, 1f));
-                }
-            t.wrapMode = TextureWrapMode.Clamp; t.Apply();
-            return t;
-        }
     }
 
     internal class OgreNetRunner : MonoBehaviour
     {
+        private void Awake() { useGUILayout = false; }   // Draw() uses GUI.* only: no layout pass needed
         private void Update() { OgreNet.Tick(Time.deltaTime); }
         private void OnGUI() { OgreNet.Draw(); }
     }

@@ -138,6 +138,7 @@ namespace SpiderCocoon
     // NullReferenceException (seen in joiners' logs from 1.8.2 to 1.16.0). The routine's flags are already set by then, so the
     // error is only noise: swallow that one error, and if it ever came earlier in the routine, clear the "busy wrapping" flags it
     // would have left set (a spider that is "wrapping" cannot bite).
+    // guardcheck: ok - only swallows the game's own harmless NullReferenceException in the wrap routine, for every spider
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.turnBodyIntoWeb))]
     internal static class WrapRoutineQuietPatch
     {

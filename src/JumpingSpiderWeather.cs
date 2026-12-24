@@ -289,8 +289,12 @@ namespace SpiderCocoon
         {
             get
             {
+                StartOfRound s = StartOfRound.Instance;
+                bool hasLevel = s != null && s.currentLevel != null;
+                // while the next moon loads (host), the clock still has the last weather: read the moon's
+                if (hasLevel && s.beganLoadingNewLevel) return s.currentLevel.currentWeather;
                 if (TimeOfDay.Instance != null) return TimeOfDay.Instance.currentLevelWeather;
-                return StartOfRound.Instance != null && StartOfRound.Instance.currentLevel != null ? StartOfRound.Instance.currentLevel.currentWeather : LevelWeatherType.None;
+                return hasLevel ? s.currentLevel.currentWeather : LevelWeatherType.None;
             }
         }
 

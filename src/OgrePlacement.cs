@@ -146,8 +146,9 @@ namespace SpiderCocoon
         {
             found = default(Spot);
             int mask = Mask();
+            List<Spot> pool = new List<Spot>(Known);
             List<Spot> ok = new List<Spot>();
-            foreach (Spot s in Known)
+            foreach (Spot s in pool)
             {
                 Vector3 d = s.Anchor - from;
                 if (Mathf.Abs(d.y) > 2f) continue;

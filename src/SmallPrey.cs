@@ -203,7 +203,7 @@ namespace SpiderCocoon
             Rescue(s, h);
             if (s.stunNormalizedTimer > 0f || !CanBite(s, h.Prey.transform.position)) return;
             h.EatUntil = Time.time + EatSeconds;
-            TellEating(s);
+            TellEating(s, h.Prey);
             s.agent.ResetPath(); s.moveTowardsDestination = false;
             s.creatureSFX.PlayOneShot(s.attackSFX);
             h.Prey.HitEnemyOnLocalClient(10, Vector3.zero, null, true);
@@ -285,19 +285,26 @@ namespace SpiderCocoon
             return Meals.TryGetValue(s, out until) && Time.time < until.Value;
         }
 
-        private static void TellEating(SandSpiderAI s)
+        private static void TellEating(SandSpiderAI s, EnemyAI prey)
         {
             Meals.GetOrCreateValue(s).Value = Time.time + EatSeconds;
-            try { Send(s.NetworkObjectId); }
+            // the spot is picked here and sent along: each game's own copy of the prey can be metres away from where it died
+            Vector3 spot = SmallBundle.FloorUnder(prey.transform.position);
+            float yaw = prey.transform.eulerAngles.y;
+            SmallBundle.Begin(s, prey, spot, yaw);
+            try { Send(s.NetworkObjectId, prey.NetworkObjectId, spot, yaw); }
             catch (System.Exception e) { Plugin.Log.LogWarning("SmallPrey: the meal was not announced: " + e.Message); }
         }
 
-        private static void Send(ulong spider)
+        private static void Send(ulong spider, ulong prey, Vector3 spot, float yaw)
         {
             NetworkManager nm = NetworkManager.Singleton;
-            using (var w = new FastBufferWriter(16, Unity.Collections.Allocator.Temp))
+            using (var w = new FastBufferWriter(32, Unity.Collections.Allocator.Temp))
             {
                 w.WriteValueSafe(spider);
+                w.WriteValueSafe(prey);
+                w.WriteValueSafe(spot);
+                w.WriteValueSafe(yaw);
                 if (nm.IsServer) nm.CustomMessagingManager.SendNamedMessageToAll(EatingName, w);
                 else nm.CustomMessagingManager.SendNamedMessage(EatingName, NetworkManager.ServerClientId, w);
             }
@@ -308,9 +315,16 @@ namespace SpiderCocoon
             try
             {
                 ulong id; reader.ReadValueSafe(out id);
+                ulong prey; reader.ReadValueSafe(out prey);
+                Vector3 spot; reader.ReadValueSafe(out spot);
+                float yaw; reader.ReadValueSafe(out yaw);
                 SandSpiderAI s = Net.Find<SandSpiderAI>(id);
-                if (s != null) Meals.GetOrCreateValue(s).Value = Time.time + EatSeconds;
-                if (Net.IsHost && sender != NetworkManager.ServerClientId) Send(id);
+                if (s != null)
+                {
+                    Meals.GetOrCreateValue(s).Value = Time.time + EatSeconds;
+                    SmallBundle.Begin(s, Net.Find<EnemyAI>(prey), spot, yaw);
+                }
+                if (Net.IsHost && sender != NetworkManager.ServerClientId) Send(id, prey, spot, yaw);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("SmallPrey message failed: " + e.Message); }
         }
@@ -360,6 +374,7 @@ namespace SpiderCocoon
         }
     }
 
+    // guardcheck: ok - SmallPrey only starts a hunt from Free(), which guards with PlainSpider.Is
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.Update))]
     internal static class SmallPreyUpdatePatch
     {
@@ -394,6 +409,7 @@ namespace SpiderCocoon
         private static void Postfix(FlowerSnakeEnemy __instance) { SmallPrey.Slow(__instance); }
     }
 
+    // guardcheck: ok - SmallPrey.Interval does nothing without a hunt, and hunts only start from Free()
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.DoAIInterval))]
     internal static class SmallPreyIntervalPatch
     {

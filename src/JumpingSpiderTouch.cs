@@ -174,6 +174,13 @@ namespace SpiderCocoon
                 legs.TouchLeft = model.transform.InverseTransformPoint(tip).x >= 0f;      // the leg on the far side from the hand (Matthew: switch the leg)
                 if (life != null) { life.Calm = true; life.Telling = tip.y - transform.position.y > TouchRearAbove; life.Reach = life.Telling; }     // up on its back legs for a hand too high
             }
+            Vector3 puma; bool left;
+            if (mood != Mood.Touch && PointDraw(out puma, out left))           // in the ship, pointing at a feiopar (JumpingSpiderWarn.cs)
+            {
+                on = true;
+                touchAim = touchW <= 0.01f ? puma : Vector3.Lerp(touchAim, puma, 1f - Mathf.Exp(-10f * Time.deltaTime));
+                legs.TouchTarget = touchAim; legs.TouchLeft = left;
+            }
             touchW = Mathf.MoveTowards(touchW, on ? 1f : 0f, 2.2f * Time.deltaTime);
             legs.TouchW = touchW * touchW * (3f - 2f * touchW);
         }
