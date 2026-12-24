@@ -5,7 +5,8 @@ Usage: python nexus_prepare.py <version> <thunderstore_zip> <out_zip> <out_chang
 - Repacks the Thunderstore zip so its files sit in BepInEx/plugins/Hung_to_Dry/
   (unzip into the game folder). manifest.json and icon.png are left out; every other file is packed.
 - Writes that version's CHANGELOG section as plain text, one entry per line
-  (Nexus's changelog takes one line per entry).
+  (Nexus's changelog takes one line per entry). Drop-downs are written out;
+  one with "spoiler" in its title is left out.
 """
 
 import re
@@ -28,6 +29,22 @@ def repack(src: str, dst: str) -> None:
                 zout.writestr(PLUGIN_DIR + name, zin.read(name))
 
 
+def without_spoilers(section: str) -> str:
+    """The section without its spoiler drop-downs (a <summary> with "spoiler" in it), drop-downs inside them included."""
+    kept, inside = [], 0
+    lines = section.split("\n")
+    for i, line in enumerate(lines):
+        if line.strip() == "<details>" and (inside or "spoiler" in "".join(lines[i + 1:i + 2]).lower()):
+            inside += 1
+        if not inside:
+            kept.append(line)
+        if line.strip() == "</details>" and inside:
+            inside -= 1
+    if inside:
+        sys.exit("CHANGELOG.md: a spoiler drop-down is not closed.")
+    return "\n".join(kept)
+
+
 def changelog_lines(changelog: str, version: str) -> list[str]:
     match = re.search(
         rf"^## {re.escape(version)}[ \t]*$(.*?)(?=^## |\Z)",
@@ -36,15 +53,20 @@ def changelog_lines(changelog: str, version: str) -> list[str]:
     )
     if not match:
         sys.exit(f"CHANGELOG.md has no '## {version}' section.")
+    # drop-downs are written out below, but Nexus cannot fold: one with "spoiler" in its title is left out
+    section = without_spoilers(match.group(1))
     lines = []
     group = ""
-    for raw in match.group(1).splitlines():
+    for raw in section.splitlines():
         line = raw.strip()
         if not line:
             continue
-        heading = re.fullmatch(r"\*\*([^*]+)\*\*", line)
+        if line in ("<details>", "</details>"):
+            group = ""
+            continue
+        heading = re.fullmatch(r"\*\*([^*]+)\*\*|<summary>(.+?)</summary>", line)
         if heading:  # group headings like **Jumping spider** become a prefix on each entry
-            group = heading.group(1).strip()
+            group = (heading.group(1) or heading.group(2)).strip()
             continue
         bullet = re.match(r"^[-*]\s+", line)
         line = line[bullet.end():] if bullet else line
