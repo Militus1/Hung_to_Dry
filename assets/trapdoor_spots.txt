@@ -71,8 +71,6 @@ Level8Titan;15.23;0.22;6.48
 Level8Titan;4.79;0.17;-1.28
 Level8Titan;9.90;-0.65;-28.48
 Level8Titan;-23.46;4.73;-18.61
-Level9Artifice;55.80;-5.42;-135.30
-Level9Artifice;54.20;-5.38;-123.40
 Level9Artifice;33.60;-3.71;-120.20
 Level9Artifice;41.80;-4.83;-107.00
 Level9Artifice;26.10;-5.00;-103.10
