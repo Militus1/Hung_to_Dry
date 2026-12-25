@@ -698,7 +698,7 @@ namespace SpiderCocoon
             GuardDraw();                                                    // guarding a body: the hiss, and dragging it (JumpingSpiderGuard.cs)
             if (life != null)
             {
-                life.Latched = mood == Mood.Latch;
+                life.Latched = mood == Mood.Latch; life.OnBack = mood == Mood.Latch && MedicWebs.Crawling(victim);
                 life.Perched = mood == Mood.Perch || mood == Mood.Lurk || OnBark; life.TrunkRadius = clingR;
                 life.Calm = mood == Mood.Calm || InDance || mood == Mood.Jig || mood == Mood.Droop || mood == Mood.Greet || mood == Mood.Help || mood == Mood.Stalk || mood == Mood.Eat;
                 life.Greet = mood == Mood.Greet;

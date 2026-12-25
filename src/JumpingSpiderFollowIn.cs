@@ -198,6 +198,13 @@ namespace SpiderCocoon
             near = NeedyInside(near);                        // whoever gets hurt most, if they are in there (JumpingSpiderNeedy.cs)
             bool sawIn = SawSomeoneGoIn();
 
+            // in there on foot already (he got off a rider, or is done with first aid): he keeps with the crew, and leaves once nobody is in there
+            if (followStep == FollowStep.None && !isOutside && transform.position.y < InsideBelow && mood == Mood.Calm && !stowed && Time.time >= followRest && fetchStep == FetchStep.None && s.shipHasLanded && !s.shipIsLeaving)
+            {
+                followStep = FollowStep.Inside; followEmptySince = -1f;
+                Plugin.Dbg("Jumping Spider: [FOLLOWIN] already in the facility on foot (" + inside + " of the crew in there): goes on from here.");
+            }
+
             if (followStep == FollowStep.None)
             {
                 if (mood != Mood.Calm || stowed || Time.time < followRest || fetchStep != FetchStep.None) return false;

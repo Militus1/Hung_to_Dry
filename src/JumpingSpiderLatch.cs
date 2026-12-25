@@ -79,10 +79,12 @@ namespace SpiderCocoon
 
         // No ride on someone who is down (crawling, with Injury Overhaul; their own game reports it). The named one still sits there
         // while a web spider threatens them: that keeps it off them (the medic then decides when to get down, JumpingSpiderMedic.cs).
+        // host: what their own game last reported (the host's copy of their body can lag behind them getting up)
+        private static bool ReportsCrawling(PlayerControllerB p) { SpiderMedic.Report r = SpiderMedic.Fresh(p); return r != null && r.Crawling; }
+
         private bool TooDownToRide(PlayerControllerB p)
         {
-            SpiderMedic.Report r = SpiderMedic.Fresh(p);
-            return r != null && r.Crawling && !(SpiderPet.Is(this) && Ward.Threatened(p));
+            return ReportsCrawling(p) && !(SpiderPet.Is(this) && Ward.Threatened(p));
         }
 
         // host, as a greeting ends (or someone crouches for it): perhaps hop on
@@ -118,7 +120,7 @@ namespace SpiderCocoon
         // host, riding: crouched and looking down (once they have looked up since it landed, so asking it up does not throw it off)
         private bool LeanedOff(PlayerControllerB p)
         {
-            bool lean = p.isCrouching && p.gameplayCamera != null && p.gameplayCamera.transform.forward.y < -Mathf.Sin(LeanPitch * Mathf.Deg2Rad);
+            bool lean = p.isCrouching && !ReportsCrawling(p) && p.gameplayCamera != null && p.gameplayCamera.transform.forward.y < -Mathf.Sin(LeanPitch * Mathf.Deg2Rad);
             if (!lean) { leanReady = true; leanSince = Time.time; return false; }
             return leanReady && Time.time - leanSince >= LeanHold;
         }
@@ -223,6 +225,7 @@ namespace SpiderCocoon
         // off at once: a short drop behind the player
         private void GetOff(string why)
         {
+            if (StaysOnInside(victim)) { GetOffInside(why); return; }
             Vector3 from = transform.position, pp = victim != null ? victim.transform.position : from;
             // gone into the facility or the ship (which moves them at once): get off where they were, not where they are now
             if (victim != null && !Outdoors(victim)) { pp = riderOutside; from = riderOutside + Vector3.up * 1.7f; transform.position = from; }
@@ -236,6 +239,16 @@ namespace SpiderCocoon
             StartExit(from, to, 0.5f, 0.6f);
             if (dislodged) { fleeUntil = Time.time + 5f; fleeFrom = pp; }
             Plugin.Dbg("Jumping Spider: gets off (" + why + ").");
+        }
+
+        // The named one with its rider in the facility: it hops down where they stand, and is in there from now on. (Below, it would be put
+        // where they were last outdoors while the game still has it inside.)
+        private void GetOffInside(string why)
+        {
+            Vector3 at = victim.isPlayerControlled && !victim.isPlayerDead ? victim.transform.position : riderLast;
+            SetEnemyOutside(false);
+            StartExit(transform.position, ByTheBody(at), 0.5f, 0.6f);
+            Plugin.Dbg("Jumping Spider: [GETOFFIN] gets off in the facility (" + why + "), down to " + leapTo.ToString("F1") + ", they are at " + at.ToString("F1") + ".");
         }
 
         // Time to go. In order: spring at a manticoil within 16 m if it is hungry (catching it), maybe leap into a tree (ClimbChance),
