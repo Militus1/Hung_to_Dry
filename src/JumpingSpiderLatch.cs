@@ -118,7 +118,7 @@ namespace SpiderCocoon
         // host, riding: crouched and looking down (once they have looked up since it landed, so asking it up does not throw it off)
         private bool LeanedOff(PlayerControllerB p)
         {
-            bool lean = p.isCrouching && p.gameplayCamera != null && p.gameplayCamera.transform.forward.y < -Mathf.Sin(LeanPitch * Mathf.Deg2Rad);
+            bool lean = p.isCrouching && !MedicWebs.Crawling(p) && p.gameplayCamera != null && p.gameplayCamera.transform.forward.y < -Mathf.Sin(LeanPitch * Mathf.Deg2Rad);
             if (!lean) { leanReady = true; leanSince = Time.time; return false; }
             return leanReady && Time.time - leanSince >= LeanHold;
         }
