@@ -45,7 +45,8 @@ namespace SpiderCocoon
         internal bool Latched;                                 // riding on a player: legs round their head, pedipalps up out of their view
         internal static float PalpUp = 30f, PalpTuck = 0.45f;    // and drawn in to this size while riding, so they do not hang over the face
         internal static float LatchTailDown = 90f;             // riding: the abdomen tipped down this far (degrees), resting against the player's back
-        private float latchW, perchW;
+        private float latchW, perchW, tailW;
+        internal bool OnBack;                                  // riding a crawling player's back: the abdomen stays as it normally is
         internal bool Perched; internal float TrunkRadius;     // on a trunk: pressed to it, legs wrapped round it
         internal static float PerchDown = 0.42f;
         internal static float WallDown = 0.3f;                 // on a flat wall: the body lower to it, not pressed in as round a trunk               // how much closer to the bark the body goes (model units)
@@ -216,10 +217,11 @@ namespace SpiderCocoon
                 body.localPosition = Vector3.Lerp(body.localPosition, bodyRest + Vector3.down * (SpiderLegs.Crouch + Duck + LoafLow), loafE);
                 body.localRotation = Quaternion.Slerp(body.localRotation, Quaternion.identity, loafE);
             }
-            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * latchW * (1f - thE) - SadTail * sadE, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y - glYaw * 0.55f, -roll * 0.5f + dTail.z);
+            if (abdomen != null) abdomen.localRotation = Quaternion.Euler(pitch * 0.65f + 3f * Mathf.Sin(t * 2.1f + 0.9f) + dBody.x * 0.65f + dTail.x - LatchTailDown * tailW * (1f - thE) - SadTail * sadE, 2f * Mathf.Sin(t * 0.7f) - 7f * Mathf.Sin(t * 3f - 0.8f) * g * live + dTail.y - glYaw * 0.55f, -roll * 0.5f + dTail.z);
             if (legs != null) { legs.DanceW = danceW * danceW * (3f - 2f * danceW); legs.DanceKind = danceKind; legs.DanceT = danceT; legs.Room = Mathf.Clamp01(Room); }
             holdW = Mathf.MoveTowards(holdW, Holding ? 1f : 0f, 5f * dt);
             latchW = Mathf.MoveTowards(latchW, Latched ? 1f : 0f, 6f * dt);
+            tailW = Mathf.MoveTowards(tailW, Latched && !OnBack ? 1f : 0f, 6f * dt);
             // eating: the pedipalps close in on the food and work at it turn about
             float palpWork = 9f * Mathf.Sin(Time.time * 9f);
             Palp(palpL, t, 0f, drum, walking, -PalpApart * holdW - ThreatPalpApart * thE + 9f * eatE, PalpUp * latchW + ThreatPalpUp * thE + (16f + palpWork) * eatE);
@@ -404,7 +406,7 @@ namespace SpiderCocoon
 
         internal void Rest()
         {
-            greeting = false; Study = false; Sad = false; Eating = Joy = false; eatW = joyW = 0f; sadW = 0f; Loaf = false; loafW = 0f; studyW = studyRoll = studyTo = 0f; glW = glYaw = glPitch = glRoll = twL = twR = 0f; glSlot = -1; glTarget = null; pitch = wave = touchW = tellW = threatW = airW = airRoll = aimW = latchW = perchW = danceW = 0f; started = false;
+            greeting = false; Study = false; Sad = false; Eating = Joy = false; eatW = joyW = 0f; sadW = 0f; Loaf = false; loafW = 0f; studyW = studyRoll = studyTo = 0f; glW = glYaw = glPitch = glRoll = twL = twR = 0f; glSlot = -1; glTarget = null; pitch = wave = touchW = tellW = threatW = airW = airRoll = aimW = latchW = tailW = perchW = danceW = 0f; started = false;
             if (body != null) { body.localPosition = bodyRest; body.localRotation = Quaternion.identity; }
             foreach (Transform x in new[] { abdomen, palpL, palpR, fangL, fangR }) if (x != null) x.localRotation = Quaternion.identity;
             if (palpL != null) palpL.localScale = Vector3.one;

@@ -279,7 +279,7 @@ namespace SpiderCocoon
             ScanText();
             if (life != null)
             {
-                life.Latched = !air && there; life.Air = air; life.AirT = air ? k : 0f; life.Calm = true; life.Greet = false; life.LandedFor = -1f;
+                life.Latched = !air && there; life.OnBack = !air && there && MedicWebs.Crawling(on); life.Air = air; life.AirT = air ? k : 0f; life.Calm = true; life.Greet = false; life.LandedFor = -1f;
                 life.Dance = SpiderDancing.None; life.Duck = 0f; life.Sad = false; life.Perched = false; life.Holding = false; life.Loaf = false;
                 try { life.Tick(); } catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: the stowaway's idle movement stopped (" + e.Message + ")"); }
             }
@@ -1386,7 +1386,7 @@ namespace SpiderCocoon
             drawn = serial;
             if (life != null)
             {
-                life.Latched = riding; life.Air = false; life.AirT = 0f; life.Calm = true; life.Greet = false; life.LandedFor = -1f;
+                life.Latched = riding; life.OnBack = riding && MedicWebs.Crawling(on); life.Air = false; life.AirT = 0f; life.Calm = true; life.Greet = false; life.LandedFor = -1f;
                 life.Dance = SpiderDancing.None; life.Duck = 0f;
                 try { life.Tick(); } catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: the stowaway's idle movement stopped (" + e.Message + ")"); }
             }
