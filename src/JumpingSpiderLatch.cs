@@ -68,10 +68,18 @@ namespace SpiderCocoon
             return false;
         }
 
+        // No ride on someone who is down (crawling, with Injury Overhaul; their own game reports it). The named one still sits there
+        // while a web spider threatens them: that keeps it off them (the medic then decides when to get down, JumpingSpiderMedic.cs).
+        private bool TooDownToRide(PlayerControllerB p)
+        {
+            SpiderMedic.Report r = SpiderMedic.Fresh(p);
+            return r != null && r.Crawling && !(SpiderPet.Is(this) && Ward.Threatened(p));
+        }
+
         // host, as a greeting ends (or someone crouches for it): perhaps hop on
         private bool MaybeLatch(PlayerControllerB p)
         {
-            if (!Plugin.JumpingSpiderLatch.Value || Time.time < latchReadyAt || !Fair(p) || Ridden(p) || held.Count > 0 || UnityEngine.Random.value >= (Inviting(p) ? InviteChance : LatchChance)) return false;
+            if (!Plugin.JumpingSpiderLatch.Value || Time.time < latchReadyAt || !Fair(p) || TooDownToRide(p) || Ridden(p) || held.Count > 0 || UnityEngine.Random.value >= (Inviting(p) ? InviteChance : LatchChance)) return false;
             return BeginLatch(p);
         }
 
@@ -122,7 +130,7 @@ namespace SpiderCocoon
         {
             // (a ward remount inside the facility: Fair() is false for a rider in there, which dropped him back to Calm every time - 22 Dec round 8)
             bool ok = Fair(victim) || (Time.time < wardRemountUntil && StaysOnInside(victim));
-            if (!ok || stunNormalizedTimer > 0f || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2f)
+            if (!ok || TooDownToRide(victim) || stunNormalizedTimer > 0f || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2f)
             {
                 if (Time.time < wardRemountUntil) Plugin.Dbg("[BOBWARD] remount given up (fair " + ok + ", " + Vector3.Distance(victim.transform.position, transform.position).ToString("0.0") + " m).");
                 watching = null; SetMood(Mood.Calm); return;
@@ -144,7 +152,7 @@ namespace SpiderCocoon
         {
             if (rescueState != 0) { Caught(); return; }                        // (JumpingSpiderRescue.cs)
             if (guardFor != null && !GuardMounted()) return;
-            if ((Fair(victim) || StaysOnInside(victim)) && !dislodged)
+            if ((Fair(victim) || StaysOnInside(victim)) && !dislodged && !TooDownToRide(victim))
             {
                 latchLen = LatchSeconds * UnityEngine.Random.Range(0.5f, 1f);
                 if (invited && SpiderPet.Is(this)) latchLen *= SpiderFavourite.Player == victim ? InviteStayFavourite : InviteStay;
@@ -153,7 +161,7 @@ namespace SpiderCocoon
                 SetMood(Mood.Latch);
                 Plugin.Dbg("Jumping Spider: is riding on " + victim.playerUsername + " for " + latchLen.ToString("0") + " s.");
             }
-            else GetOff("the player slipped away");
+            else GetOff("the player slipped away, or is down");
         }
 
         private void LatchUpdate()
@@ -184,6 +192,7 @@ namespace SpiderCocoon
             }
             else if (p.inVehicleAnimation) RiderInCar(p);                     // sat down in a cruiser: up on its roof (JumpingSpiderCruiser.cs)
             else if (Cocoon.IsCocooned(p)) GetOff("the player is wrapped");
+            else if (!beamed && !p.isInHangarShipRoom && TooDownToRide(p)) GetOff("the player is down");     // (not aboard: getting off there is the ship's business, below)
             else if (StaysOnInside(p))
             {
                 if (StartOfRound.Instance.shipIsLeaving) { SpiderLeftBehind.Leave(); GetOff("the ship is leaving"); }
