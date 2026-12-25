@@ -79,10 +79,12 @@ namespace SpiderCocoon
 
         // No ride on someone who is down (crawling, with Injury Overhaul; their own game reports it). The named one still sits there
         // while a web spider threatens them: that keeps it off them (the medic then decides when to get down, JumpingSpiderMedic.cs).
+        // host: what their own game last reported (the host's copy of their body can lag behind them getting up)
+        private static bool ReportsCrawling(PlayerControllerB p) { SpiderMedic.Report r = SpiderMedic.Fresh(p); return r != null && r.Crawling; }
+
         private bool TooDownToRide(PlayerControllerB p)
         {
-            SpiderMedic.Report r = SpiderMedic.Fresh(p);
-            return r != null && r.Crawling && !(SpiderPet.Is(this) && Ward.Threatened(p));
+            return ReportsCrawling(p) && !(SpiderPet.Is(this) && Ward.Threatened(p));
         }
 
         // host, as a greeting ends (or someone crouches for it): perhaps hop on
@@ -118,7 +120,7 @@ namespace SpiderCocoon
         // host, riding: crouched and looking down (once they have looked up since it landed, so asking it up does not throw it off)
         private bool LeanedOff(PlayerControllerB p)
         {
-            bool lean = p.isCrouching && !MedicWebs.Crawling(p) && p.gameplayCamera != null && p.gameplayCamera.transform.forward.y < -Mathf.Sin(LeanPitch * Mathf.Deg2Rad);
+            bool lean = p.isCrouching && !ReportsCrawling(p) && p.gameplayCamera != null && p.gameplayCamera.transform.forward.y < -Mathf.Sin(LeanPitch * Mathf.Deg2Rad);
             if (!lean) { leanReady = true; leanSince = Time.time; return false; }
             return leanReady && Time.time - leanSince >= LeanHold;
         }
