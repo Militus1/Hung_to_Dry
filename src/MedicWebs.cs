@@ -249,6 +249,18 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Dbg("[HTD-MEDIC] Status failed: " + e.Message); return false; }
         }
 
+        // whether Injury Overhaul has this player crawling (every game can tell, for any player)
+        internal static bool Crawling(PlayerControllerB p)
+        {
+            if (!Ready || p == null) return false;
+            try
+            {
+                object body; Wounds(p, out body);
+                return body != null && (bool)bodyCrawling.GetValue(body, null);
+            }
+            catch (Exception e) { Plugin.Dbg("[HTD-MEDIC] Crawling failed: " + e.Message); return false; }
+        }
+
         // the worse of the two bleeds inside, chest and head: 0 none, 1 slow (closes by itself), 2 steady, 3 heavy (both only heal
         // with rest in the ship or a trauma kit). 0 without Injury Overhaul 1.3.0, -1 if
         // the reading failed.

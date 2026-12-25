@@ -43,8 +43,17 @@ namespace SpiderCocoon
         // 'hunker' (0-1): flying on a jetpack. It leans with the player's whole body (which tips over as they bank) instead of staying
         // level, and presses down flat on the helmet.
         internal static float HunkerDown = 0.06f, HunkerGrip = 0.18f;   // metres lower; how much closer the feet grip (share)
+        // A crawling player lies flat, so there it sits on their back instead, facing the way their body does (never the camera).
+        internal static float BackUp = 0.35f, BackBehind = 0.25f;   // metres above and behind their feet-level origin
         internal static void Seat(PlayerControllerB p, out Vector3 at, out Quaternion rot, float hunker = 0f)
         {
+            if (MedicWebs.Crawling(p))
+            {
+                Vector3 along = Vector3.ProjectOnPlane(p.transform.forward, Vector3.up).normalized;
+                rot = Quaternion.LookRotation(along, Vector3.up);
+                at = p.transform.position + Vector3.up * BackUp - along * BackBehind;
+                return;
+            }
             Vector3 up = hunker > 0f ? Vector3.Slerp(Vector3.up, p.transform.up, hunker).normalized : Vector3.up;
             Vector3 fwd = p.gameplayCamera != null ? p.gameplayCamera.transform.forward : p.transform.forward;
             Vector3 flat = Vector3.ProjectOnPlane(fwd, up);
@@ -374,7 +383,7 @@ namespace SpiderCocoon
             Swivel(ref at, ref rot);
             transform.SetPositionAndRotation(at, rot);
             if (IsOwner) serverPosition = at;
-            if (legs != null) legs.LatchGrip = stareW < 0.5f && GripPoints(victim, legs.LatchFeet, hunker);   // swivelled: the feet hug in its own terms
+            if (legs != null) legs.LatchGrip = stareW < 0.5f && !MedicWebs.Crawling(victim) && GripPoints(victim, legs.LatchFeet, hunker);   // swivelled: the feet hug in its own terms
         }
 
         // Where each foot grips the player (world), taken from their own bones so the feet follow their animation: the front pair on the
