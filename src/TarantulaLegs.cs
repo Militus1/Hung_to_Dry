@@ -15,15 +15,15 @@ namespace SpiderCocoon
         // tuning (model units; the model is about 1.9 wide), set live with the kit: 'set SpiderLegs.StepAt 0.25'
         internal static float StepAt = 0.24f;       // a foot steps once its resting spot is this far from it
         internal static float EmergencyAt = 2.2f;    // a foot left more than this many StepAt behind its spot steps whatever the wave says (the wave gait's only override of its gate); lower = the distance trigger wins sooner
-        internal static float StanceWidth = 0.85f;   // how wide the feet stand sideways, 1 = as modelled (Matthew 13 Dec: "bring the tarantula feet in a bit, its posture looks too wide"); a doorway squeeze (Stance) can still narrow it further
-        internal static bool GaitWave = true;      // walking: legs step in a wave, front to back on each side (Matthew, 13 Dec: "the next leg doesnt leave its spot until the one before it has moved"); false = the old two sets
+        internal static float StanceWidth = 0.85f;   // how wide the feet stand sideways, 1 = as modelled (Militus 13 Dec: "bring the tarantula feet in a bit, its posture looks too wide"); a doorway squeeze (Stance) can still narrow it further
+        internal static bool GaitWave = true;      // walking: legs step in a wave, front to back on each side (Militus, 13 Dec: "the next leg doesnt leave its spot until the one before it has moved"); false = the old two sets
         internal static float TrackBlend = 0f, TrackMax = 0.9f, TrackTurnMax = 25f;   // follow-the-leader: how much of the way to the leader's old spot; how far (model units) that spot may be from the usual aim; no following while turning faster than this (deg/s)
-        internal static float StrideReach = 1.0f;   // (1.4 until 13 Dec 2026: smaller hip swings) while walking, each foot lands this many times as far ahead of its resting spot as before (longer strides; Matthew 13 Dec: "wider strides if you can")
-        internal static float StepTime = 0.38f;     // (0.22 until Matthew, 13 Dec 2026: lift high, do not swing back and forth rapidly) seconds a step takes (0.13 until 13 Dec 2026: Matthew asked for less snappy legs; a 6 m spider)
+        internal static float StrideReach = 1.0f;   // (1.4 until 13 Dec 2026: smaller hip swings) while walking, each foot lands this many times as far ahead of its resting spot as before (longer strides; Militus 13 Dec: "wider strides if you can")
+        internal static float StepTime = 0.38f;     // (0.22 until Militus, 13 Dec 2026: lift high, do not swing back and forth rapidly) seconds a step takes (0.13 until 13 Dec 2026: Militus asked for less snappy legs; a 6 m spider)
         internal static float SwingMin = 0.1f;      // the quickest a step gets at speed (0.055 before)
         internal static bool SoftEase = false;      // (on until 13 Dec 2026: its middle moves a quarter faster) on: steps ease in and out more gently (smoother-step) instead of smooth-step
         private float underLogAt;
-        // The front pair as feelers (Matthew, 13 Dec 2026: "have the two front legs taken off of the walking logic, have them used primarily
+        // The front pair as feelers (Militus, 13 Dec 2026: "have the two front legs taken off of the walking logic, have them used primarily
         // for feeling the area in front of it"): they take no step and carry nothing. Each is held up and out ahead, moves slowly about, and
         // every so often reaches down to touch what is there, the two half a turn apart. It walks on the other six.
         internal bool FrontFeel;                                   // set by TarantulaAI (the old tarantula keeps eight walking legs)
@@ -34,7 +34,7 @@ namespace SpiderCocoon
         internal static float ProbeWalk = 1.6f;                      // seconds from one touch to the next while it walks
         private float probeClock;
         private float probeW;                                      // 0 standing: the pair rests on the floor, still. 1 walking: it feels ahead
-                                                                   // (Matthew, 13 Dec 2026: "when the tarantula is stationary the front legs dont need to wave about, only when its patrolling")
+                                                                   // (Militus, 13 Dec 2026: "when the tarantula is stationary the front legs dont need to wave about, only when its patrolling")
         private bool Probing(Leg l)
         {
             return FrontFeel && l.Front && AirW <= 0.05f && TellW <= 0.05f && FlickW <= 0.05f && StrikeW <= 0.05f && FollowW <= 0.05f && LatchW <= 0.05f && PerchW <= 0.05f && DanceW <= 0.05f && !Waving(l);
@@ -56,7 +56,7 @@ namespace SpiderCocoon
             // something between the hip and there (a wall, a trunk, a bank): the tip stops against it instead of going through
             Vector3 hip = l.Coxa.position, line = want - hip; float far = line.magnitude;
             if (far > 0.01f && Physics.Raycast(hip, line / far, out h, far, mask, QueryTriggerInteraction.Ignore)) want = h.point - line / far * (0.05f * scale);
-            // never much above its own hip: held over a ramp or a ledge the leg otherwise went up over its head (Matthew's picture, 13 Dec)
+            // never much above its own hip: held over a ramp or a ledge the leg otherwise went up over its head (Militus's picture, 13 Dec)
             want.y = Mathf.Min(want.y, hip.y + ProbeOverHip * scale);
             // resting: once down it stays where it is, unless the body has moved well off it
             if (probeW <= 0f && (l.Foot - want).magnitude < 0.3f * scale) want = l.Foot;
@@ -70,7 +70,7 @@ namespace SpiderCocoon
             }
         }
 
-        // Walking, a foot stays where it is planted until the body has left it this far behind (model units, x scale = metres) (Matthew,
+        // Walking, a foot stays where it is planted until the body has left it this far behind (model units, x scale = metres) (Militus,
         // 13 Dec 2026: "they need to stay locked to the floor until they need to move"). 0 = the old rule: it lifted again as soon as it was
         // MinStep from the spot it was aimed at, which is always ahead of it, so it lifted whenever its neighbours were down.
         internal static float StepBehind = 0.28f;
@@ -86,7 +86,7 @@ namespace SpiderCocoon
         internal static float Lead = 0.7f;          // how much of the body's movement during a step the foot aims ahead by
         internal static float Crouch = 0.10f;      // how much lower the body is held than modelled, which gives the legs room to reach
         internal static float WaveSide = 0.62f, WaveHeight = 1.70f, WaveForward = 0.84f;   // where the waving foot is held (model units from the spider's middle on the ground)
-        // Terrain feel (each foot looking for its own ground, the body carried on the feet): ON since 13 Dec 2026 (Matthew: "yes on by default").
+        // Terrain feel (each foot looking for its own ground, the body carried on the feet): ON since 13 Dec 2026 (Militus: "yes on by default").
         // It was switched off on 7 Dec after the legs "freaking out when moving up terrain"; since then the retry storm, the edge-sample tilt,
         // the feet under a slab and feet past an edge were found and fixed (tarmove10 to 18), and the Vow slope test passed (tarmove14).
         internal static bool TerrainFeel = true;
@@ -102,7 +102,7 @@ namespace SpiderCocoon
             public Transform Coxa, Femur, Shin;
             public Vector3 Hip, Knee0, Knee1, Toe;                 // resting joints, model space
             public float L1, L2; public Quaternion Basis1, Basis2;
-            // A second lower piece, where the model has one (legN_S_foot under legN_S_shin; Matthew, 7 Dec 2026, on why the legs look
+            // A second lower piece, where the model has one (legN_S_foot under legN_S_shin; Militus, 7 Dec 2026, on why the legs look
             // stiff next to the Arachnid-dev spider: "ok do it"). Null on a model whose lower leg is one piece: then it is as before.
             public Transform Tarsus; public Vector3 Knee2; public float L3; public Quaternion Basis3;
             public Vector3 Foot, From, To; public float T = -1f;  // world; T >= 0 while stepping
@@ -159,7 +159,7 @@ namespace SpiderCocoon
         internal readonly Stats Stat = new Stats();
         internal static float SimWindow = 0.06f;
         private float speedNow;
-        // The fastest a leg joint may turn, degrees a second; 0 = no limit (Matthew, 14 Dec 2026: "need to limit joint velocity").
+        // The fastest a leg joint may turn, degrees a second; 0 = no limit (Militus, 14 Dec 2026: "need to limit joint velocity").
         // Off while a pose has to be quick: rearing, leaping, striking, riding a head, on a wall or trunk.
         internal float JointSpeed;
         internal float JointEase;      // how quickly a joint closes on its pose under the limit (per second; 0 = at once)
@@ -174,7 +174,7 @@ namespace SpiderCocoon
         internal float FlickW, FlickT;                            // the flick (TarantulaAI.Flick.cs): how far into it, and seconds since it began
         internal static float FrontY0 = 1.30f, FrontY1 = 1.42f;   // reared front pair's hold height (1.62 / 1.78 until 15 Dec 2026). Live: 'set SpiderCocoon.TarantulaLegs.FrontY1 1.78'
         internal static float Rear2X = 1.05f, Rear2Y = 1.25f, Rear2Z = 0.55f;   // reared right up: where the second pair's feet are held (model units; wider and a little lower than the first pair's). Live: 'set SpiderCocoon.TarantulaLegs.Rear2Y 1.6'
-        private bool Rear2(Leg l) { return l.N == 2 && RearUp > 0.05f && TellW > 0.05f; }   // the second pair is up too (Matthew, 11 Dec 2026: four legs up in all)
+        private bool Rear2(Leg l) { return l.N == 2 && RearUp > 0.05f && TellW > 0.05f; }   // the second pair is up too (Militus, 11 Dec 2026: four legs up in all)
         internal float RearUp, StrikeW, StrikeK;                  // against a jumping spider (JumperTarantulaFight.cs): reared right up (0..1, on top of TellW); the front legs raised to strike (StrikeW) and struck down (StrikeK 0 up .. 1 down)
         internal Vector2 AirDir = new Vector2(0f, 1f);            // set by SpiderLife: the way a leap goes (x right, y ahead)
         internal float Wave, WaveClock; internal bool WaveLeft;   // set by SpiderLife: how far one front leg is raised to wave, and which
@@ -233,7 +233,7 @@ namespace SpiderCocoon
                 }
         }
 
-        // The ground as the feet have it (Matthew, 7 Dec 2026: "the main body doesn't lift in correlation to the ground height"): the plane
+        // The ground as the feet have it (Militus, 7 Dec 2026: "the main body doesn't lift in correlation to the ground height"): the plane
         // through where the eight feet stand or are about to land, as its height at the spider's middle (above 'at') and its rise per
         // metre ahead and to the right. The body is carried on this, so it rides up with the feet instead of staying down between them.
         internal bool PlaneOk; internal float PlaneH, PlaneA, PlaneR;   // the ground under the body: height at its middle (above 'at'), rise per metre ahead and to the right
@@ -316,7 +316,7 @@ namespace SpiderCocoon
                 if (!l.OnGround && GroundRay)
                 {
                     // the foot's own look-down only reaches a step above and below its spot: with the body carried high the ground is further
-                    // down (Matthew, 13 Dec: "the feet need to come down until they touch the ground no matter how high the body lifts up").
+                    // down (Militus, 13 Dec: "the feet need to come down until they touch the ground no matter how high the body lifts up").
                     // The long ray from above the spot, down as far as the leg could ever reach, finds it.
                     RaycastHit gh;
                     int gm = (StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0) & ~LegGround.TreeLayerMask;
@@ -398,7 +398,7 @@ namespace SpiderCocoon
                 // in the air: where its resting spot will be when it lands, and half a stance further; planted: judged from a little ahead
                 float ahead = !moving ? StepTime * Lead : (l.T >= 0f ? (1f - Mathf.Clamp01(l.T)) * l.Dur + 0.5f * l.Dur : 1.5f * swing) * StrideReach;
                 Vector3 home = pos + Quaternion.AngleAxis(Mathf.Clamp(turn * ahead, -25f, 25f), up) * arm + vel * ahead;
-                // Follow the leader (Matthew, 13 Dec: "if each foot moves to where the one before it was, i think that would fix the walking gait
+                // Follow the leader (Militus, 13 Dec: "if each foot moves to where the one before it was, i think that would fix the walking gait
                 // appearance"): walking straight, a foot aims for where the leg in front of it on its side stood before that leg's latest step,
                 // as real spiders do. Blended (TrackBlend) and only when that spot is within TrackMax of where the foot would go anyway.
                 if (moving && TrackBlend > 0f && Mathf.Abs(turn) < TrackTurnMax && l.N > 1)
@@ -519,13 +519,13 @@ namespace SpiderCocoon
 
         // The wave: a leg may start a step only when the leg in front of it on its side has begun one more step than it has (so it does not
         // leave its spot before that leg has moved); the front leg may go once the rear leg has caught up with it; and the leg across from it
-        // is not in the air at the same time. (Matthew, 13 Dec 2026.) Leg numbers 1..4 run front to back (assumed from the names).
+        // is not in the air at the same time. (Militus, 13 Dec 2026.) Leg numbers 1..4 run front to back (assumed from the names).
         // Neighbour mode (gaitneighbour 1, an alternative to the wave; from the way PhilS94's Unity-Procedural-IK-Wall-Walking-Spider describes it: a leg
         // "desires" a step by distance, and a manager lets it go if the legs NEXT to it are not stepping: no fixed order). A foot past its threshold
         // may step when the legs next to it on its side and the one across are not in the air, and no neighbour lifted off in the last StepDelay.
         internal static bool ReachPull;              // test toggle: a foot held beyond its leg's reach is pulled in to a spot inside it instead of staying stretched
         internal static bool HeldLog;                // test: log why a step is refused ([TAIHELD], once a second per leg)
-        internal static float MinStep = 0.07f;       // walking: a foot must be at least this far (model units, x scale = metres) from where it should be before it may step, and a step shorter than 0.85 of it is not taken (Matthew 13 Dec: "a minimum distance the foot needs to travel before its allowed to move"). This was a fixed 0.07 / 0.06 before. Standing: StepAt (0.24) as before
+        internal static float MinStep = 0.07f;       // walking: a foot must be at least this far (model units, x scale = metres) from where it should be before it may step, and a step shorter than 0.85 of it is not taken (Militus 13 Dec: "a minimum distance the foot needs to travel before its allowed to move"). This was a fixed 0.07 / 0.06 before. Standing: StepAt (0.24) as before
         internal static float ReachStep = 0f;      // neighbour gait: a foot also asks to step once it is this share of the leg's reach from its hip (0 = off); the one asking most goes first
         internal static bool GaitNeighbour = true; internal static float StepDelay = 0.05f;
         private bool NeighbourReady(Leg l)
@@ -636,16 +636,16 @@ namespace SpiderCocoon
             {
                 // rearing up: both front legs thrown up and apart, quivering
                 // (RearUp, against a jumping spider: higher and wider still, quivering harder)
-                float q = 1f + 0.5f * RearUp;   // (was 1 + 2 x RearUp: Matthew, 18 Dec 2026, "legs are a bit too shakey")
+                float q = 1f + 0.5f * RearUp;   // (was 1 + 2 x RearUp: Militus, 18 Dec 2026, "legs are a bit too shakey")
                 // (against a jumping spider, RearUp: higher still, straight up in the leg's own line from its hip, with no twist at any
-                // joint. Matthew, 7 Dec 2026)
+                // joint. Militus, 7 Dec 2026)
                 float e = RearUp * RearUp * (3f - 2f * RearUp);
                 Vector3 high = new Vector3(Mathf.Sign(l.Toe.x) * (Mathf.Lerp(0.70f, 0.73f, e) + 0.02f * q * Mathf.Sin(Time.time * 43f + l.Toe.x * 9f)), Mathf.Lerp(FrontY0, FrontY1, e) + 0.03f * q * Mathf.Sin(Time.time * 51f), Mathf.Lerp(0.92f, 1.03f, e));
                 foot = Vector3.Lerp(foot, high, TellW);
             }
             if (Rear2(l))
             {
-                // (15 Dec 2026, Matthew: threat pose legs too high, brought down ~20%: front Y 1.62/1.78 -> 1.30/1.42, second pair Y 1.55 -> 1.25) reared right up at a jumping spider: the second pair comes up as well, wider than the first, quivering with it
+                // (15 Dec 2026, Militus: threat pose legs too high, brought down ~20%: front Y 1.62/1.78 -> 1.30/1.42, second pair Y 1.55 -> 1.25) reared right up at a jumping spider: the second pair comes up as well, wider than the first, quivering with it
                 float e = RearUp * RearUp * (3f - 2f * RearUp);
                 Vector3 high = new Vector3(Mathf.Sign(l.Toe.x) * (Rear2X + 0.02f * Mathf.Sin(Time.time * 41f + l.Toe.x * 7f)), Rear2Y + 0.03f * Mathf.Sin(Time.time * 49f + 1.3f), Rear2Z);
                 foot = Vector3.Lerp(foot, high, TellW * e);
@@ -671,7 +671,7 @@ namespace SpiderCocoon
             float flickCurl = 0f;
             if (l.Front && FlickW > 0f)
             {
-                // the flick (Matthew, 14 Dec 2026): level in front of it, the tips curled under toward its fangs with the knees up, then both
+                // the flick (Militus, 14 Dec 2026): level in front of it, the tips curled under toward its fangs with the knees up, then both
                 // lashed forward and out. (Knees turned out and flung wide "looks like its about to go swimming".)
                 float sx = Mathf.Sign(l.Toe.x);
                 float curl = Mathf.SmoothStep(0f, 1f, (FlickT - TarantulaAI.FlickRaise) / TarantulaAI.FlickCurl);
@@ -747,7 +747,7 @@ namespace SpiderCocoon
                 fd = Vector3.Slerp(fd, line, Mathf.Clamp01(held * 1.6f));
                 if (flickCurl > 0f) fd = Vector3.Slerp(fd, new Vector3(-Mathf.Sign(l.Toe.x) * 0.2f, -0.55f, -0.8f).normalized, flickCurl * 0.8f);      // the tip hooks back in
                 // Straightened only as far as it takes, found by halving: in fixed steps of 0.4 the foot piece and the shin jumped
-                // 50 degrees in one frame each time the ankle crossed the limit (Matthew, 14 Dec 2026: "they are still snapping").
+                // 50 degrees in one frame each time the ankle crossed the limit (Militus, 14 Dec 2026: "they are still snapping").
                 float most = l.L1 + l.L2 - 0.002f;
                 if ((foot - fd * l.L3 - s).magnitude > most)
                 {

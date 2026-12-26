@@ -1,4 +1,4 @@
-// Death poses of the bunker-spider family (20 Dec, Matthew: "check all spiders have appropriate death poses that dont fall into the floor").
+// Death poses of the bunker-spider family (20 Dec, Militus: "check all spiders have appropriate death poses that dont fall into the floor").
 // What the game does (SandSpiderAI.KillEnemy / LateUpdate): a dead spider is left exactly where it was, stood upright, and the SpiderDie clip plays on its
 // bones. Two things go wrong:
 //   1. one that dies up a ceiling or a tree stays up there (our height offset is dropped but the model is never brought down);

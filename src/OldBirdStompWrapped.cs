@@ -2,7 +2,7 @@
 // 17.5% of the radius, 30 within half of it. A wrapped player's real body is not where their cocoon is: it stays where they were
 // caught while the spider carries them, is then moved to the AI node nearest the cocoon (on the floor, often several metres away and
 // well below a cocoon hung up high), and only follows a stolen cocoon once it has moved 6 m. A stomp there killed a player whose
-// cocoon was nowhere near it. Matthew (6 Dec): a stomp may hurt a wrapped player, but only by where the cocoon is. So while this
+// cocoon was nowhere near it. Militus (6 Dec): a stomp may hurt a wrapped player, but only by where the cocoon is. So while this
 // game's player is wrapped, the stomp is measured from the cocoon (the stand-in body the spider carries and hangs, bodyParts[6])
 // and does not push the hidden body. Everything else about the stomp (dust, sound, camera shake) is as the game does it.
 using System;

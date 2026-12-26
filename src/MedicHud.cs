@@ -1,4 +1,4 @@
-// Bob's medic, on the HUD (Matthew, 22 Dec): a small web on each part of the little body figure (top left) that carries one of his
+// Bob's medic, on the HUD (Militus, 22 Dec): a small web on each part of the little body figure (top left) that carries one of his
 // covers, the head too (no web is drawn on the head in the world: the helmet would hide it).
 //
 // The figure is the game's own picture "Self" under IngamePlayerHUD/TopLeftCorner. Injury Overhaul already colours each body part on

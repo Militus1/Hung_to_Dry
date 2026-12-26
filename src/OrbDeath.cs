@@ -1,4 +1,4 @@
-// The orb weaver's death (20 Dec, Matthew: "a proper death animation", "no clipping into the floor"): it lets go and falls from wherever it was
+// The orb weaver's death (20 Dec, Militus: "a proper death animation", "no clipping into the floor"): it lets go and falls from wherever it was
 // (ceiling web, silk line), tumbles onto its back, bounces once, and its legs curl up over its belly. Every game plays it from its own clock
 // (the death is already synced), and every frame the lowest vertex of the whole model (legs and hair included) is held on or above the floor.
 using System.Collections.Generic;

@@ -1,5 +1,5 @@
 // Tornado Watch (MadHacker_999, 1.0.0 read 20 Dec 2026). Its tornado is not a game weather type: it has its own forecast and
-// storm, so none of our weather rules see it. Matthew (20 Dec): "have bob and jumpers shelter where they can, have trapdoor ignore
+// storm, so none of our weather rules see it. Militus (20 Dec): "have bob and jumpers shelter where they can, have trapdoor ignore
 // any push forces and have the tarantula retreat all the way down into its burrow."
 //   - jumpers: an active tornado counts as a hazard like a storm (JumpingSpiderWeather.cs: StowWeather.Hazard), shelter spots keep
 //     clear of the funnel, and a jumper in its shelter is left out of the tornado's push (below);

@@ -11016,7 +11016,7 @@ namespace SpiderCocoon
                 if (Physics.Raycast(e + Vector3.up * 2f, Vector3.down, out eh, 4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
                     lift = Mathf.Max(lift, Vector3.Dot(eh.point - hit.point, nrm));
             }
-            lift = Mathf.Min(lift, standalone ? 0.08f : 0.25f);   // the new trapdoor spider's burrow sits low (Matthew 15 Dec: "too high")
+            lift = Mathf.Min(lift, standalone ? 0.08f : 0.25f);   // the new trapdoor spider's burrow sits low (Militus 15 Dec: "too high")
             Material ground = Earth(GroundMaterial(hit, s));
             Renderer groundR = hit.collider != null ? (hit.collider.GetComponent<Renderer>() ?? hit.collider.GetComponentInParent<Renderer>()) : null;
             PartLayers = groundR != null ? groundR.renderingLayerMask : 0u;
@@ -11026,7 +11026,7 @@ namespace SpiderCocoon
             GameObject root = new GameObject("HungToDry_TrapdoorBurrow");
             Vector3 n = hit.normal.y > 0.5f ? hit.normal : Vector3.up;
             root.transform.position = hit.point + n * (lift + (standalone ? 0.01f : 0.03f));
-            // the tarantula's open mound (Matthew, 7 Dec 2026): no lid, and its mouth faces the most open way
+            // the tarantula's open mound (Militus, 7 Dec 2026): no lid, and its mouth faces the most open way
             bool open = TarantulaSpider.Is(s) && Plugin.TarantulaOpenBurrow.Value && TarantulaMound.Ready();
             root.transform.rotation = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0f, yaw >= 0f ? yaw : (open ? TarantulaMound.BestYaw(hit.point, rnd) : (float)rnd.NextDouble() * 360f), 0f);
             root.transform.localScale = Vector3.one * (standalone ? scaleOverride : Scale);
@@ -11330,7 +11330,7 @@ namespace SpiderCocoon
                 if (!ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) { Plugin.Log.LogInfo("Trapdoor burrow: could not read " + file + "."); return null; }
                 m = new Material(g) { name = "Burrow " + file };
                 if (m.HasProperty("_BaseColorMap")) m.SetTexture("_BaseColorMap", t);
-                // Matthew 20 Dec: the lid must blend with the moon's ground, so the pictures are darkened (the top most)
+                // Militus 20 Dec: the lid must blend with the moon's ground, so the pictures are darkened (the top most)
                 Color tint = file.Contains("lid_top") ? new Color(0.58f, 0.52f, 0.46f) : new Color(0.78f, 0.74f, 0.7f);
                 if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
                 m.color = tint;

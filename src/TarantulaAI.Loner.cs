@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    // Who the tarantula picks on (Matthew, 18 Dec 2026): a player on their own is fair game, a group is not (it slinks away from them),
+    // Who the tarantula picks on (Militus, 18 Dec 2026): a player on their own is fair game, a group is not (it slinks away from them),
     // and a player with a weapon in their hands makes it rear up in the threat pose instead of attacking. Owner only. [TAILONER] in the log.
     public partial class TarantulaAI
     {
         private const float WaryFor = 30f, FrozenGiveUp = 5f, CloseCharge = 10f, SlinkStep = 8f;
         private static readonly Dictionary<ulong, float> waryUntil = new Dictionary<ulong, float>();   // (shared by every tarantula)
         private float frozeSince = -1f, slinkUntil = -1f, slinkLogAt;
-        private PlayerControllerB threatFace;   // who it is posing at: it turns to face them (Matthew, 18 Dec 2026)
+        private PlayerControllerB threatFace;   // who it is posing at: it turns to face them (Militus, 18 Dec 2026)
 
         // Hotfix 1.23.1: a player who hits it is no longer "just holding a weapon": for ProvokedFor seconds the weapon fear skips them,
         // so it fights back instead of posing at someone who is beating on it. [TAILONER] "provoked" in the log.
@@ -55,13 +55,13 @@ namespace SpiderCocoon
         // May it go after them? Not while it is wary of them (it saw their weapon, or they kept watching it), and, with TarantulaLonersOnly, not in a group.
         internal static bool Fair(PlayerControllerB p)
         {
-            if (Provoked(p)) return true;   // Matthew, 21 Dec: whoever has hit it is fair game, group or not, wary or not
+            if (Provoked(p)) return true;   // Militus, 21 Dec: whoever has hit it is fair game, group or not, wary or not
             float until;
             if (waryUntil.TryGetValue(p.playerClientId, out until) && Time.time < until) return false;
             return !Plugin.TarantulaLonersOnly.Value || !Grouped(p) || Bold(p);
         }
 
-        // Matthew, 18 Dec 2026: the later in the day, the less likely it is to back off from a group. Boldness is 0 before the hunt hour
+        // Militus, 18 Dec 2026: the later in the day, the less likely it is to back off from a group. Boldness is 0 before the hunt hour
         // and climbs to TarantulaLateBoldness at the end of the day. It rolls once per player per BoldHold seconds, so it does not flip every look.
         private const float BoldHold = 20f;
         private static readonly Dictionary<ulong, float> groupBoldUntil = new Dictionary<ulong, float>();

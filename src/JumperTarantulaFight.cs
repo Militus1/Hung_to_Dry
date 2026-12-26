@@ -1,8 +1,8 @@
-// Jumper against tarantula (Matthew, 7 Dec 2026). A wild jumping spider that meets a Tarantula Wolf Spider out of its burrow (within
+// Jumper against tarantula (Militus, 7 Dec 2026). A wild jumping spider that meets a Tarantula Wolf Spider out of its burrow (within
 // MeetRange, in sight) squares up to it: both rear up in their threat displays for a couple of seconds (the tarantula right up, front two pairs of legs
 // and pedipalps flared, fangs bared). Then, two or three times
 // (at random):
-//   coil    both come down out of their displays (Matthew, 7 Dec 2026); the tarantula draws back and down, low, quivering, fangs
+//   coil    both come down out of their displays (Militus, 7 Dec 2026); the tarantula draws back and down, low, quivering, fangs
 //           working, and gathers itself (CoilTime), the jumper low and still, watching it;
 //   lunge   it springs, fast and low, at where the jumper stands, front legs raised, and strikes down as it lands, with a thud;
 //           the jumper leaves it late and leaps well clear to one side. One time in three (FeintChance) it feints first: a quick
@@ -19,7 +19,7 @@
 // The host decides (it owns both creatures; a fight only starts when it owns both). The jumper's part goes out with its own mood
 // messages (the threat display, its hops), where the tarantula is with its movement (TarantulaAI), and what it is doing with this
 // file's message, so every game poses it. The tarantula's side of the moving is in TarantulaAI.Fight.cs.
-// Nothing leaves the ground it can stand on (Matthew, 7 Dec 2026): the lunge is checked against walls when it is aimed and against
+// Nothing leaves the ground it can stand on (Militus, 7 Dec 2026): the lunge is checked against walls when it is aimed and against
 // the ground under it every frame; every hop of the jumper's lands on the navmesh, with nothing between and its arc clear.
 using System;
 using System.Collections.Generic;
@@ -53,10 +53,10 @@ namespace SpiderCocoon
         internal static float RecoverTime = 1.4f;     // s: after it lands it gathers itself; the jumper hisses at it
         internal static float DodgeLate = 0.06f;      // s: into the lunge before the jumper leaps aside
         internal static float SideMin = 4.5f, SideFar = 6f;        // m: how far the jumper leaps aside (a tarantula's legs reach about 3 m)
-        internal static float BackMin = 2.5f, BackFar = 3.5f;      // m: then it hops back this far (Matthew, 7 Dec 2026), unless it is BackUntil away already
+        internal static float BackMin = 2.5f, BackFar = 3.5f;      // m: then it hops back this far (Militus, 7 Dec 2026), unless it is BackUntil away already
         internal static float BackUntil = 7.5f;
         internal static float CircleSpeed = 1.8f, CircleNear = 5.5f;   // m/s, m: circling between lunges, no nearer than this
-        internal static float FeintChance = 0.33f;    // a dodge starts with a feint the other way this often (Matthew, 7 Dec 2026)
+        internal static float FeintChance = 0.33f;    // a dodge starts with a feint the other way this often (Militus, 7 Dec 2026)
         internal static float FeintHop = 0.9f, FeintTime = 0.16f, FeintEarly = 0.22f;   // m, s: the feint's hop, and how long before the spring it starts
         internal static float FeintLead = 4f;         // m: the tarantula goes for a spot this far to the feint's side
         internal static float ApartRange = 12f;       // m: after the fight both back off to this
@@ -125,7 +125,7 @@ namespace SpiderCocoon
 
         // every game (TarantulaAI): in a fight / rearing up at a jumper / lunging at it
         internal static bool InView(TarantulaAI s) { View v = ViewOf(s); return v != null && v.P >= Phase.Square; }
-        internal static bool Rearing(TarantulaAI s) { View v = ViewOf(s); return v != null && v.P == Phase.Square && v.Dur > 0.5f; }   // (the display: only before the first lunge; it comes down out of it before it coils. Matthew, 7 Dec 2026)
+        internal static bool Rearing(TarantulaAI s) { View v = ViewOf(s); return v != null && v.P == Phase.Square && v.Dur > 0.5f; }   // (the display: only before the first lunge; it comes down out of it before it coils. Militus, 7 Dec 2026)
         internal static bool Lunging(TarantulaAI s) { View v = ViewOf(s); return v != null && v.P == Phase.Lunge && Time.time - v.At < v.Dur + 0.05f; }
         // how high the lunge has it off the ground; 'late' = how far behind the other games play its position
         internal static float LungeHeight(TarantulaAI s, float late)
@@ -163,7 +163,7 @@ namespace SpiderCocoon
 
         static partial void TestNoRoom(ref bool none);
 
-        // host: room for the lunges (Matthew, 7 Dec 2026): the two of them on one level, with ground to walk on all the way between them
+        // host: room for the lunges (Militus, 7 Dec 2026): the two of them on one level, with ground to walk on all the way between them
         // (no ledge, drop, wall or gap). Without it no lunge: they stand and display at each other, then go their separate ways.
         internal static bool Room(TarantulaAI t, JumpingSpiderAI j)
         {
@@ -239,7 +239,7 @@ namespace SpiderCocoon
             return null;
         }
 
-        // host: a tarantula near the pet with anyone at all in its mouth (Matthew, 23 Dec), and who, or null. Not held back by the
+        // host: a tarantula near the pet with anyone at all in its mouth (Militus, 23 Dec), and who, or null. Not held back by the
         // spared time or by having just fought that one (someone grabbed again is saved again): only by MouthPause after any pet fight.
         internal static float MouthPause = 3f;        // s
         internal static TarantulaAI Mouthful(JumpingSpiderAI pet, out PlayerControllerB who)
@@ -330,7 +330,7 @@ namespace SpiderCocoon
             Vector3 to = at - from; to.y = 0f;
             float far = to.magnitude; Vector3 d0 = far > 0.01f ? to / far : b.T.transform.forward;
             Vector3 land = from + d0 * Mathf.Max(1f, far - shortBy); land.y = at.y;
-            // it lands on ground it could have walked to in a straight line (Matthew, 7 Dec 2026): the line is followed over the navmesh
+            // it lands on ground it could have walked to in a straight line (Militus, 7 Dec 2026): the line is followed over the navmesh
             // from where it stands, and stops a step short of any ledge, drop or wall on the way. Never a level below or above.
             Stopped = null;
             NavMeshHit start, edge, nh;
@@ -372,7 +372,7 @@ namespace SpiderCocoon
 
         // ---- how the tarantula looks (every game) ----
         // tuning, live with the kit: 'set SpiderCocoon.SpiderFight.RearPitch 30'
-        // The display (Matthew, 7 Dec 2026, with a photo of a rearing tarantula): the front legs lift straight up, no twisting at the
+        // The display (Militus, 7 Dec 2026, with a photo of a rearing tarantula): the front legs lift straight up, no twisting at the
         // joints (TarantulaLegs.RearUp), and the body lifts a bit, front end up, to make room for them; the abdomen stays low.
         internal static float RearPitch = 38f;        // degrees: its front end comes up this far
         internal static float RearLift = 0.22f;       // model units: and the body rises
@@ -556,7 +556,7 @@ namespace SpiderCocoon
                     }
                     b.Decided = false; b.HasDodge = false; b.Feint = false; b.Went = false; b.Clip = false; b.Dodged = false;
                     FightStand();
-                    if (mood != Mood.Calm) { hopping = false; skitterBack = Mood.Calm; watching = null; SetMood(Mood.Calm); }   // down out of its display before the lunge comes (Matthew, 7 Dec 2026)
+                    if (mood != Mood.Calm) { hopping = false; skitterBack = Mood.Calm; watching = null; SetMood(Mood.Calm); }   // down out of its display before the lunge comes (Militus, 7 Dec 2026)
                     SpiderFight.Set(b, SpiderFight.Phase.Coil, SpiderFight.CoilTime);
                     return true;
                 }
@@ -721,7 +721,7 @@ namespace SpiderCocoon
             return true;
         }
 
-        // Host: room for the jumper's part (Matthew, 7 Dec 2026): somewhere to leap clear of a lunge from 'there'
+        // Host: room for the jumper's part (Militus, 7 Dec 2026): somewhere to leap clear of a lunge from 'there'
         private bool FightRoom(Vector3 there)
         {
             Vector3 to = there - transform.position, spot; to.y = 0f;

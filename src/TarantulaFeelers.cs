@@ -1,4 +1,4 @@
-// The tarantula's front legs as feelers (Matthew, 13 Dec 2026: "the front spider legs act as feelers, so when they hit something like a
+// The tarantula's front legs as feelers (Militus, 13 Dec 2026: "the front spider legs act as feelers, so when they hit something like a
 // wall or a high terrain, the spider should change course and look for another route"; from the reference clip: "it walked into the
 // plant and recoiled back a little"). The route (navmesh) only knows where its middle fits, so two feelers ahead at the front legs and one
 // in the middle feel for walls and steep rises. On a touch: the leg that met it lifts, the spider backs off a little, picks a heading
@@ -53,7 +53,7 @@ namespace SpiderCocoon
         }
 
         // Ground it can already walk is no obstacle, however steep it looks to a leg: the route's own mesh carries straight on along
-        // that leg's line, past what the feeler met (Matthew, 14 Dec 2026). Never a tree: the mesh can run right up through one.
+        // that leg's line, past what the feeler met (Militus, 14 Dec 2026). Never a tree: the mesh can run right up through one.
         private bool RouteRuns(Vector3 dir, Vector3 aside, float d, Collider met)
         {
             if (((1 << met.gameObject.layer) & LegGround.TreeLayerMask) != 0 || agent == null) return false;

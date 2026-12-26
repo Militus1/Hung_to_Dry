@@ -1,4 +1,4 @@
-// A tornado from Tornado Watch is up (TornadoBridge.cs). Matthew (20 Dec 2026): "have the tarantula retreat all the way down into
+// A tornado from Tornado Watch is up (TornadoBridge.cs). Militus (20 Dec 2026): "have the tarantula retreat all the way down into
 // its burrow", and "when it's already out, it needs something to tell it to return to its burrow". The owner checks first thing in
 // DoAIInterval (over a fight with a jumper, a detour, its hunt): it drops what it is doing, runs home, and there sets Attack.Sink
 // (the same sink as for a group at its burrow: every game lowers the body down the tunnel) and keeps it down until the tornado is

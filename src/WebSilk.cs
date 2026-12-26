@@ -1,4 +1,4 @@
-// Cobweb silk (Matthew, 9 Dec): the spiders' silk lines look like stretched fake cobweb, a gauzy band of many fine fibres,
+// Cobweb silk (Militus, 9 Dec): the spiders' silk lines look like stretched fake cobweb, a gauzy band of many fine fibres,
 // bunched in the middle and wispy at the sides, with see-through gaps. A hang rope also fans out into a few strands where it
 // meets the ceiling. The game's own rope material (a thin squiggly thread drawn in a 1 m wide see-through strip) is copied and
 // given a fibre picture made here, so it is lit and alpha-cut exactly like the game's. Purely visual: each game draws its own.
@@ -123,7 +123,7 @@ namespace SpiderCocoon
 
             // From the cocoon: rays out level, up and down at spread angles; the closest surfaces get a strand each.
             float b0 = rf() * 360f;
-            int maxBody = 2 + rnd.Next(2);                                      // 2 or 3 (Matthew, 9 Dec)
+            int maxBody = 2 + rnd.Next(2);                                      // 2 or 3 (Militus, 9 Dec)
             for (int i = 0; i < 14 && strands.Count - top < maxBody; i++)
             {
                 float ang = (b0 + i * 137.5f) * Mathf.Deg2Rad;                   // golden-angle spread round the cocoon

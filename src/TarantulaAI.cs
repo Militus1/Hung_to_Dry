@@ -1,4 +1,4 @@
-// The Tarantula Wolf Spider's own AI (Matthew, 12 Dec 2026: "lets go all in"): an enemy class of its own, with no bunker spider
+// The Tarantula Wolf Spider's own AI (Militus, 12 Dec 2026: "lets go all in"): an enemy class of its own, with no bunker spider
 // underneath. It wears the tarantula's model and legs and moves its own way; hunting and the venom are in TarantulaAI.Hunt.cs, its
 // burrow in TarantulaDen.cs. It never arrives by the game's own spawning (rarity 0): the mod places the moon's tarantulas.
 //
@@ -108,10 +108,10 @@ namespace SpiderCocoon
     {
         // ---- the movement profile (all tunable while the game runs) ----
         internal enum Gait { Stand, Creep, Walk, Run, Charge }
-        // Heavy and deliberate (Matthew, 13 Dec 2026: "when it walks you can feel its weight, when it turns the legs need to properly
+        // Heavy and deliberate (Militus, 13 Dec 2026: "when it walks you can feel its weight, when it turns the legs need to properly
         // compensate for its size and inertia"): it gathers speed and sheds it slowly, turns slowly, and turns most of the way round
         // before it sets off. The first build's numbers are in brackets.
-        internal static float CreepSpeed = 0.7f, WalkSpeed = 5f, RunSpeed = 6.5f, ChargeSpeed = 8.5f;   // metres a second (walk 3.0, then 1.3 on 13 Dec; 5 picked by Matthew live on 14 Dec; run = the old tarantula's hunt speed)
+        internal static float CreepSpeed = 0.7f, WalkSpeed = 5f, RunSpeed = 6.5f, ChargeSpeed = 8.5f;   // metres a second (walk 3.0, then 1.3 on 13 Dec; 5 picked by Militus live on 14 Dec; run = the old tarantula's hunt speed)
         internal static float SpeedUp = 4.5f, Brake = 9f;               // metres a second, each second (7, 14): it stops quicker than it starts
         internal static float TurnSlow = 100f, TurnFast = 50f;          // degrees a second standing or creeping, and at a full charge (150, 80)
         internal static float TurnHoldFrom = 20f, TurnHoldOver = 70f;   // facing this far off its way it starts holding back; this much further and it barely moves (25, 90)
@@ -121,7 +121,7 @@ namespace SpiderCocoon
         internal static float BraceTurn = 70f, BraceGain = 8f, BraceQuick = 2.5f, BraceCrouch = 0.05f;   // bracing: turn rate (deg/s) and speed change (m/s/s) that count as full; how fast it sets and releases; how far the body sinks (model units) at full
         private float brace;
 
-        // Room to the sides (Matthew, 13 Dec: "make enough room for its legs to not clip into things"; entry 155 parts 1-2). Every game,
+        // Room to the sides (Militus, 13 Dec: "make enough room for its legs to not clip into things"; entry 155 parts 1-2). Every game,
         // five times a second: how far it is to the left and to the right to anything level with its legs (a physics ray, which stops at a
         // wall, a post or a crate). Its width there against its foot span gives Squeeze 0..1: 0 = room for the whole span, 1 = only room for the body.
         // Squeezing it draws the legs in, sinks the body and (owner) slows it. Gaps narrower than the body are not avoided yet.
@@ -173,10 +173,10 @@ namespace SpiderCocoon
         }
 
         internal static float WeightQuick = 3f;                         // how fast those leans build and fade (lower: more ponderous)
-        // Stance (Matthew, 13 Dec 2026: "the main body could probably be positioned a bit higher to give it a much more imposing look"):
+        // Stance (Militus, 13 Dec 2026: "the main body could probably be positioned a bit higher to give it a much more imposing look"):
         // how much higher than before the body is carried on its legs, in model units (the feet stay on the ground).
-        internal static float StandHigh = 0.42f;      // (0.08 at first. Matthew, 13 Dec 2026: its belly at least waist high to a player, 1.25 m: worked out at 0.35 for the front body and 0.43 for the abdomen, with the legs still bent at 0.5)
-        // Its feet look for the ground themselves (Matthew, 13 Dec 2026: "the raycasts on the feet need to bring the legs down until the
+        internal static float StandHigh = 0.42f;      // (0.08 at first. Militus, 13 Dec 2026: its belly at least waist high to a player, 1.25 m: worked out at 0.35 for the front body and 0.43 for the abdomen, with the legs still bent at 0.5)
+        // Its feet look for the ground themselves (Militus, 13 Dec 2026: "the raycasts on the feet need to bring the legs down until the
         // feet touch the ground no matter how high the body lifts up"): one ray straight down under each foot's spot. Not the leg
         // terrain feel (walls, edges, banks), which stays off.
         internal static bool FootRays = true;
@@ -263,7 +263,7 @@ namespace SpiderCocoon
             return true;
         }
 
-        // Test (Matthew, 13 Dec 2026: "a testkit command to tell the tarantula to walk towards the nearest player"): the nearest living
+        // Test (Militus, 13 Dec 2026: "a testkit command to tell the tarantula to walk towards the nearest player"): the nearest living
         // player to it, wherever they are.
         internal PlayerControllerB NearestPlayer()
         {
@@ -514,7 +514,7 @@ namespace SpiderCocoon
 
         // The lean (degrees, positive when 'hi' is higher than 'lo') from the ground under the middle and a sample either side.
         // A straight slope rises about as much on one side of the middle as on the other, however steep. A ledge or a ramp's side
-        // does not: then the flatter side alone gives the lean. (Matthew, 14 Dec 2026, on a Vow bank: the old rule, "drop any sample
+        // does not: then the flatter side alone gives the lean. (Militus, 14 Dec 2026, on a Vow bank: the old rule, "drop any sample
         // over 0.9 m from the middle", threw away both sides of a 34 degree slope and left the body level.)
         private static float Lean(float mid, float hi, float lo, float half)
         {
@@ -578,7 +578,7 @@ namespace SpiderCocoon
             statTravel = 0f; statAt = Time.time; statLiftMin = lift; statLiftMax = lift; statLeanMax = 0f;
         }
 
-        // Dead (Matthew, 13 Dec 2026: "instead of flipping onto its back just have the legs curl in a bit and die the right way up"):
+        // Dead (Militus, 13 Dec 2026: "instead of flipping onto its back just have the legs curl in a bit and die the right way up"):
         // it sinks onto its belly where it stands, keeping the lean of the ground, and its feet draw in towards the body. Over DeadTime
         // seconds; then it is left as it lies. Where its lowest and highest parts ended up is logged once (tag [TAIDEAD]).
         internal static float DeadTime = 0.9f, DeadDrop = 0.2f, DeadCurlSide = 0.75f, DeadCurlLong = 0.8f;   // seconds; model units the body sinks; how far in the feet come (1 = not at all)

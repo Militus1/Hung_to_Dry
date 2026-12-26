@@ -444,7 +444,7 @@ namespace SpiderCocoon
             {
                 if (p == null || p.thisPlayerModel == null || part < 0 || part >= upper.Length || kind >= meshNames.Length) return;
                 if (MedicWebs.Gone(p, part)) return;      // a lost limb: there is no limb to lay a piece on
-                if (part == 0) return;      // no piece on the head: the helmet would cover it (Matthew, 22 Dec). The head is still treated.
+                if (part == 0) return;      // no piece on the head: the helmet would cover it (Militus, 22 Dec). The head is still treated.
                 int key = SpiderMedic.Key((int)p.playerClientId, part, kind);
                 Piece old;
                 pieces.TryGetValue(key, out old);

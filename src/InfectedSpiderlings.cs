@@ -1,5 +1,5 @@
 // Infected hatchlings: with Wesley's Enemy Variants installed, some abandoned cocoons that hold spiders hatch tiny infected spiders
-// (his Infected Bunker Spider, shrunk like the normal hatchlings) instead. Matthew, 5 Dec: the infection leaves them nothing but the
+// (his Infected Bunker Spider, shrunk like the normal hatchlings) instead. Militus, 5 Dec: the infection leaves them nothing but the
 // urge to attack, so they rush the nearest crew member and never give up, bite harder (AbandonedCocoonInfectedBite), cannot wrap
 // anyone (they are Spiderlings, like the normal hatchlings) and burn out after about a minute. Without his mod nothing changes.
 // His spider is found through DawnLib (magicwesleysmod:infected_bunker_spider), else by its asset name; no hard dependency.

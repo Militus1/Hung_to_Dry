@@ -18,9 +18,9 @@ namespace SpiderCocoon
         internal const string ObjFile = "ogre_spider.obj", PartsFile = "ogre_parts.txt", NetFile = "ogre_net.png", OverlayFile = "ogre_overlay.png";
 
         // yaw (from the head direction towards the side), pitch (towards the belly), knee bend; rest / spread / dead
-        private static readonly float[,] RestPose = { { 38, 8, 56 }, { 62, 6, 60 }, { 106, 4, 66 }, { 150, 2, 76 } };   // none crosses in front of the face (Matthew 20 Dec)
+        private static readonly float[,] RestPose = { { 38, 8, 56 }, { 62, 6, 60 }, { 106, 4, 66 }, { 150, 2, 76 } };   // none crosses in front of the face (Militus 20 Dec)
         private static readonly float[,] SpreadPose = { { 38, 4, 18 }, { 72, 2, 34 }, { 112, 2, 52 }, { 156, 2, 68 } };
-        // clinging flat to the ceiling (belly up, back to the floor): the legs splay out sideways and the feet rest on the ceiling plane (Matthew 20 Dec)
+        // clinging flat to the ceiling (belly up, back to the floor): the legs splay out sideways and the feet rest on the ceiling plane (Militus 20 Dec)
         private static readonly float[,] ClingPose = { { 52, 16, -12 }, { 80, 14, -10 }, { 112, 12, -8 }, { 152, 10, -6 } };
         private static readonly float[,] DeadPose = { { 10, 30, 110 }, { 30, 25, 112 }, { 60, 20, 115 }, { 90, 15, 118 } };
 
@@ -198,7 +198,7 @@ namespace SpiderCocoon
             m.root.position = anchor; m.root.rotation = Quaternion.Euler(0f, yaw, 0f);
             Material thread = ThreadMaterial();
             m.dragline = Line(m.root, thread, 0.005f, Vector3.zero, Vector3.down);
-            // (no web rig any more: it roams, Matthew 20 Dec)
+            // (no web rig any more: it roams, Militus 20 Dec)
             if (parts == null) return m;   // no model files: only the dragline
 
             Dictionary<string, Transform> made = new Dictionary<string, Transform>();
@@ -328,7 +328,7 @@ namespace SpiderCocoon
             net.gameObject.SetActive(!dead && cling < 0.7f);
             if (dead || netMesh == null) return;
             // the net's four corners ARE the feet of the two front pairs (legs 0, 4, 1, 5): the mesh is pulled
-            // out to them every frame, so the texture stretches as the legs move (Matthew 20 Dec)
+            // out to them every frame, so the texture stretches as the legs move (Militus 20 Dec)
             Vector3 a = NetPoint(tip[0]), b = NetPoint(tip[4]), c = NetPoint(tip[1]), d = NetPoint(tip[5]);
             float slack = Mathf.Lerp(0.14f, 0.02f, spread);
             for (int j = 0; j < 3; j++)

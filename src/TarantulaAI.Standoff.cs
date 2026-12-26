@@ -1,4 +1,4 @@
-// The standoff (Matthew, 14 Dec 2026: "If the tarantula sees a player being followed by another large predator it will not leave it's
+// The standoff (Militus, 14 Dec 2026: "If the tarantula sees a player being followed by another large predator it will not leave it's
 // burrow, it will do a hiss plus threat pose and then stay in the mouth of it's burrow holding it's ground"). The owner decides while it
 // waits at home; the pose goes out with the movement as Attack.Threat, so every game rears it up and plays the hiss itself.
 using GameNetcodeStuff;

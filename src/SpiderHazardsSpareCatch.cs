@@ -3,7 +3,7 @@
 // (tested 6 Dec, both within seconds, before the wrap finished):
 // - Boom Variants' Wangerd drips "AcidGoo" puddles on a timer (CauseOfDeath.Burning, about 10 HP a second with a few puddles);
 // - Wesley's Infected Bunker Spider has mold spikes on its head and abdomen (CauseOfDeath.Stabbing, 4 HP every 0.08 s).
-// Matthew, 6 Dec: "the spider webbing is resistant to the acid goo so the cocooned player is kept safe from it". So a venomed or
+// Militus, 6 Dec: "the spider webbing is resistant to the acid goo so the cocooned player is kept safe from it". So a venomed or
 // wrapped player takes no burn or stab damage from such an area next to them: an acid goo puddle, or a damage area that is part of a
 // bunker spider. Other fire, burn and stab damage (a Butler's knife, a fire hazard), and these areas on anyone else, are unchanged.
 // Nothing of Boom's, Wesley's or JLL's is referenced: the areas are recognised by name and by the spider they belong to, so this

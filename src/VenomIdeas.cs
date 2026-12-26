@@ -1,4 +1,4 @@
-// Venom and rescue improvements (21 Dec 2026, Matthew: "implement all the ideas"):
+// Venom and rescue improvements (21 Dec 2026, Militus: "implement all the ideas"):
 //   1 Bite cues: the bitten player's screen darkens at the edges and the sound muffles as the venom builds (VenomCues).
 //   2 Teammates see it: a bitten player trembles and leans forward on everyone else's screen (VenomTremble).
 //   3 Snap-out stagger: a venomed rescuer's hands shake and cost progress now and then, instead of a flat slower cut (Plugin.cs cut loop).

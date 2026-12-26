@@ -5,7 +5,7 @@ using UnityEngine.AI;
 namespace SpiderCocoon
 {
     // Night hunting: the tarantula does not run straight at whoever it notices. It creeps round to the far side of them, out of their
-    // view and behind cover where it can, and charges the moment a player looks at it (Matthew, 16 Dec 2026). Owner only.
+    // view and behind cover where it can, and charges the moment a player looks at it (Militus, 16 Dec 2026). Owner only.
     // [TAIFLANK] in the log.
     public partial class TarantulaAI
     {
@@ -16,7 +16,7 @@ namespace SpiderCocoon
         private Vector3 flankPoint;
         private static readonly float[] FlankSteps = { 30f, 50f, 70f };   // degrees further round per stop it weighs
 
-        // Posture (Matthew, 16 Dec 2026): on patrol it stands tall on its legs; stalking it drops low to the ground and creeps, its steps much quieter.
+        // Posture (Militus, 16 Dec 2026): on patrol it stands tall on its legs; stalking it drops low to the ground and creeps, its steps much quieter.
         // The owner's state goes out in the movement message (bits 0x10 patrol, 0x20 stalk) so every game poses it alike.
         internal static float PatrolUp = 0.15f, StalkDown = 0.3f, StalkStepVolume = 0.2f, PostureSmooth = 3f;   // model units; share of the step volume left; how fast it changes
         private byte postureRemote;
@@ -38,7 +38,7 @@ namespace SpiderCocoon
             return postureNow;
         }
 
-        // The tell before a pounce (Matthew, 16 Dec 2026, from a Grounded orb weaver clip): reared up it sways from side to side, rocks back and
+        // The tell before a pounce (Militus, 16 Dec 2026, from a Grounded orb weaver clip): reared up it sways from side to side, rocks back and
         // crouches low, then lunges (the old leap). The roar at the start stays: it is the player's warning. Every game poses it from
         // the time the phase began.
         internal static float TellSeconds = 1.5f, TellBackAt = 0.5f, SwayRoll = 9f, SwayCycles = 1.5f, BackPitch = 12f, CrouchDip = 0.22f, TellSmooth = 14f;
@@ -89,7 +89,7 @@ namespace SpiderCocoon
                 if (spottedSince < 0f) spottedSince = Time.time;
                 if (Time.time - spottedSince >= SpotHold)
                 {
-                    // Matthew, 18 Dec 2026: it charges from a blind spot, not head on. Seen from far off it freezes where it is and waits to be
+                    // Militus, 18 Dec 2026: it charges from a blind spot, not head on. Seen from far off it freezes where it is and waits to be
                     // looked away from; seen close up the ambush is blown and it charges; watched too long it gives up on them for a while.
                     if (Flat(best.transform.position - transform.position).magnitude <= CloseCharge)
                     {

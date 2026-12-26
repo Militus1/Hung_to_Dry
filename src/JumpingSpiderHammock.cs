@@ -524,7 +524,7 @@ namespace SpiderCocoon
         private static bool AtDenMouth(Vector3 p) { return (p - DenMouth).sqrMagnitude < 0.01f; }
 
         // Host: with the den up, he goes out and in by its mouth. Coming home he stops there, turns round and backs in (turning inside,
-        // his rear went through the silk; Matthew, 12 Dec 2026).
+        // his rear went through the silk; Militus, 12 Dec 2026).
         private static void DenDoor(Transform ship, ref Vector3[] world, ref float[] legArcs)
         {
             if (!SpiderHammock.Den || !SpiderHammock.Shown || SpiderHammock.Built <= 0.3f || world.Length < 2 || world.Length + 3 > MaxPoints) return;

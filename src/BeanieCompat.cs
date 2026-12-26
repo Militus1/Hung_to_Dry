@@ -4,7 +4,7 @@
 //     put on PumaAI's own override (this fixes the vanilla Feiopar too).
 //   Oiler (ExplosiveButler): it has its own copy of the Butler's CheckLOS, which counts every alive, controlled player it can see. The
 //     Butler fix (ButlerIgnoreWrappedPatch) only hooked ButlerEnemyAI, so the same transpiler is put on the Oiler's CheckLOS.
-//   Oiler fire: its death pool is a JLL DamageTrigger (Burning, 5 damage every 0.3 s) that hurt the hidden body. Matthew (18 Dec): the fire
+//   Oiler fire: its death pool is a JLL DamageTrigger (Burning, 5 damage every 0.3 s) that hurt the hidden body. Militus (18 Dec): the fire
 //     may hurt a wrapped player, but only where the cocoon is, not where the ghosted body stands (same rule as the Old Bird stomp and
 //     explosions). So the burn on the hidden body is refused, and while the cocoon (bodyParts[6]) is inside such a fire it burns the player.
 // Nothing of Beanie's or JLL's is referenced by type: the fire is recognised by the name of its prefab root ("Boomler") and by carrying a

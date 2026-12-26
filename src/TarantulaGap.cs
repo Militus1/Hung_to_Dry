@@ -1,4 +1,4 @@
-// The tarantula and the middle of a gap (Matthew, 13 Dec 2026: "can the spider be made to go for the middle of a gap rather than
+// The tarantula and the middle of a gap (Militus, 13 Dec 2026: "can the spider be made to go for the middle of a gap rather than
 // trying to squeak by the very edge of a wall?"). The route (navmesh) keeps only the baked radius (0.35 m) from walls and turns
 // right on that line, which is far less than this spider is wide. So it does not walk at the route's next corner: it aims at a point
 // a little way along the route, moved sideways to the middle where the room is narrow, and away from a wall on one side otherwise.

@@ -1,4 +1,4 @@
-// A tarantula charges while the medic has a patient on his head (Matthew's order): 1) he leaps away with them, again and again while it
+// A tarantula charges while the medic has a patient on his head (Militus's order): 1) he leaps away with them, again and again while it
 // is still on them; 2) a wild jumper near by steps in and wards it off while he carries on; 3) with nowhere left to leap he puts them
 // down behind him and fights (JumperTarantulaFight.cs), and takes them up again after. He never fights with them on his head.
 using GameNetcodeStuff;

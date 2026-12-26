@@ -1,4 +1,4 @@
-// The orb weaver's big web (Matthew, 15 Dec 2026: "orb weavers are known for building those big webs, any way to incorporate?").
+// The orb weaver's big web (Militus, 15 Dec 2026: "orb weavers are known for building those big webs, any way to incorporate?").
 // A vertical wheel web in a tall facility room, as wide as the room (wall to wall, 12 m at most), its top fixed to the ceiling and its
 // bottom edge 2.4 m above the floor so people can walk underneath. Orb webs are lopsided (research, NOTES.md "orbweaver-plan-v2"):
 // the lower half is bigger and the hub sits about 42% down from the top.
@@ -65,7 +65,7 @@ namespace SpiderCocoon
     internal sealed class OrbWeb
     {
         internal int Id;
-        // The web is a FLAT sheet strung across the room just under the ceiling (Matthew, 15 Dec: "horizontally across an expanse").
+        // The web is a FLAT sheet strung across the room just under the ceiling (Militus, 15 Dec: "horizontally across an expanse").
         internal Vector3 Hub, Right;          // Hub: the sheet's middle (its height is the sheet's height); Right: unit vector along the sheet, horizontal
         internal float HalfL, HalfR;          // metres from the hub to the sheet's edge along -Right / +Right
         internal float HalfB, HalfF;          // metres from the hub to the sheet's edge along -Fwd / +Fwd (Fwd = the horizontal direction across Right)
@@ -168,7 +168,7 @@ namespace SpiderCocoon
                 Clear();
                 levelKey = key;
                 if (!Enabled || !sor.currentLevel.spawnEnemiesAndScrap) { Send(null); return; }
-                if (InMineshaft())   // no orb weavers in the mineshaft (Matthew, 17 Dec)
+                if (InMineshaft())   // no orb weavers in the mineshaft (Militus, 17 Dec)
                 {
                     Plugin.Log.LogInfo("[ORBWEB] mineshaft interior: no orb webs or spiders.");
                     Send(null); return;
@@ -319,7 +319,7 @@ namespace SpiderCocoon
                     silkCache = new Material(g) { name = "HungToDry orb web silk" };   // a copy: matt, so the big web is not a shiny wire frame
                     if (silkCache.HasProperty("_Smoothness")) silkCache.SetFloat("_Smoothness", 0.02f);
                     if (silkCache.HasProperty("_Metallic")) silkCache.SetFloat("_Metallic", 0f);
-                    // darker and greyer the lower OrbWebVisibility is, so the web is not a bright white sheet in a dark room (Matthew, 15 Dec: "very eye catching")
+                    // darker and greyer the lower OrbWebVisibility is, so the web is not a bright white sheet in a dark room (Militus, 15 Dec: "very eye catching")
                     float k = Mathf.Lerp(0.3f, 1f, OrbWeaverSettings.Visibility.Value);
                     Color tint = new Color(0.94f * k, 0.93f * k, 0.9f * k, 1f);
                     foreach (string pn in new[] { "_BaseColor", "_Color" }) if (silkCache.HasProperty(pn)) silkCache.SetColor(pn, tint);

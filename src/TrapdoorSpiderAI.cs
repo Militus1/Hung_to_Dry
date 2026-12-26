@@ -1,4 +1,4 @@
-// The trapdoor spider's own AI (Matthew, 15 Dec 2026: "a proper trapdoor spider from scratch, not using the bunker spider as a base").
+// The trapdoor spider's own AI (Militus, 15 Dec 2026: "a proper trapdoor spider from scratch, not using the bunker spider as a base").
 // An enemy class of its own with no bunker spider underneath, modelled on TarantulaAI: LethalLib prefab, rarity 0 (the mod places the
 // moon's trapdoor spiders, TrapdoorMinimum.PlaceAll), its own state sync by named message.
 //
@@ -110,8 +110,8 @@ namespace SpiderCocoon
         // ---- tunables (metres, seconds) ----
         internal const int FullHP = 4;
         internal static float LidRadius = 0.8f;       // the lid is a disc this wide (radius), in the world (BurrowScale times the model's own when the model is used)
-        internal const float BurrowScale = 1.4f;      // the burrow model is drawn this much bigger than it was modelled (Matthew 15 Dec: big enough to look right grabbing and pulling a player)
-        internal const float FootSpan = 5f;        // the real model is sized to this foot span (Matthew 15 Dec: about 5 m; bunker spider 4.4, tarantula 6)
+        internal const float BurrowScale = 1.4f;      // the burrow model is drawn this much bigger than it was modelled (Militus 15 Dec: big enough to look right grabbing and pulling a player)
+        internal const float FootSpan = 5f;        // the real model is sized to this foot span (Militus 15 Dec: about 5 m; bunker spider 4.4, tarantula 6)
         internal const float BodyScale = 2.2f;        // the placeholder body, in the world, against the 1.9 m span it was drawn at: about 4.2 m across (target 5 m foot span)
         internal static float TouchBand = 0.45f;      // prey this far past the rim still touches it (a foot on the edge)
         internal static float TouchHeight = 1.6f;     // ... and not up on a ledge above it
@@ -123,7 +123,7 @@ namespace SpiderCocoon
         internal static float RetreatSecs = 1.4f;     // drawing back, the lid closing at the end
         internal static float RestSecs = 6f;          // before it will strike again
         internal static float HiddenDepth = 1.6f;     // how far under the ground the body sits (v6 burrow: its lid plug is thicker and reaches 0.22 m down at the scale it is drawn)
-        internal static float LidOpen = 105f, LidCracked = 0f;   // degrees: thrown wide, and shut flush (Matthew 16 Dec: no gap)
+        internal static float LidOpen = 105f, LidCracked = 0f;   // degrees: thrown wide, and shut flush (Militus 16 Dec: no gap)
         internal static float PeekOpen = 20f;         // degrees the lid lifts for a peek (TrapdoorPeek)
         internal static float PeekEase = 0.35f;       // seconds to lift it and to lower it again
         internal static float PeekNearBy = 8f;        // someone within this far of the lid's edge, but not on it, makes it peek now and then
@@ -263,7 +263,7 @@ namespace SpiderCocoon
                 oldBurrow = old; lidPivot = old.Lid;
                 LidRadius = TrapdoorBurrow.R0 * BurrowScale;   // (set before TouchBand: TripReach reads it)
                 LidOpen = TrapdoorBurrow.OpenAngle;
-                // v6: the feeler webs (out to TripReach from the middle) are the trigger; past its own reach the spider dashes out of the hole (Matthew 20 Dec)
+                // v6: the feeler webs (out to TripReach from the middle) are the trigger; past its own reach the spider dashes out of the hole (Militus 20 Dec)
                 TouchBand = BurrowModel.V6 ? TripReach - LidRadius : 0.6f * BurrowScale;
                 root.localScale = Vector3.one * BurrowScale;
                 if (BurrowModel.V6)   // TrapdoorSpiderTripLineMeters: the silk on the ground is drawn as long as the trigger reaches
@@ -381,7 +381,7 @@ namespace SpiderCocoon
             float roll = rattle < 0.45f ? Mathf.Sin(rattle * 70f) * 2.5f * (1f - rattle / 0.45f) : 0f;
             lidPivot.localRotation = Quaternion.Euler(-lid, 0f, roll);
             PlayEffects();
-            if (mapDot != null) mapDot.enabled = !isEnemyDead && phase != Phase.Hidden && phase != Phase.Peek;   // on the radar only while it is out of the burrow (Matthew 15 Dec)
+            if (mapDot != null) mapDot.enabled = !isEnemyDead && phase != Phase.Hidden && phase != Phase.Peek;   // on the radar only while it is out of the burrow (Militus 15 Dec)
 
             Vector3 flat = FlatStrike(); flat.Normalize();
             Quaternion face = Quaternion.LookRotation(flat, Vector3.up);
@@ -468,7 +468,7 @@ namespace SpiderCocoon
             if (phase == Phase.Pull) { grab = pose.JawPoint; grab.y -= 1.5f; }   // the catch hangs from its jaws on the way down (TrapdoorCatch)
             float wrapping = Time.time - wrapStarted;
             if (wrapping >= TrapdoorCatch.WrapSecs || isEnemyDead) wrapping = -1f;
-            // Matthew 19 Dec/20 Dec: the body rocks forward and back along its facing with each turn of the silk while it wraps (it used to hold still); eased in and out over the wrap
+            // Militus 19 Dec/20 Dec: the body rocks forward and back along its facing with each turn of the silk while it wraps (it used to hold still); eased in and out over the wrap
             Vector3 at = home + face * (Vector3.forward * dash); sway = Vector3.zero;
             // out of the hole it stands on the ground there (at most 1 m above or below the hole)
             RaycastHit groundHit;

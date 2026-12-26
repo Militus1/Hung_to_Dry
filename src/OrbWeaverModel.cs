@@ -213,7 +213,7 @@ namespace SpiderCocoon
         }
     }
 
-    // Feet on the web (Matthew, 15 Dec): each of the eight feet is put on the nearest web strand and eased there softly. The model is a rest-pose
+    // Feet on the web (Militus, 15 Dec): each of the eight feet is put on the nearest web strand and eased there softly. The model is a rest-pose
     // hierarchy, so this is a small IK: every frame the femur, shin and foot are set back to rest, then the toe is moved to its target. The
     // ankle moves by the same step as the toe (the foot keeps its rest angle), femur and shin reach it with a two-bone solve whose knee keeps
     // bending the way it does at rest, and the foot is turned to put its tip exactly on the target. Target = rest toe blended to the strand point.

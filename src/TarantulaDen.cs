@@ -91,11 +91,11 @@ namespace SpiderCocoon
             den = null; sitW = 0f;
         }
 
-        // Hotfix 1.23.1 (Matthew, 21 Dec 2026: "its hitbox can still be hit when it is inside the deep burrow"): only the model sinks
+        // Hotfix 1.23.1 (Militus, 21 Dec 2026: "its hitbox can still be hit when it is inside the deep burrow"): only the model sinks
         // down the tunnel, the hitbox ("Collision", a child of the body) stayed at the mouth, so shovels still landed. Every game: while
         // it is sunk the hitbox is off, and it comes back as it rises. [TASINK] hitbox in the log.
         private Collider hitbox; private bool hitboxOn = true;
-        // Matthew, 21 Dec 2026: "parts of the legs were still visible" down the tunnel. While it is well down every renderer of the spider
+        // Militus, 21 Dec 2026: "parts of the legs were still visible" down the tunnel. While it is well down every renderer of the spider
         // is off (purely visual, per game); the ones that were on come back as it rises.
         private bool concealed; private readonly System.Collections.Generic.List<Renderer> concealedR = new System.Collections.Generic.List<Renderer>();
         private void ConcealWhenDown()
@@ -142,7 +142,7 @@ namespace SpiderCocoon
             at -= MouthAxis * (SunkDepth * Mathf.SmoothStep(0f, 1f, sinkW));   // (a group at the burrow: down the tunnel, out of sight)
             at += MouthAxis * (ThreatOut * threatW);   // (standoff: forward, so its raised legs do not go up through the mound)
             // Flicking, it comes right out of the mouth and stands level in front of it: seated it is tipped up with its legs on the
-            // rim, and the flick could not be seen at all (Matthew, 14 Dec 2026: "no animation plays for the leg flick").
+            // rim, and the flick could not be seen at all (Militus, 14 Dec 2026: "no animation plays for the leg flick").
             float flick = legs != null ? legs.FlickW : 0f;
             Vector3 flat = MouthAxis; flat.y = 0f; flat.Normalize();
             Vector3 outAt = model.transform.position + flat * FlickOut; Quaternion outRot = model.transform.rotation;   // (as it stands on the ground, this frame)

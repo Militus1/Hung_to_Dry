@@ -5,16 +5,16 @@
 //   Our own exact damage: its DamagePlayer prefix turns every hit into wounds and scales the number (damage * Trauma * Rules.Hit). The venom's
 //     "drop to 5 health" hit (health - 5) would then leave the victim well above 5. Calls that must land exactly are made with Who.Ours set,
 //     which is the flag Injury Overhaul uses to skip its own prefix for its own hits.
-//   Crawl legs (Matthew, 21 Dec): in its crawl pose (Injured.Pose, run from Injured.LateUpdate on every game) it lays the root bone flat and poses
+//   Crawl legs (Militus, 21 Dec): in its crawl pose (Injured.Pose, run from Injured.LateUpdate on every game) it lays the root bone flat and poses
 //     the arms and head by hand, but never touches the legs, so the game's animator keeps playing the walk cycle on them. A postfix on Pose now
 //     drags both legs limp behind a crawling player who isn't being carried, after the animator and after its own pose, on every game but the
 //     crawler's own. On the crawler's own game the prone third-person model is not rendered at all (HideOwnBody).
-//   Bleeding in a cocoon (Matthew, 21 Dec): blood lost in a wrapped player's own OwnerTick is cut by CocoonBleedSlow (80% slower), so a hung
+//   Bleeding in a cocoon (Militus, 21 Dec): blood lost in a wrapped player's own OwnerTick is cut by CocoonBleedSlow (80% slower), so a hung
 //     player lasts long enough to be rescued. Done after its tick by putting back 80% of what that tick took; clotting, regen and the HUD are untouched.
-//   Bleeding out in a cocoon (Matthew, 21 Dec): its Hurt.Kill ends a bled-out player with an ordinary KillPlayer (and a body). For a player hung in
+//   Bleeding out in a cocoon (Militus, 21 Dec): its Hurt.Kill ends a bled-out player with an ordinary KillPlayer (and a body). For a player hung in
 //     their cocoon that would end the cocoon (RemoveDeadVictims tidies a wrapped victim who died by outside means); it now goes the DeadStayHanging
 //     way instead: the victim dies, no second body, and the cocoon stays hanging until it is cut open (Cocoon.DieHanging, as DormantDeath).
-//   Blood in a cocoon (Matthew, 21 Dec): its drips and splats (Injured.Bleeding, and the hit burst in Injured.PlayFx) come from the wounded
+//   Blood in a cocoon (Militus, 21 Dec): its drips and splats (Injured.Bleeding, and the hit burst in Injured.PlayFx) come from the wounded
 //     player's bones, which stand hidden where they were caught. Same rule as explosions and fire on a wrapped player: it counts where the cocoon
 //     is. A wrapped player's drips and splats now fall from the hanging cocoon (their stand-in's bodyParts[6]); hit bursts on the hidden body are dropped.
 // Nothing of Injury Overhaul is referenced by type: its classes are found through its plugin, so this costs nothing when it isn't installed.
@@ -312,7 +312,7 @@ namespace SpiderCocoon
         // The crawler's own camera sits 0.62 m above the floor, inside the prone third-person model. For the local player the game keeps
         // that model's first LOD shadows-only, so a prone body's shadow falls as a dark head-and-shoulders shape across the view (screenshot,
         // 21 Dec). Its shadow mode must not be set to Off for that: Off draws the mesh itself, and the crawler then looks out through their
-        // own suit and air tanks (Matthew, 22 Dec; confirmed by switching it off and on). While crawling, the model's renderers are not
+        // own suit and air tanks (Militus, 22 Dec; confirmed by switching it off and on). While crawling, the model's renderers are not
         // rendered at all on the crawler's own game (forceRenderingOff: no mesh, no shadow, and nothing the game sets each frame undoes
         // it); others still see the body.
         internal static readonly List<Renderer> OwnBodyHidden = new List<Renderer>();
@@ -361,7 +361,7 @@ namespace SpiderCocoon
                     && !(gamePoseProp != null && (bool)gamePoseProp.GetValue(__instance, null))
                     && (int)carrierOf.Invoke(null, new object[] { (int)indexProp.GetValue(__instance, null) }) < 0;   // carried: its own pose
                 if (GameNetworkManager.Instance != null && p == GameNetworkManager.Instance.localPlayerController)
-                { HideOwnBody(p, crawling); return; }   // the crawler can't see their own legs (Matthew): only the others' games pose them
+                { HideOwnBody(p, crawling); return; }   // the crawler can't see their own legs (Militus): only the others' games pose them
                 if (!crawling) { LegSims.Remove(id); return; }
 
                 bool fresh = !LegSims.TryGetValue(id, out LegSim sim);

@@ -1,4 +1,4 @@
-// A dead jumping spider and the floor (20 Dec, Matthew: "check all spiders have appropriate death poses that dont fall into the floor").
+// A dead jumping spider and the floor (20 Dec, Militus: "check all spiders have appropriate death poses that dont fall into the floor").
 // JumperFloor measures how far the lowest point of the skinned model (legs, fur layers, abdomen, palps) is from the floor straight under it.
 // JumperDeadWatch (stiff pose only) sets the model down on the floor after the death.
 using UnityEngine;

@@ -1,4 +1,4 @@
-// Burrows go on natural ground only (Matthew, 22 Dec 2026: a tarantula mound on the ship's catwalk). The game already
+// Burrows go on natural ground only (Militus, 22 Dec 2026: a tarantula mound on the ship's catwalk). The game already
 // tags walkable colliders for its footstep sounds; Unity Terrain counts whatever its tag is (Vow's and Adamance's are
 // "Untagged"). Anything else is taken as man-made (dump of all vanilla moons: Concrete, Catwalk, Aluminum, Wood, Carpet).
 using UnityEngine;

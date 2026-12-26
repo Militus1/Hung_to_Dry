@@ -1,6 +1,6 @@
 // The Ghost Girl (DressGirlAI) haunts one player and only picks another when that player is no longer controlled (dead). A wrapped
 // player is still alive, so she kept haunting them: staring at their hidden body, chasing it, flickering the lights and tripping the
-// breaker (she could not kill them: wrapped and freshly freed players are not targetable). Matthew's choice (6 Dec): she pauses while
+// breaker (she could not kill them: wrapped and freshly freed players are not targetable). Militus's choice (6 Dec): she pauses while
 // her player is wrapped and carries on haunting the same player once they are freed. Switching to someone else could be abused.
 // Her haunt runs on the haunted player's own game (the game hands her to them), so the pause runs there: any stare or chase in
 // progress ends the way the game itself ends one, and her haunt timer is held at 0 so she does not start a new one.

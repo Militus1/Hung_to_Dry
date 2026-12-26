@@ -1,4 +1,4 @@
-"""Release gate: compares a built release zip with release_manifest.json (what Matthew approved).
+"""Release gate: compares a built release zip with release_manifest.json (what Militus approved).
 
 Usage:
   gate.py check    --manifest release_manifest.json --zip Militus-Hung_to_Dry-X.Y.Z.zip
@@ -136,7 +136,7 @@ def check(manifest, files, binds=None, settings_text=None, report=None):
             r.fail(f"feature {f['id']}: status {f['status']!r} is not one of {STATUSES}")
 
     if not manifest.get("approved"):
-        r.fail("manifest is not approved (approved must be true, set when Matthew merges the manifest)")
+        r.fail("manifest is not approved (approved must be true, set when Militus merges the manifest)")
 
     # zip manifest.json matches the release version
     try:
