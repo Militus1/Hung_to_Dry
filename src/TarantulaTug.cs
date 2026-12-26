@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    // The last seconds in the burrow mouth: a tug of war over the victim's head (Matthew, 14 Dec 2026).
+    // The last seconds in the burrow mouth: a tug of war over the victim's head (Militus, 14 Dec 2026).
     // The victim's own game owns the grip (1 = in its fangs, 0 = torn free) and tells the host; a crewmate holding the key
     // on the body helps. The host decides: alone, a win only buys time (once); with help the spider lets go.
     internal static partial class TarantulaVenom

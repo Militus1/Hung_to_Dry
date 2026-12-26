@@ -300,7 +300,7 @@ namespace SpiderCocoon
         }
     }
 
-    // Creatures from other mods that the jumper hides from too (Matthew, 5 Dec: "make the jumper run from the other enemy types in
+    // Creatures from other mods that the jumper hides from too (Militus, 5 Dec: "make the jumper run from the other enemy types in
     // Wesley's mod"). Each one is known by the key DawnLib gives it (namespace:key, e.g. magicwesleysmod:snatcher), so a new variant
     // in a later version of those mods is covered without a change here. Wesley's variants use his own scripts or reuse the game's
     // (an Elder is a ForestGiantAI and is already hidden from by class name above).

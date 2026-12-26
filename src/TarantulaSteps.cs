@@ -1,4 +1,4 @@
-// The tarantula's footsteps: one sound as a foot comes down (Matthew, 14 Dec 2026: "it is eerily quiet when it moves").
+// The tarantula's footsteps: one sound as a foot comes down (Militus, 14 Dec 2026: "it is eerily quiet when it moves").
 // The bunker spider's own step clips, played deeper (TarantulaFootstepPitch, approved 7 Dec for the earlier tarantula).
 // Every game walks the legs itself, so every game hears its own steps: nothing is sent over the network.
 using UnityEngine;

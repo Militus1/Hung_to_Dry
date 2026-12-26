@@ -25,7 +25,7 @@ namespace SpiderCocoon
         private static readonly List<string> cardMats = new List<string>();   // every card material; each one's own colour multiplies the picture
         private static string cardFile; private static Texture2D cardTex;
         internal static float CardCut = 0.5f;
-        // Eyes that follow (Matthew, 7 Dec 2026: "darken the outer ring of the eyes and make the red parts move in sync together and track
+        // Eyes that follow (Militus, 7 Dec 2026: "darken the outer ring of the eyes and make the red parts move in sync together and track
         // their target"). The model's eyeballs are dark; tarantula_parts.txt gives each one's centre and radius ("eye cx cy cz r [fx fy
         // fz]", model space, optional facing). The game draws the red glowing part itself, a cap just above each ball's surface, and
         // turns all the caps about their own eye centres by the same angle toward the nearest crew member.
@@ -209,7 +209,7 @@ namespace SpiderCocoon
             return sor != null && sor.currentLevel != null && sor.currentLevel.levelIncludesSnowFootprints;
         }
         // Snowy moons: the hair strips are longer and a share of them is doubled by a copy turned round its own length, so the coat looks
-        // fuller and shaggier, not only more shell layers. Warm moons: nothing changes. (Matthew 15 Dec: "longer/denser hair cards on snow moons".)
+        // fuller and shaggier, not only more shell layers. Warm moons: nothing changes. (Militus 15 Dec: "longer/denser hair cards on snow moons".)
         private static void ColdCards(out float longer, out float extra)
         {
             longer = 1f; extra = 0f;
@@ -511,8 +511,8 @@ namespace SpiderCocoon
         }
 
         // World size of one model unit. Worked out from the model itself, so its feet are FeetAcross metres apart at their widest: "a
-        // little bigger than the vanilla bunker spider" (Matthew), whose resting feet are 4.4 m across (rig dump). 1.745 until it is loaded.
-        internal static float FeetAcross { get { return Mathf.Clamp(Plugin.TarantulaFeetAcross.Value, 3f, 9f); } }   // (a setting; 6 m, which Matthew chose on 7 Dec 2026 after finding 4.7 small)
+        // little bigger than the vanilla bunker spider" (Militus), whose resting feet are 4.4 m across (rig dump). 1.745 until it is loaded.
+        internal static float FeetAcross { get { return Mathf.Clamp(Plugin.TarantulaFeetAcross.Value, 3f, 9f); } }   // (a setting; 6 m, which Militus chose on 7 Dec 2026 after finding 4.7 small)
         internal static float WearScale
         {
             get
@@ -532,7 +532,7 @@ namespace SpiderCocoon
 
     // Turns the tarantula's red pupils together toward the nearest living crew member (looked for a few times a second; the same on
     // every game, nothing sent). With nobody near they ease back to straight ahead.
-    // The palps (the two short limbs by the fangs) keep moving (Matthew, 13 Dec 2026: "the palps on the tarantula are currently static"):
+    // The palps (the two short limbs by the fangs) keep moving (Militus, 13 Dec 2026: "the palps on the tarantula are currently static"):
     // each lifts and taps down again and sweeps a little from side to side, the two out of step, quicker while it walks. Their rest pose has
     // the tip forward and down, so they only ever lift from it. Every game does its own; a dead one is still.
     internal sealed class TarantulaPalps : MonoBehaviour
@@ -542,7 +542,7 @@ namespace SpiderCocoon
         internal static float TapStill = 1.7f, TapWalk = 0.8f; // seconds from one tap to the next, standing and walking
         private float clock, walking; private Vector3 last; private bool has; private EnemyAI owner; private float seed;
         // With a body in its grip (TarantulaAI) they stop tapping: each takes one side of the head and holds it there, following it as
-        // it is brought to the mouth, and pulls at it turn about while it feeds it in (Matthew, 14 Dec 2026).
+        // it is brought to the mouth, and pulls at it turn about while it feeds it in (Militus, 14 Dec 2026).
         internal Transform Grip; internal float Guiding;
         internal float Flare;                                   // 0..1: up and apart, in the display at a jumping spider (JumperTarantulaFight.cs)
         internal static float HeadHalf = 0.12f, Pull = 0.035f;   // model units: each tip this far to the side of the middle of the head; how far it pulls
@@ -610,7 +610,7 @@ namespace SpiderCocoon
         internal Transform Body; internal Transform[] Pupils; internal Quaternion[] Rest; internal Vector3 Mid;
         internal static float MaxTurn = 22f, SeeFar = 40f, Quick = 6f;
         private Quaternion turn = Quaternion.identity, want = Quaternion.identity; private float nextLook;
-        // Eyeshine (Matthew, 7 Dec 2026: "make the eyes light up when a torch hits them"): while a lit torch is on it, its eyes glow
+        // Eyeshine (Militus, 7 Dec 2026: "make the eyes light up when a torch hits them"): while a lit torch is on it, its eyes glow
         // FlashTimes as strong, in their own colour. Worked out on every game from the torches themselves (the same test as the dazzle),
         // nothing sent; set on this spider's own renderers, so the other tarantula's eyes are not lit with it.
         internal Renderer Skin; internal Material Glint;

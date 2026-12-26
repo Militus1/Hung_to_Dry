@@ -1,5 +1,5 @@
 // LethalMoose (scugkpandred, lethalmoose.bullmoose), 1.3.0 read 14 Dec 2026. Its bull moose picks players from its own list and its
-// ram hurts creatures, so (Matthew, 14 Dec):
+// ram hurts creatures, so (Militus, 14 Dec):
 //   - a wrapped, paralysed or just-freed player is not picked, chased or rammed (its four player checks go through Free);
 //   - a ridden moose's ram passes over the crew's named spider;
 //   - a jumper leaps out of the way of a ridden moose's ram, and of a wild moose charging its way (host).

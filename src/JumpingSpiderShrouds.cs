@@ -1,4 +1,4 @@
-// Vain shrouds (Matthew, 23 Dec): the medic never carries a player through them. Once grown, the game draws them as instances and keeps
+// Vain shrouds (Militus, 23 Dec): the medic never carries a player through them. Once grown, the game draws them as instances and keeps
 // where each one stands in MoldSpreadManager.grassInstancer.batchedPositions, cut ones taken out (generatedMold is emptied again after
 // growing, and moldContainer only holds colliders for the thick patches). They do not cut the nav mesh, so his way is checked against them here. His way crosses some: round
 // them by as many corners as it takes (ShroudSearch). No clean way: he stays and guards. Nor does he leap or set a patient down among them.

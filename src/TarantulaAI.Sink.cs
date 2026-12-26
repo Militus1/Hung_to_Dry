@@ -1,4 +1,4 @@
-// Sinking out of sight from a group (Matthew, 19 Dec 2026: "when multiple people approach it while its in the burrow, make it go further
+// Sinking out of sight from a group (Militus, 19 Dec 2026: "when multiple people approach it while its in the burrow, make it go further
 // down into the burrow, so noone will assume its broken"). A group it will not charge (TarantulaLonersOnly) used to leave it sitting in
 // the mouth doing nothing, which looked like a bug (a player reported it on March). Now, at home, when a group it can see or feel is
 // at its burrow, the owner sets Attack.Sink; every game lowers the body down the tunnel and brings it back when they have gone.

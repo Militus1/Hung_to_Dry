@@ -1,4 +1,4 @@
-// By day, footsteps wake it in its burrow (Matthew, 19 Dec 2026; a player circled one and it never reacted, because in the burrow only
+// By day, footsteps wake it in its burrow (Militus, 19 Dec 2026; a player circled one and it never reacted, because in the burrow only
 // the look-out cone, TarantulaSit.Watch, was running; the vibration sense only ran once it was already hunting). Same numbers as
 // Notices(): walking 1x, sprinting 2x, crouched 0.2x TarantulaFeelRange, a still player nothing, walls do not matter. The footsteps have to
 // go on FeltFor seconds, so one step past does not wake it. Groups it will not charge do not count (Fair). [TAFEEL] in the log.

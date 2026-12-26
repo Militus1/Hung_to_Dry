@@ -171,7 +171,7 @@ namespace SpiderCocoon
                 on = flat.magnitude < TouchStand + 0.5f;                       // up to it first
                 touchAim = touchW <= 0.01f ? tip : Vector3.Lerp(touchAim, tip, 1f - Mathf.Exp(-6f * Time.deltaTime));   // smoothed: the tip moves with the player's turning
                 legs.TouchTarget = touchAim;
-                legs.TouchLeft = model.transform.InverseTransformPoint(tip).x >= 0f;      // the leg on the far side from the hand (Matthew: switch the leg)
+                legs.TouchLeft = model.transform.InverseTransformPoint(tip).x >= 0f;      // the leg on the far side from the hand (Militus: switch the leg)
                 if (life != null) { life.Calm = true; life.Telling = tip.y - transform.position.y > TouchRearAbove; life.Reach = life.Telling; }     // up on its back legs for a hand too high
             }
             Vector3 puma; bool left;

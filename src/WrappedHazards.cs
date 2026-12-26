@@ -7,7 +7,7 @@
 // - explosions: Landmine.SpawnExplosion (mines, lightning, Old Bird rockets, ...) hits every player collider in range.
 // Drowning is simply ignored while wrapped. The Earth Leviathan and explosions are measured from the cocoon instead, the same
 // rule as the Old Bird's stomp (OldBirdStompWrapped.cs): what happens at the cocoon counts, what happens at the hidden body
-// does not (Matthew, 6 Dec: otherwise a wrapped player dies without knowing why while they still had time left).
+// does not (Militus, 6 Dec: otherwise a wrapped player dies without knowing why while they still had time left).
 using System;
 using System.Collections;
 using BepInEx.Configuration;

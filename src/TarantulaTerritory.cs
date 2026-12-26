@@ -1,4 +1,4 @@
-// Tarantula territory (Matthew, 14 Dec 2026: "make the bigger predators respect the tarantulas territory? Unless a player is running
+// Tarantula territory (Militus, 14 Dec 2026: "make the bigger predators respect the tarantulas territory? Unless a player is running
 // right through with them in tow"). Eyeless Dogs, Forest Keepers, Baboon Hawks and Feiopars (puma) that are not chasing keep out of a circle round
 // each live tarantula's burrow and walk round it. A chase goes straight through; a few seconds after it ends they leave again.
 // Every monster's wish to move goes through EnemyAI.DoAIInterval (agent.SetDestination(destination)), so one prefix there swaps the

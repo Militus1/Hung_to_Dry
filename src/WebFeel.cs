@@ -2,7 +2,7 @@
 // player's own body enters the web trigger (SandSpiderWebTrap.OnTriggerStay, local player only). Real orb/funnel spiders feel anything
 // that shakes the silk, so here the spider also feels footsteps NEAR its webs and other creatures blundering into them:
 //  - A player walking within WebFeelMeters of a web (sprinting 2x, crouched 0.2x, standing still nothing, walls do not matter because
-//    the silk is anchored in the wall and floor): ALERT only (Matthew, 23 Dec). A patrolling spider stops what it is doing, walks to that
+//    the silk is anchored in the wall and floor): ALERT only (Militus, 23 Dec). A patrolling spider stops what it is doing, walks to that
 //    web to look (Look below, up to LookSeconds, ends within 2.5 m of the web) and gets the existing web-alert speed burst on the way. No
 //    chase is started here: it only hunts the player if it then notices them in its usual way. Once a look ends (arrived, or LookSeconds
 //    ran out) the spider ignores that web for RestSeconds (45 s), players and creatures alike, so nobody can tether it to one web.

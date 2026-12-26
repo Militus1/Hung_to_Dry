@@ -1,4 +1,4 @@
-# Release gate: checks a release's zip against release_manifest.json (what Matthew approved).
+# Release gate: checks a release's zip against release_manifest.json (what Militus approved).
 # Called first by the Thunderstore and Nexus upload workflows; their upload jobs `need` this job,
 # so a failing gate uploads nothing. Can also be run by hand: Actions > Release gate > Run workflow, with a tag.
 # Rules and the manifest format: tools/release_gate/README.md.

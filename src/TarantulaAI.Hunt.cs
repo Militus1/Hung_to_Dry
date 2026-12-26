@@ -35,7 +35,7 @@ namespace SpiderCocoon
         private DeadBodyInfo attached;
         private Transform mouth;
 
-        // Eating them (Matthew, 13 Dec 2026): it has them by the head, a pedipalp on each side of it. For the last moments of the timer
+        // Eating them (Militus, 13 Dec 2026): it has them by the head, a pedipalp on each side of it. For the last moments of the timer
         // the pedipalps walk the head into its mouth, it dips over it and bites it off with a crunch; the game's own headless body is
         // what is left.
         internal static float ChompSeconds = 2.5f, ChewDip = 16f, SnapDip = 14f;   // seconds; degrees the front goes down, and more at the bite
@@ -44,7 +44,7 @@ namespace SpiderCocoon
         internal static Vector3 HoldAt = new Vector3(0f, 0.22f, 0.86f), BiteAt = new Vector3(0f, 0.24f, 0.52f);
         private float chewW, guideW, snappedAt = -10f;
         private static AudioClip crunch;
-        // The Thumper's roar as it breaks from its burrow after somebody and as it rears up to leap (Matthew, 14 Dec 2026). The owner
+        // The Thumper's roar as it breaks from its burrow after somebody and as it rears up to leap (Militus, 14 Dec 2026). The owner
         // counts them up and the count goes out with its movement, so every game plays the same one.
         private const float RoarGap = 4f, RoarHeardTo = 45f;     // not twice on top of itself; metres it carries
         private byte roarCount, roarHeard;
@@ -93,7 +93,7 @@ namespace SpiderCocoon
                 return;
             }
             hasGoal = false;
-            if (Retreating) { if (den != null) SinkFromGroup(); return; }   // (hotfix 1.23.1, Matthew 21 Dec: mending, it sinks down the tunnel out of sight and reach)
+            if (Retreating) { if (den != null) SinkFromGroup(); return; }   // (hotfix 1.23.1, Militus 21 Dec: mending, it sinks down the tunnel out of sight and reach)
             if (Time.time < coolUntil) return;
             if (StartStandoff()) return;
             if (!TarantulaHunt.Night() && den != null && SinkFromGroup()) return;
@@ -111,7 +111,7 @@ namespace SpiderCocoon
             Plugin.Log.LogInfo("[TAIHUNT] " + why + ": it leaves home to hunt.");
         }
 
-        // What it notices (Matthew, 15 Dec 2026: tarantulas see very poorly and rely on body hairs and vibrations).
+        // What it notices (Militus, 15 Dec 2026: tarantulas see very poorly and rely on body hairs and vibrations).
         // - Vibration, its main sense: footsteps felt through the ground out to TarantulaFeelRange (walk 1x, sprint 2x, crouch 0.2x,
         //   still 0). Walls do not matter.
         // - Voice: someone talking on the mic, out to TarantulaHearVoice, through walls.
@@ -263,7 +263,7 @@ namespace SpiderCocoon
             if (Dazzled()) return;
             if (best != target)
             {
-                ResetStalk();   // (no roar leaving the burrow any more: it hunts quietly, Matthew 16 Dec 2026)
+                ResetStalk();   // (no roar leaving the burrow any more: it hunts quietly, Militus 16 Dec 2026)
                 target = best;
                 if (best != null) Plugin.Log.LogInfo("[TAIHUNT] hunting player " + best.playerClientId + " (" + bd.ToString("0") + " m away).");
             }
@@ -367,7 +367,7 @@ namespace SpiderCocoon
                 pounceFrom = transform.position;
                 Vector3 to = target.transform.position - pounceFrom; to.y = 0f;
                 float far = to.magnitude; Vector3 dir = far > 0.01f ? to / far : transform.forward;
-                // Never a dive at point blank (Matthew, 14 Dec 2026): already near enough to pin them, it strikes from where it stands.
+                // Never a dive at point blank (Militus, 14 Dec 2026): already near enough to pin them, it strikes from where it stands.
                 bool reachIn = target.isInHangarShipRoom && !boarded;   // a player in the ship, and it is not: it reaches in from the ramp
                 if (!reachIn && far <= TarantulaHunt.PinRange) { Plugin.Log.LogInfo("[TAIHUNT] no leap, player " + target.playerClientId + " is at point blank (" + far.ToString("0.0") + " m)."); Stats.CloseBite(); Bite(target); return; }
                 pounceTo = reachIn ? pounceFrom + dir * Mathf.Min(1.2f, far) : target.transform.position - dir * (0.9f * TarantulaHunt.K);

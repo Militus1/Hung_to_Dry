@@ -18,7 +18,7 @@ namespace SpiderCocoon
     internal static partial class TarantulaVenom
     {
         private const float StaggerSeconds = 4f;
-        // How long it holds them at the burrow mouth before it eats them (Matthew, 16 Dec 2026): 60 s with company, 30 s when the player is
+        // How long it holds them at the burrow mouth before it eats them (Militus, 16 Dec 2026): 60 s with company, 30 s when the player is
         // alone in the game, so a solo player is not left waiting for ages. Both are settings.
         private static float BurrowSeconds
         {
@@ -192,7 +192,7 @@ namespace SpiderCocoon
             }
         }
 
-        // The bunker spider's own bite, heard from where they are (Matthew, 14 Dec 2026).
+        // The bunker spider's own bite, heard from where they are (Militus, 14 Dec 2026).
         private static AudioClip biteClip;
         private static void BiteSound(PlayerControllerB p)
         {
@@ -378,7 +378,7 @@ namespace SpiderCocoon
             int id = (int)victim.playerClientId;
             int epoch = VenomEpoch;
             CocoonState now;
-            float clear = 0f; // 1 = the red and the blur are off: the last seconds, so they see what is coming (Matthew, 14 Dec 2026)
+            float clear = 0f; // 1 = the red and the blur are off: the last seconds, so they see what is coming (Militus, 14 Dec 2026)
             for (float t = 0f; Active.TryGetValue(id, out now) && now == mine && !victim.isPlayerDead; t += Time.deltaTime)
             {
                 ApplyVenomLook(victim, t < 8f ? 1f : 0.4f);

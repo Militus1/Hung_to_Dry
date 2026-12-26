@@ -1,4 +1,4 @@
-// What a cocoon leaves behind (Matthew, 12 Dec): somebody cut free, alive or dead, wears their own suit with patches of web still
+// What a cocoon leaves behind (Militus, 12 Dec): somebody cut free, alive or dead, wears their own suit with patches of web still
 // clinging to it, which thin out and are gone after a minute. The patches are a second material drawn over the same mesh, so they
 // sit exactly on any suit, a custom model too (on a model made of several parts only its last part gets them). Purely visual: every
 // game adds its own when it sees the release, so nothing has to be sent.

@@ -6,7 +6,7 @@ namespace SpiderCocoon
 {
     // On the plain ship there is hardly a corner for a hammock, so the named jumper webs himself a den under the lever desk instead: a funnel
     // web across the front with a round way in, a dark silk tunnel behind it, and the bits he finds outside round it, built up over the moons
-    // (Matthew, 12 Dec 2026). With 2 Story Ship or Wider Ship there are corners to choose from, and he hangs the hammock (JumpingSpiderHammock.cs).
+    // (Militus, 12 Dec 2026). With 2 Story Ship or Wider Ship there are corners to choose from, and he hangs the hammock (JumpingSpiderHammock.cs).
     internal static partial class SpiderHammock
     {
         private const float DenFront = 0.5f;        // the entrance, this far in front of his spot
@@ -55,7 +55,7 @@ namespace SpiderCocoon
         // how much of the den there is to be: it takes him as many moons as the hammock takes to think of
         private static float DenSoFar(int moons) { return Mathf.Clamp01((float)moons / Mathf.Max(1, AfterMoons.Value)); }
 
-        // A funnel web (Matthew's photo): a thick mat of silk across the desk's opening that flares into a round way in and narrows back into
+        // A funnel web (Militus's photo): a thick mat of silk across the desk's opening that flares into a round way in and narrows back into
         // a dark tunnel, loose strands over the mat, and dry leaves and grass round it.
         private static void DrawDen(Material silk, float grown, bool shut)
         {

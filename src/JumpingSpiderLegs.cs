@@ -126,7 +126,7 @@ namespace SpiderCocoon
                 Vector3 own = Carrier.InverseTransformPoint(p); own.y = FlatFloor.Value;
                 return Carrier.TransformPoint(own) + up * (0.03f * scale);
             }
-            // each leg feels for the ground on its own: walls in the way, low roofs, drops (LegGround; Matthew, 7 Dec 2026)
+            // each leg feels for the ground on its own: walls in the way, low roofs, drops (LegGround; Militus, 7 Dec 2026)
             if (l != null && l.Coxa != null) return LegGround.Plant(l.Coxa.position, p, up, scale, model.position);
             RaycastHit h;
             int mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0;

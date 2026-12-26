@@ -55,7 +55,7 @@ namespace SpiderCocoon
         internal bool Loaf;                                    // loafing in the hammock: legs folded in against it, body still (JumpingSpiderHammock.cs)
         internal static float LoafLow = 0.16f;                 // how much lower it sits (model units)
         private float loafW;
-        // the palp touch (Matthew, 16 Dec 2026: "bob will occasionally touch the tips of his palps together"): while it sits idle, now and
+        // the palp touch (Militus, 16 Dec 2026: "bob will occasionally touch the tips of his palps together"): while it sits idle, now and
         // then the two pedipalps swing in until their tips meet, part a little twice and meet again. It is timed from the server's clock and
         // the network id, so every game sees the same touch at the same moment. One in each TouchEvery seconds, 0.5 to 1.5 of that apart.
         internal static float TouchEvery = 30f, TouchFor = 1.8f;
@@ -65,7 +65,7 @@ namespace SpiderCocoon
         internal bool Sad;                                     // missing its favourite crewmate: low, nose down, tail down, pedipalps and front legs tucked (JumpingSpiderFavourite.cs)
         internal static float SadDroop = 14f, SadLow = 0.12f, SadTail = 18f;   // degrees nose down, how much lower (model units), degrees tail down
         private float sadW;
-        // idle glances (Matthew, 17 Dec 2026, from a real jumping spider video: it looks about at random, the body twisting to face what it looks at, little
+        // idle glances (Militus, 17 Dec 2026, from a real jumping spider video: it looks about at random, the body twisting to face what it looks at, little
         // pedipalp twitches). While it sits idle, every GlanceEvery seconds it picks something to look at: a crewmate close by, a direction off to one side,
         // or straight ahead (or it keeps its last look); the body twists over its planted feet (the hips swing) and the tail counter-turns. The pick comes from the server's clock, the
         // network id and the crew list, so every game sees the same glance (nothing is sent). Twitches work the same way.

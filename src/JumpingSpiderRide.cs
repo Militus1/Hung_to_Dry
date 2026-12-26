@@ -119,7 +119,7 @@ namespace SpiderCocoon
             }
         }
 
-        // ---- The waist tow (the other look, for Matthew to choose from) ----
+        // ---- The waist tow (the other look, for Militus to choose from) ----
         // A web round their waist and a taut strand to him. They lie behind him and come along the very way he went (his trail), on
         // the floor, so they never cut a corner or leave the ground.
         internal static bool Tow;                                       // test switch: set on every game
@@ -272,7 +272,7 @@ namespace SpiderCocoon
             boardStep = 0; boardAloft = false; LeaveGround();
             agent.enabled = false;
             leapFrom = from; leapTo = to;
-            float len = Vector3.Distance(from, to);          // a plain leap, however far down: no parachute with a patient (Matthew)
+            float len = Vector3.Distance(from, to);          // a plain leap, however far down: no parachute with a patient (Militus)
             leapDur = Mathf.Clamp(len / 6f, 0.55f, 1.3f); leapArc = 0.6f + 0.09f * len;
             SetMood(Mood.Hop);
             Plugin.Log.LogInfo("[HTD-RIDE] " + SpiderPet.Name + " leaps from " + from.ToString("F1") + " to " + to.ToString("F1") + " with them on his head.");
@@ -300,7 +300,7 @@ namespace SpiderCocoon
             medicCarryAt = Time.time; medicBestAt = Time.time; medicBest = float.MaxValue;
         }
 
-        // ---- straight up into the ship with them (Matthew, 22 Dec) ----
+        // ---- straight up into the ship with them (Militus, 22 Dec) ----
         // From the ground behind the railing in front of the doors: over it on to the catwalk, a hop in through the doors, set them down,
         // and back out the same way. (The nav mesh does not reach the ship's floor, so these are plain flights.) Doors shut: they are put
         // down on the catwalk. No clear way, on any ship: the ordinary set-down beside the ship.
@@ -344,7 +344,7 @@ namespace SpiderCocoon
         }
         private Vector3 boardIn, boardWalk, boardGround, boardRail; private float boardTop, boardAt = -99f; private bool boardOk;
 
-        // Coming from behind (Matthew, 22 Dec: "from the back"): up the back of the hull on to the roof, across it, and down on to the
+        // Coming from behind (Militus, 22 Dec: "from the back"): up the back of the hull on to the roof, across it, and down on to the
         // catwalk. The roof is found as the roof lookout finds it (JumpingSpiderRoof.cs); no such way: round on the ground to the front.
         private bool boardBack; private float boardOver; private Vector3 boardRoof, boardBrow, boardEdge;
 
@@ -354,7 +354,7 @@ namespace SpiderCocoon
             Vector3 outward = door - mid; outward.y = 0f; outward.Normalize();
             if (Vector3.Dot(transform.position - mid, outward) >= 0f) return false;             // on the doors' side already
             // the back edge of the roof: down from high up, walking back from the middle of the ship, the last flat piece of ship well
-            // above the deck (the hull's back is a sheer wall with nothing to stop on: one leap, Matthew, 22 Dec)
+            // above the deck (the hull's back is a sheer wall with nothing to stop on: one leap, Militus, 22 Dec)
             RaycastHit roof; bool top = false; Vector3 edge = Vector3.zero;
             for (float back = 0f; back < 10f; back += 0.25f)
                 if (RoofUnder(new Vector3(mid.x, boardWalk.y + 18f, mid.z) - outward * back, 16f, out roof)) { edge = roof.point; top = true; }

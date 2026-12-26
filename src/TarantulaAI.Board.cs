@@ -5,7 +5,7 @@ using UnityEngine.AI;
 
 namespace SpiderCocoon
 {
-    // Coming aboard (Matthew, 18 Dec 2026: "can we make it climb up the railing and into the ship?"). With the ship's doors open and a
+    // Coming aboard (Militus, 18 Dec 2026: "can we make it climb up the railing and into the ship?"). With the ship's doors open and a
     // lone player inside, the tarantula runs to the ground under the back railing (the stowaway's own route, Stowaway.Route), leaps
     // over the railing on to the catwalk, walks in over the ship's floor grid (ShipWalk, the same walking the stowaway uses) and goes
     // for them like on the moon. Whatever it catches it carries back out the same way, over the railing, before it heads home.
@@ -107,7 +107,7 @@ namespace SpiderCocoon
             Plugin.Log.LogInfo("[TAIBOARD] " + why + ": it goes back out over the railing" + (carrying ? " with player " + carriedId : "") + ".");
         }
 
-        // Aboard with someone in its mouth and the named spider there (Matthew, 23 Dec, Bob steps in): he rears up where he is, it
+        // Aboard with someone in its mouth and the named spider there (Militus, 23 Dec, Bob steps in): he rears up where he is, it
         // lets them go and backs out the way it came. There is no fight aboard: that needs a nav mesh.
         private float bRearedAt = -1f;
         private const float BoardRearTime = 0.8f;

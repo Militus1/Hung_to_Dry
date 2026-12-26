@@ -57,7 +57,7 @@ namespace SpiderCocoon
             CocoonRunner.Run(FreeIfKilled((int)victim.playerClientId, st, spider));
         }
 
-        // Host: the spider is killed before it has its catch underground, so they go free (Matthew 23 Dec 2026). The host's release
+        // Host: the spider is killed before it has its catch underground, so they go free (Militus 23 Dec 2026). The host's release
         // reaches every game, and the drag there stops with the cocoon. Once buried it is the ordinary dig-out.
         private static IEnumerator FreeIfKilled(int id, CocoonState st, TrapdoorSpiderAI spider)
         {

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    // Badly hurt, it clears a space to get away (Matthew, 14 Dec 2026): the front legs come in level in front of it, then flick
+    // Badly hurt, it clears a space to get away (Militus, 14 Dec 2026): the front legs come in level in front of it, then flick
     // out, and whoever they catch is sent flying (TarantulaFlick.cs). Once as it turns to flee, and again while it is mending if
     // somebody gets in front of it.
     public partial class TarantulaAI
@@ -14,7 +14,7 @@ namespace SpiderCocoon
         private const float FlickOut = 2.8f, FlickOutReach = 1.5f;     // m: how far out of its burrow it comes to flick, and the reach that adds
         private static float FlickReach { get { return 3.1f * TarantulaHunt.K; } }         // about 4 m at 6 m across
 
-        // The body behind it (Matthew, 14 Dec 2026: "needs to put more weight behind it"): it sits back, nose up, as the legs curl in,
+        // The body behind it (Militus, 14 Dec 2026: "needs to put more weight behind it"): it sits back, nose up, as the legs curl in,
         // then lurches forward as they are let loose. Its feet stay planted.
         private const float LeanBack = 11f, LeanIn = 9f, SitBack = 0.45f, Lurch = 0.8f;      // degrees nose up, nose down; m back, m forward
         private float flickPitch, flickPush;

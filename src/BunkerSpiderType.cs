@@ -63,9 +63,9 @@ namespace SpiderCocoon
 
     // Another mod's bunker spider variant (a creature of its own that reuses the game's SandSpiderAI, such as Wesley's Infected
     // Bunker Spider or Boom Variants' Wangerd): by default Hung to Dry leaves it exactly as the game and that mod made it. No cocoons,
-    // venom, web pull, ceiling or trapdoor ambush, stalking, fading or any other change of ours. Matthew, 5 Dec: "an infected spider
+    // venom, web pull, ceiling or trapdoor ambush, stalking, fading or any other change of ours. Militus, 5 Dec: "an infected spider
     // would lose most of its hunting drive and motor functions and only be driven by a need to attack things". With the
-    // BehaviouralOverride setting on (Matthew, 6 Dec, after seeing how many variant mods there are) no spider counts as plain,
+    // BehaviouralOverride setting on (Militus, 6 Dec, after seeing how many variant mods there are) no spider counts as plain,
     // so every one of our spider changes applies to them too. Spiders with their own AI class (Boom's VelvetAI family) are not a
     // SandSpiderAI and are never touched either way.
     internal static class PlainSpider

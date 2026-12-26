@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace SpiderCocoon
 {
-    // The tarantula's open burrow (Matthew, 7 Dec 2026): a rocky mound with a raised round rim and no lid. The spider sits in the mouth
+    // The tarantula's open burrow (Militus, 7 Dec 2026): a rocky mound with a raised round rim and no lid. The spider sits in the mouth
     // with its front legs over the rim; a player it sees in front of the mouth brings it charging out.
     // The mound itself comes from the model thread's files (tarantula_burrow.obj / .txt / .png next to the mod): metres at final size,
     // origin on the ground under the middle of the mouth, +z the way the mouth faces, x negated in the OBJ like the spider's.
@@ -174,7 +174,7 @@ namespace SpiderCocoon
                 r.shadowCastingMode = kv.Key == "Tunnel" ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
                 if (layers != 0u) r.renderingLayerMask = layers;
                 // solid: players walk into and over it, and the spiders' feet find it (LegGround). The Tunnel (the inside of the mouth) too
-                // since 13 Dec 2026: players walked straight through it (Matthew). A one-sided mesh collider blocks only from its front face, and the
+                // since 13 Dec 2026: players walked straight through it (Militus). A one-sided mesh collider blocks only from its front face, and the
                 // tunnel's faces look inward, so a player in the tunnel meets its walls; the mouth itself stays open. The spiders move on the
                 // navmesh, not by colliding, and a carried victim is placed by script, so neither is held up by it.
                 g.layer = 8;   // Room
@@ -188,10 +188,10 @@ namespace SpiderCocoon
             if (layers != 0u) fr.renderingLayerMask = layers;
         }
 
-        // The mouth needs open ground in front of it (Matthew, 7 Dec 2026): room to see, charge out, rear up and leap. MinFront metres
+        // The mouth needs open ground in front of it (Militus, 7 Dec 2026): room to see, charge out, rear up and leap. MinFront metres
         // straight out must be clear for something as wide as the spider's body (it leaps from 7.7 m at this size, after a run-up), and
         // the ground has to carry on out there (no drop, no bank). A spot with no such direction is not used for a burrow.
-        internal const float MinFront = 10f, LookFront = 25f;   // (Matthew agreed 10 m, and the most open way is preferred)
+        internal const float MinFront = 10f, LookFront = 25f;   // (Militus agreed 10 m, and the most open way is preferred)
         private static float Front(Vector3 at, Vector3 d)
         {
             int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
@@ -250,10 +250,10 @@ namespace SpiderCocoon
         internal const float SeeFar = 20f;           // how far it sees from the mouth
         internal const float SeeHalfAngle = 35f;     // half the width of what it sees, to each side of straight ahead
         internal const float FeelNear = 3.5f;        // anyone this close to the mouth it notices whichever way they come
-        // It does not charge at first sight (Matthew, 13 Dec 2026): its alert fills while it can see someone, faster the closer they
+        // It does not charge at first sight (Militus, 13 Dec 2026): its alert fills while it can see someone, faster the closer they
         // are, and it charges when full. Seconds to fill: FillNear at FeelNear or closer, FillFar at SeeFar, in between by distance.
         internal const float FillNear = 1f, FillFar = 10f;
-        // Crouched it takes this many times as long (Matthew, 13 Dec). It has to beat the 1.5 times longer a crouched walk past takes.
+        // Crouched it takes this many times as long (Militus, 13 Dec). It has to beat the 1.5 times longer a crouched walk past takes.
         internal const float CrouchSlow = 2.5f;
         internal const float CalmTime = 3f;          // seconds for a full alert to drain once it can see nobody
         internal const float Leash = 35f;            // a day charge: it does not chase further than this from its burrow

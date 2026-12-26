@@ -1,4 +1,4 @@
-// The orb weaver (Matthew, 15 Dec 2026: "an orb weaver that likes to spin its web in high ceiling rooms and waits to snatch up anyone
+// The orb weaver (Militus, 15 Dec 2026: "an orb weaver that likes to spin its web in high ceiling rooms and waits to snatch up anyone
 // not paying attention"). An enemy class of its own (no bunker spider underneath), modelled on TrapdoorSpiderAI: LethalLib prefab with
 // rarity 0 (the host places one at the hub of every web, OrbWebs.PlaceAll -> OrbWeaverEntity.SpawnAll), its own state sync by named message.
 //
@@ -234,7 +234,7 @@ namespace SpiderCocoon
     {
         // ---- tunables (metres, seconds) ----
         internal const int FullHP = 4;
-        internal const float FootSpan = 3f;          // Matthew's brief: about 3 m span
+        internal const float FootSpan = 3f;          // Militus's brief: about 3 m span
         internal const float HangHip = 2.0f;         // the cocoon's hip hangs this high over the floor the victim stood on (head and feet fold round it: top about 2.5 m)
         internal const float TipUp = 1.3f;           // where the dropping spider's body meets the prey (chest height)
         internal const float RunSpeed = 5f, SpinSecs = 0.8f, DescendSpeed = 3f, LungeSecs = 0.4f, LungeRange = 3f, HoistSecs = 5.0f, RetractSecs = 2.2f, ReturnSecs = 1.4f, FleeSecs = 0.5f, BackSecs = 3.0f;
@@ -286,7 +286,7 @@ namespace SpiderCocoon
                 MeshFilter mf = abdomen.GetComponent<MeshFilter>();
                 if (mf != null && mf.sharedMesh != null)
                 {
-                    // The tip, not the box or an average: the single rearmost vertex is the pointed end of the abdomen where the silk really leaves (Matthew 16 Dec: the average sat too low and to the right).
+                    // The tip, not the box or an average: the single rearmost vertex is the pointed end of the abdomen where the silk really leaves (Militus 16 Dec: the average sat too low and to the right).
                     Mesh m = mf.sharedMesh; Bounds b = m.bounds; Vector3 tip = new Vector3(b.center.x, b.center.y, b.min.z);
                     float zMin = float.MaxValue; foreach (Vector3 v in m.vertices) if (v.z < zMin) { zMin = v.z; tip = v; }
                     spinnerLocal = tip;
@@ -467,7 +467,7 @@ namespace SpiderCocoon
             }
         }
 
-        // How the spider is turned. It clings to the UNDERSIDE of the sheet (Matthew, 15 Dec): upside down, back to the floor, legs up on the
+        // How the spider is turned. It clings to the UNDERSIDE of the sheet (Militus, 15 Dec): upside down, back to the floor, legs up on the
         // silk, walking along the sheet with its head the way it goes. On the silk line it hangs head down (dropping) or head up (climbing back).
         private Quaternion WebPose(OrbWeb w, float t)
         {
@@ -485,7 +485,7 @@ namespace SpiderCocoon
                     return Quaternion.LookRotation(dir.sqrMagnitude > 0.01f ? dir.normalized : way, Vector3.up);
                 case Phase.Hold: case Phase.Wrap: return Quaternion.LookRotation(Vector3.down, way);
                 case Phase.Hoist: case Phase.Retract: case Phase.Back:
-                    // Back up the line it keeps the pose it came down in (head down, rear first, facing the floor): no flip to face the ceiling (Matthew, 19 Dec).
+                    // Back up the line it keeps the pose it came down in (head down, rear first, facing the floor): no flip to face the ceiling (Militus, 19 Dec).
                     // Only for the last half second it eases round to the underside-of-the-sheet pose it walks off in (Return).
                     float climbSecs = BackSecs;
                     if (phase == Phase.Hoist) climbSecs = HoistSecs;
@@ -589,7 +589,7 @@ namespace SpiderCocoon
         {
             if (seq == fxSeq) return;
             fxSeq = seq;
-            if (phase != Phase.Lunge && phase != Phase.Hoist && phase != Phase.Wrap) return;   // the bite is heard at the lunge, not when it sets off down the line (Matthew, 19 Dec)
+            if (phase != Phase.Lunge && phase != Phase.Hoist && phase != Phase.Wrap) return;   // the bite is heard at the lunge, not when it sets off down the line (Militus, 19 Dec)
             try
             {
                 if (!clipsLooked)
@@ -635,7 +635,7 @@ namespace SpiderCocoon
         }
 
         // Can the spider get down to this player? A linecast from the sheet straight above them (just under it) to their head must not hit the building:
-        // a catwalk, balcony or ceiling piece in between means they are not reachable from here (Matthew, 18 Dec).
+        // a catwalk, balcony or ceiling piece in between means they are not reachable from here (Militus, 18 Dec).
         private static bool Reachable(OrbWeb w, PlayerControllerB p)
         {
             Vector3 head = p.gameplayCamera != null ? p.gameplayCamera.transform.position : p.transform.position + Vector3.up * 1.6f;
@@ -1023,7 +1023,7 @@ namespace SpiderCocoon
             if (Alive(id, st) && body != null && !swapped) TrapdoorCatch.Wrap(body);
 
             // The climb: the spider carries the cocoon clasped to its belly, head up, up its own line to the sheet (the cocoon is turned flat for the last
-            // second) and leaves it stuck to the underside of the web with no line (Matthew, 19 Dec).
+            // second) and leaves it stuck to the underside of the web with no line (Militus, 19 Dec).
             from = a.position;
             // Where on the sheet it sticks: above the victim, but never on top of the spider's own resting place at the hub.
             Vector3 sheetSpot = rim;

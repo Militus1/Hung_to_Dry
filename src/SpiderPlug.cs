@@ -1,5 +1,5 @@
 // A jumping spider that Injury Overhaul has left bleeding lays a patch of webbing over the wound once it is left alone, and the
-// bleeding stops. Jumpers only (Matthew, 23 Dec: they are the clever ones); the other spiders bleed on. What it has already lost
+// bleeding stops. Jumpers only (Militus, 23 Dec: they are the clever ones); the other spiders bleed on. What it has already lost
 // stays lost. Only there with Injury Overhaul's monster wounds (BeastBleedCompat.cs hands us its classes); with "Monsters bleed" at
 // 0 there are no wounds, so nothing happens. The host decides; every game then closes its own copy of the wounds and shows the patch.
 //   Its wounds are InjuryOverhaul.BeastWounds on the monster: a list "cuts", each with what is still to drain (Left) and where it is

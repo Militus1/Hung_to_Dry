@@ -1,4 +1,4 @@
-// Where should the ogre-faced spider wait next? (Matthew 20 Dec: "probability fields ... to have the chance of a successful ambush")
+// Where should the ogre-faced spider wait next? (Militus 20 Dec: "probability fields ... to have the chance of a successful ambush")
 // A host-only footfall field: a coarse grid of 2 m cells over the facility; a cell gains 1 point for every second a player stands in it and
 // the whole field fades over a few minutes. Every hiding spot is scored from the heat under it plus a small prior (doorways, near an
 // entrance early in the day) times a darkness factor and a recent-trouble penalty, and the next spot is picked in proportion to its score.

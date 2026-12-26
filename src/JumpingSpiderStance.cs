@@ -1,4 +1,4 @@
-// The jumping spider's body carried on its feet (Matthew, 7 Dec 2026: procedural walking, after the article on the Unity spider whose
+// The jumping spider's body carried on its feet (Militus, 7 Dec 2026: procedural walking, after the article on the Unity spider whose
 // body height and tilt come from where its feet are). Before this the body was always held level at the height the navigation put it,
 // so on a slope or a step the uphill legs folded up and the downhill ones stretched. Now, standing or walking on the ground, the model
 // is tipped to the plane its eight feet are on (front pairs against back pairs, left feet against right feet) and raised or lowered to

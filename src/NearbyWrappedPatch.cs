@@ -1,7 +1,7 @@
 // A wrapped player is still alive and controlled, and their real body stands hidden near the cocoon. Several of the game's monsters
 // loop over every player and ask "is this one controlled (and alive)?" to decide whether someone is about, without going through
 // the targeting checks the mod already patches (PlayerIsTargetable, GetClosestPlayer, CheckLineOfSightForPlayer). In these loops a
-// wrapped player now counts as not there (Matthew, 6 Dec):
+// wrapped player now counts as not there (Militus, 6 Dec):
 //   Kidnapper fox (BushWolfEnemy.Update): a hidden body "looking at" the fox no longer counts as being watched by a player.
 //   Jester (JesterAI.Update): a wrapped player inside no longer stops the Jester winding down when nobody else is inside.
 //   Masked (MaskedPlayerEnemy.DoAIInterval): a wrapped player inside no longer keeps a Masked inside when nobody else is.

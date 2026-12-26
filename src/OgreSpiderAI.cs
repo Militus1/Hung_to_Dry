@@ -115,12 +115,12 @@ namespace SpiderCocoon
         internal static float HitRadius = 1.3f;         // at the end of the lunge the net takes whoever is still this close under it
         internal const float NetRestClear = 2.2f;         // at rest the net hangs this high above the floor: a walker passes under it
         internal const float MaxRestLen = 1.3f;
-        internal const float BodyScale = 1f;                 // Matthew 20 Dec: tried 0.7, he took it back (it only looked big up close)
+        internal const float BodyScale = 1f;                 // Militus 20 Dec: tried 0.7, he took it back (it only looked big up close)
         internal const float NetBelowBody = 0.95f * BodyScale;        // the net hangs about this far under the body's middle with the legs spread
         internal const float NetOverHead = 1.7f;          // a lunge puts the net this high above the victim's feet (just over the head)
         internal const float BodyBelowAnchor = 0.2f * BodyScale;      // the model's body origin hangs this far below the line's end
         internal static float FloorBelow = 5.8f;        // players further below the anchor than this are on another floor
-        // it hangs at one spot, then roams along the ceiling to another doorway top or dark corner to ambush from (no home web, Matthew 20 Dec)
+        // it hangs at one spot, then roams along the ceiling to another doorway top or dark corner to ambush from (no home web, Militus 20 Dec)
         internal static float StayNestMin = 25f, StayNestMax = 50f;     // seconds before it tries again when there was nowhere to go
         internal static float StayHideMin = 45f, StayHideMax = 90f;     // seconds at a spot before it moves on
         internal static float RoamSpeed = 2.5f;                         // m/s along the ceiling
@@ -325,7 +325,7 @@ namespace SpiderCocoon
         {
             if (!roaming) return;
             roaming = false;
-            // no home web (Matthew 20 Dec): wherever it stops becomes where it hangs
+            // no home web (Militus 20 Dec): wherever it stops becomes where it hangs
             anchor = roamTo; atNest = true; nestPos = anchor; nestYaw = roamYawTo;
             transform.position = anchor; transform.rotation = Quaternion.Euler(0f, roamYawTo, 0f);
             serverPosition = anchor;   // the game pulls a non-owner's spider back to serverPosition every frame
@@ -539,7 +539,7 @@ namespace SpiderCocoon
                 default: drop = Mathf.MoveTowards(drop, 0f, Time.deltaTime * 2f); break;
             }
             // waiting and crawling it clings flat to the ceiling (cling 1) with its line drawn in; for an attack it peels off, lets the line out
-            // and drops head down; after a fall-back it climbs back up the line to the ceiling (Matthew 20 Dec: hanging was too easy to spot)
+            // and drops head down; after a fall-back it climbs back up the line to the ceiling (Militus 20 Dec: hanging was too easy to spot)
             float cl = 1f; bool lineOut = false;
             switch (state)
             {
@@ -559,7 +559,7 @@ namespace SpiderCocoon
             float spread = 0f, shimmer = 0f;
             if (state == OgreState.Tell) { spread = Mathf.Clamp01(t / 0.4f); shimmer = 1f; }
             else if (state == OgreState.Lunge) spread = 1f;
-            // it turns to face the player it is aiming at, before and during the drop (Matthew 20 Dec), and turns back to its resting way after
+            // it turns to face the player it is aiming at, before and during the drop (Militus 20 Dec), and turns back to its resting way after
             if (state != OgreState.Roam && !isEnemyDead)
             {
                 float want = atNest ? nestYaw : transform.eulerAngles.y;

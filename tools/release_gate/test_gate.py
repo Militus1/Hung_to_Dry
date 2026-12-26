@@ -72,7 +72,7 @@ class GateTests(unittest.TestCase):
         m = manifest()
         m["previous_zip_bytes"] = 100
         self.assertTrue(any("over the +10% budget" in f for f in run(m).fails))
-        m["budget_exception"] = "new spider approved by Matthew"
+        m["budget_exception"] = "new spider approved by Militus"
         self.assertFalse(any("budget" in f for f in run(m).fails))
 
     def test_config_default_change_and_new_key_fail(self):

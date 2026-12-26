@@ -1,4 +1,4 @@
-// The burrowing tarantula (Matthew, 6 Dec 2026): it takes the trapdoor spider's place. Outdoor bunker spiders then only stalk or
+// The burrowing tarantula (Militus, 6 Dec 2026): it takes the trapdoor spider's place. Outdoor bunker spiders then only stalk or
 // wait in trees.
 // It is an enemy type of its own (its own name, scan text, bestiary entry and spawning), made from a copy of the game's bunker
 // spider, so the trapdoor behaviour (burrow, lid, trip-lines, grab, drag under, wrap, bury) and its host/joiner sync carry over
@@ -17,7 +17,7 @@ namespace SpiderCocoon
     internal static class TarantulaSpider
     {
         internal const string PrefabName = "HungToDryTarantula";
-        internal const string DisplayName = "Tarantula Wolf Spider";   // Matthew, 7 Dec
+        internal const string DisplayName = "Tarantula Wolf Spider";   // Militus, 7 Dec
         private const string OldName = "Old Tarantula";
         // its burrow against the trapdoor spider's: at 4.7 m across the feet it is 1.5 times the 70 % trapdoor spider's (3.1 m), and it grows with the spider
         internal static float BurrowScale { get { return 1.5f * TarantulaModel.FeetAcross / 4.7f; } }
@@ -93,7 +93,7 @@ namespace SpiderCocoon
     // The spider that is seen (the mesh container) finds its own way behind the unseen body: the game aims it 2 m ahead of the body and
     // works out a route there from where the seen spider is. When that route fails the game drops the seen spider onto the nearest
     // walkable ground within 5 m, which round the ship's platform and its stairs is the ground UNDERNEATH; it then wanders there, metres
-    // from its body, until it is put back in one go: the short teleports Matthew saw (7 Dec 2026; ten in two minutes of patrolling).
+    // from its body, until it is put back in one go: the short teleports Militus saw (7 Dec 2026; ten in two minutes of patrolling).
     // A tarantula outdoors goes straight for its body instead. The body is on a real route and never far ahead (it waits, WaitFor).
     [HarmonyPatch(typeof(SandSpiderAI), "CalculateSpiderPathToPosition")]
     internal static class TarantulaFollowBodyPatch
@@ -120,7 +120,7 @@ namespace SpiderCocoon
 
     // The same every frame, just before the game moves the seen spider: a bunker spider's own habits (going to a wall to sit on, a
     // floor spot under it) also aim the seen spider somewhere of their own, and it stood there while its body walked on until it was put
-    // back in one go (seen in Matthew's test, twice at one spot, after the route fix above). A tarantula has no wall to go to.
+    // back in one go (seen in Militus's test, twice at one spot, after the route fix above). A tarantula has no wall to go to.
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.LateUpdate))]
     internal static class TarantulaFollowBodyFramePatch
     {
@@ -180,7 +180,7 @@ namespace SpiderCocoon
         // Sitting in the mouth of its open burrow: the model is held there (the spider itself is sunk at the burrow's spot, as in the
         // lidded burrow), tilted the way the mouth faces. Worked out from where the game put the spider and how deep it is, not from
         // the mesh container's place this frame, so it does not matter whether the trapdoor code has sunk the container yet.
-        // The body and the ground (Matthew, 7 Dec 2026: "because of its size it seems to clip through walls and the floor pretty easily").
+        // The body and the ground (Militus, 7 Dec 2026: "because of its size it seems to clip through walls and the floor pretty easily").
         // The game moves a bunker spider's body in straight lines between the corners of its path, a path made for something half a metre
         // wide: between two corners the body cuts through any rise in the ground, and at a corner it passes a wall at arm's length. So in
         // every game the worn model is set on the ground that is really under it (height, and tilted to the slope from five rays), and
@@ -392,7 +392,7 @@ namespace SpiderCocoon
         }
     }
 
-    // The tarantula's night (Matthew, 7 Dec 2026): by day it stays in its burrow and catches what strays onto its trip-lines; from
+    // The tarantula's night (Militus, 7 Dec 2026): by day it stays in its burrow and catches what strays onto its trip-lines; from
     // TarantulaHuntHour (6 PM) it comes out and hunts. It runs a player down, pounces when it is close enough and pins them at once (no
     // tug of war), then the usual follows: it wraps them, drags them back to its burrow and pulls them under.
     // All of this runs in the spider's owner's game, from the trapdoor's own state machine (Trapdoor.Mode.Hunting); the other games
@@ -409,8 +409,8 @@ namespace SpiderCocoon
         internal const float PounceTime = 0.4f;      // seconds in the air
         internal const float PounceHigh = 1.3f;      // how high the leap goes
         internal static float PinRange { get { return 2.3f * K; } }        // it lands this close to them: pinned
-        internal const float TellTime = 0.5f;        // it rears up this long before it leaps (Matthew, 7 Dec 2026): time to sidestep
-        // Tiring (Matthew, 14 Dec 2026): after LeapLimit leaps (each pounce, hit or miss) it is worn out. For TiredFor seconds it will not
+        internal const float TellTime = 0.5f;        // it rears up this long before it leaps (Militus, 7 Dec 2026): time to sidestep
+        // Tiring (Militus, 14 Dec 2026): after LeapLimit leaps (each pounce, hit or miss) it is worn out. For TiredFor seconds it will not
         // pounce, and it walks slowly with its body sagging low. The count also lapses if it has not leapt for LeapForget seconds.
         internal const int LeapLimit = 3;
         internal static bool TestMiss;               // test only: every leap lands as a miss
@@ -419,12 +419,12 @@ namespace SpiderCocoon
         internal const float TiredCrouch = 0.12f;    // how far the body sags (model units) at full
         internal const float TiredSmooth = 2.5f;     // how fast the sag sets and lifts
         internal const float MissRecover = 2.5f;     // a miss: it gathers itself this long before it moves again
-        // The ship (Matthew, 7 Dec 2026): safe only with the doors shut. With them open it never walks aboard, but from the ramp it
+        // The ship (Militus, 7 Dec 2026): safe only with the doors shut. With them open it never walks aboard, but from the ramp it
         // reaches in for whoever is within ShipReach of the doorway, pins them and drags them out.
         internal const float ShipReach = 5f;
         internal const float RoamRadius = 30f;
         internal const float CarryHomeMax = 250f;
-        // Eyeshine (Matthew agreed, 7 Dec 2026): a lit torch pointed at it at night dazzles it. It stops, backs away and will not pounce.
+        // Eyeshine (Militus agreed, 7 Dec 2026): a lit torch pointed at it at night dazzles it. It stops, backs away and will not pounce.
         // It only holds for so long: after DazzleMax seconds in the beam it has had enough and comes on regardless for BoldFor seconds.
         internal const float DazzleForget = 4f, DazzleMax = 6f, BoldFor = 10f, DazzleRange = 25f, BackOffSpeed = 2.5f;
 
@@ -467,12 +467,12 @@ namespace SpiderCocoon
             return t.normalizedTimeOfDay * 60f * t.numberOfHours + 360f >= hour * 60f;
         }
 
-        // Wounded (Matthew, 7 Dec 2026): hurt badly enough it gives up, drops a catch it is carrying (they stay wrapped where they
+        // Wounded (Militus, 7 Dec 2026): hurt badly enough it gives up, drops a catch it is carrying (they stay wrapped where they
         // fall) and makes for its burrow. It stays down RetreatFor seconds and mends there, one health every HealEvery seconds.
         // Its trip-lines still work while it is down.
-        internal const int RetreatAtHP = 4, FullHP = 10;     // (5 and 2 until 13 Dec 2026: Matthew "lets make it 10"; the retreat keeps the same 2/5 share, which is my default for him to change)
+        internal const int RetreatAtHP = 4, FullHP = 10;     // (5 and 2 until 13 Dec 2026: Militus "lets make it 10"; the retreat keeps the same 2/5 share, which is my default for him to change)
         internal const float RetreatFor = 60f, HealEvery = 20f;
-        // How long it stays down (Matthew, 13 Dec 2026: "depend on the time of day, if its closer to the ship leaving it could come back out
+        // How long it stays down (Militus, 13 Dec 2026: "depend on the time of day, if its closer to the ship leaving it could come back out
         // sooner"). Early in the day it stays until it has mended in full (the missing health x HealEvery); as the ship's leaving time nears
         // the stay is cut: stay = lerp(full, RetreatMin, d^RetreatCurve), d = how far through the day it is (normalizedTimeOfDay, 0 at
         // dawn, 1 when the ship leaves). With the curve at 2 it still stays nearly the whole time until late afternoon, is about
@@ -559,7 +559,7 @@ namespace SpiderCocoon
         }
 
         // The spider that is seen (its model) follows its unseen body by its own route and falls behind on rough ground; left more than
-        // 5 m behind for 1.5 s it is put back at the body in one go, which shows as a short teleport (Matthew saw it, 7 Dec 2026). So the
+        // 5 m behind for 1.5 s it is put back at the body in one go, which shows as a short teleport (Militus saw it, 7 Dec 2026). So the
         // body waits: it slows once the model is 2 m behind and stands still at 4 m.
         private static float WaitFor(float behind) { return behind < 2f ? 1f : behind > 4f ? 0f : Mathf.Lerp(1f, 0.15f, (behind - 2f) / 2f); }
 
@@ -726,7 +726,7 @@ namespace SpiderCocoon
                 float far = to.magnitude; Vector3 d0 = far > 0.01f ? to / far : s.transform.forward;
                 // out in the open it lands just short of them; at the ship it only lunges up the ramp, a step in from where it stood
                 td.PounceTo = td.PounceShip ? td.PounceFrom + d0 * Mathf.Min(1.2f, far) : v.transform.position - d0 * (0.9f * K);
-                // Never through a wall or a hillside (Matthew, 7 Dec 2026): a line at body height from where it stands to where it means
+                // Never through a wall or a hillside (Militus, 7 Dec 2026): a line at body height from where it stands to where it means
                 // to land; if something solid is in the way it lands a step short of that instead.
                 Vector3 lift = Vector3.up * 1.5f; RaycastHit wall;
                 if (Physics.Linecast(td.PounceFrom + lift, td.PounceTo + lift, out wall, StartOfRound.Instance.collidersAndRoomMask, QueryTriggerInteraction.Ignore))
@@ -845,7 +845,7 @@ namespace SpiderCocoon
         }
     }
 
-    // Deeper footsteps (Matthew, 7 Dec 2026). The bunker spider picks a new pitch (0.6 to 1.2) for every footstep just before it plays
+    // Deeper footsteps (Militus, 7 Dec 2026). The bunker spider picks a new pitch (0.6 to 1.2) for every footstep just before it plays
     // it, in MoveLegsProcedurally. For a tarantula that pitch is lowered straight after, so the same clips sound heavier. A step is
     // told from the pitch having changed during the call (the method runs every frame, most frames without a step).
     [HarmonyPatch(typeof(SandSpiderAI), "MoveLegsProcedurally")]
