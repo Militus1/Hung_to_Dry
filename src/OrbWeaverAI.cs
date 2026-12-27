@@ -244,7 +244,8 @@ namespace SpiderCocoon
         internal const float HoldMax = 25f;          // only stops a grip nobody answers (the tug of war decides how long a hit holds)
         internal const float ReachToGrab = 2.4f;     // prey this close to the tip when the drop lands is caught
         // How fast the drop keeps after a prey still under the web (26 Dec: it aimed only where they stood when seen, 2 to 5 s earlier, so
-        // anyone walking got away). About a walk (3.3 to 5.4 m/s): sprinting, or getting out from under the web, still shakes it off. 0 = no following.
+        // anyone walking got away). About a walk (3.3 to 5.4 m/s). 0 = no following. It follows only while it is still up at the web: once it
+        // starts down its line the spot is fixed, so there is time to get out from under it (Militus, 27 Dec).
         internal const float FollowSpeed = 5f;
         private const float TurnSpeed = 240f;     // degrees a second: following under the hub does not spin it about
         internal static bool LogEvents = true;
@@ -264,6 +265,7 @@ namespace SpiderCocoon
         private PlayerControllerB prey;
         private Vector3 struck;       // where the prey was seen: the drop's timings are counted from this, so following does not change them
         private Vector3 followTo;     // the drop: where aim is heading (the owner reads the prey, the others are told)
+        private bool committed;       // owner, the drop: it has started down, so the spot no longer moves
         private Vector3 heading;      // the drop: the level way it faces, turning towards the prey
         private int webId = -1;
         private bool built;
@@ -734,7 +736,43 @@ namespace SpiderCocoon
         {
             Vector3 head = p.gameplayCamera != null ? p.gameplayCamera.transform.position : p.transform.position + Vector3.up * 1.6f;
             Vector3 top = RimAbove(w, p.transform.position) + Vector3.down * 0.4f;
-            return !Physics.Linecast(top, head, StartOfRound.Instance.collidersAndRoomMask, QueryTriggerInteraction.Ignore);
+            return !Blocked(top, head);
+        }
+
+        // Anything solid between two points? Walls, floors, ceilings and doors: every move and grab is checked with this (Militus, 27 Dec).
+        // Layer 9 (InteractableObject) is added in case a door's solid part sits there; triggers are ignored.
+        private static bool Blocked(Vector3 a, Vector3 b)
+        {
+            RaycastHit hit;
+            return Blocked(a, b, out hit);
+        }
+
+        private static bool Blocked(Vector3 a, Vector3 b, out RaycastHit hit)
+        {
+            return Physics.Linecast(a, b, out hit, StartOfRound.Instance.collidersAndRoomMaskAndDefault | (1 << 9), QueryTriggerInteraction.Ignore);
+        }
+
+        // The same, saying in the log what was in the way.
+        private static bool BlockedSay(Vector3 a, Vector3 b, string what)
+        {
+            RaycastHit hit;
+            if (!Blocked(a, b, out hit)) return false;
+            Log("[ORBWALL] " + what + " blocked by '" + hit.collider.name + "' (layer " + hit.collider.gameObject.layer + ") at " + hit.point.ToString("F2")
+                + ", line " + a.ToString("F2") + " to " + b.ToString("F2") + ".");
+            return true;
+        }
+
+        // The yank pulls them straight up from where they stand and only moves sideways near the top (OrbCatch.Hoist), so that line must be
+        // open too: near the edge of the web it is not the slanted one Reachable looks along.
+        private static bool YankPathBlocked(OrbWeb w, PlayerControllerB p)
+        {
+            Vector3 chest = p.transform.position + Vector3.up * 1f, top = new Vector3(chest.x, w.Hub.y - 0.4f, chest.z);
+            // Two casts, as a ray does not see a collider it starts inside. Upward skips the Default layer: some ceilings have a lattice there
+            // as one solid box round the sheet. Downward uses the full set, so it still finds a ledge on that layer.
+            RaycastHit hit;
+            if (Physics.Linecast(chest, top, out hit, StartOfRound.Instance.collidersAndRoomMask | (1 << 9), QueryTriggerInteraction.Ignore))
+            { Log("[ORBWALL] the way straight up blocked by '" + hit.collider.name + "' (layer " + hit.collider.gameObject.layer + ") at " + hit.point.ToString("F2") + "."); return true; }
+            return BlockedSay(top, chest, "the way straight up");
         }
 
         // Under the sheet (or a metre past its edge), and nothing solid between the sheet and them.
@@ -787,8 +825,18 @@ namespace SpiderCocoon
                     break;
                 case Phase.Drop:
                 {
-                    if (prey != null && Eligible(prey) && UnderSheet(w, prey)) followTo = prey.transform.position;
-                    float run, desc; DropTimes(w, out run, out desc); if (t >= run + SpinSecs + desc) BeginLunge(); break;
+                    float run, desc; DropTimes(w, out run, out desc);
+                    if (t < run + SpinSecs)
+                    {
+                        if (prey != null && Eligible(prey) && UnderSheet(w, prey)) followTo = prey.transform.position;
+                    }
+                    else if (!committed)   // starting down: the spot is fixed, and the way down it must be open
+                    {
+                        committed = true; followTo = aim;
+                        // (Return starts at the rim, where it is now: Retract would jump it down to the spot first.)
+                        if (BlockedSay(RimAbove(w, aim) + Vector3.down * 0.4f, Landing(), "the way down")) { Stats.Count("orb_miss_blocked"); Go(Phase.Return); break; }
+                    }
+                    if (t >= run + SpinSecs + desc) BeginLunge(); break;
                 }
                 case Phase.Lunge: if (t >= LungeSecs) Resolve(); break;
                 case Phase.Hold:
@@ -822,6 +870,7 @@ namespace SpiderCocoon
         {
             OrbWeb w = Web;
             prey = p; aim = struck = followTo = p.transform.position;
+            committed = false;
             Log("snatch at player " + p.playerClientId + " (" + (OrbWebTouch.Touching(w, p) ? "touched the web" : "under the sheet") + ", " + (aim - w.Hub).magnitude.ToString("0.0") + " m from the hub; feet y "
                 + aim.y.ToString("0.00") + ", eye y " + (p.gameplayCamera != null ? p.gameplayCamera.transform.position.y.ToString("0.00") : "?") + ", sheet y " + w.Hub.y.ToString("0.00") + ").");
             Stats.Count("orb_snatch");
@@ -832,9 +881,14 @@ namespace SpiderCocoon
         private void BeginLunge()
         {
             Vector3 land = Landing();
-            if (prey != null && !prey.isPlayerDead && (prey.transform.position - land).magnitude <= LungeRange)
-            { from = land; aim = prey.transform.position; Go(Phase.Lunge); }
-            else { Log("MISS (the prey moved away while it came down)."); Stats.Count("orb_miss_left"); Go(Phase.Retract); }
+            if (prey == null || prey.isPlayerDead || (prey.transform.position - land).magnitude > LungeRange)
+            { Log("MISS (the prey moved away while it came down)."); Stats.Count("orb_miss_left"); Go(Phase.Retract); return; }
+            Vector3 feet = prey.transform.position;
+            // It springs from the floor spot to over them, then climbs back from there: both ways must be open.
+            if (BlockedSay(land, feet + Vector3.up * TipUp, "the lunge") || BlockedSay(land, feet + Vector3.up * 1f, "the lunge")
+                || BlockedSay(RimAbove(Web, feet) + Vector3.down * 0.4f, feet + Vector3.up * TipUp, "the lunge (way back up)"))
+            { Stats.Count("orb_miss_blocked"); Go(Phase.Retract); return; }
+            from = land; aim = feet; Go(Phase.Lunge);
         }
 
         private void Resolve()
@@ -842,6 +896,8 @@ namespace SpiderCocoon
             bool got = prey != null && !prey.isPlayerDead && !Cocoon.IsCocooned(prey) && !Cocoon.IsDormant(prey)
                 && !TrapdoorGrip.Holds((int)prey.playerClientId)   // caught by another spider while this one came down
                 && (prey.transform.position + Vector3.up * 1f - TipPos()).magnitude <= ReachToGrab;
+            // Near is not enough: nothing solid between where it sprang from and them.
+            if (got && BlockedSay(from, prey.transform.position + Vector3.up * 1f, "the grab")) { Stats.Count("orb_miss_blocked"); Go(Phase.Retract); return; }
             if (got && WhipCatch) Embrace();
             else if (got)
             {
@@ -857,6 +913,7 @@ namespace SpiderCocoon
         {
             OrbWeb w = Web;
             if (!Reachable(w, prey)) { Log("MISS (something solid is between the sheet and the prey)."); Stats.Count("orb_miss_blocked"); Go(Phase.Retract); return; }
+            if (YankPathBlocked(w, prey)) { Stats.Count("orb_miss_blocked"); Go(Phase.Retract); return; }
             aim = prey.transform.position;
             from = aim + RoomFor(prey);
             Log("HIT player " + prey.playerClientId + "; its legs close round them."); Stats.Count("orb_hit");
@@ -870,7 +927,7 @@ namespace SpiderCocoon
             Vector3 f = p.transform.forward; f.y = 0f; f.Normalize();
             Vector3 r = Vector3.Cross(Vector3.up, f), chest = p.transform.position + Vector3.up * 1.4f;
             foreach (Vector3 way in new[] { -f, r, -r, f })
-                if (!Physics.Linecast(chest, chest + way * 1.2f, StartOfRound.Instance.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) return way;
+                if (!Blocked(chest, chest + way * 1.2f)) return way;
             return -f;
         }
 
@@ -878,7 +935,9 @@ namespace SpiderCocoon
         private void Whip()
         {
             OrbWeb w = Web;
-            if (!Reachable(w, prey)) { Log("MISS (something solid came between before the yank)."); Stats.Count("orb_yank_blocked"); Go(Phase.Retract); return; }
+            // aim is where they stood when its legs went out: a door or wall between there and them now means they got behind it.
+            if (!Reachable(w, prey) || BlockedSay(Landing(), prey.transform.position + Vector3.up * 1f, "the yank") || YankPathBlocked(w, prey))
+            { Log("MISS (something solid came between before the yank)."); Stats.Count("orb_yank_blocked"); Go(Phase.Retract); return; }
             Log("player " + prey.playerClientId + " is whipped up to the web.");
             Go(Phase.Retract);   // first: if the send throws, the yank is not tried again every frame
             OrbCatch.SendWhip(this, (int)prey.playerClientId, FloorUnder(w, prey.transform.position));

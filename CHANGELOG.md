@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.25.1
+
+**Orb weaver fixes**
+
+- **The orb weaver** can no longer grab you through walls, shut doors, floors or ceilings. It still follows you while it gets ready up at its web, but once it starts down its line it stays on that spot, so get out from under it.
+
 ## 1.25.0
 
 - **Bunker spiders** size up your crew before they bite: on your own you get venom, with company they may just hurt you.
