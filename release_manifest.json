@@ -1,11 +1,11 @@
 {
-  "version": "1.25.1",
+  "version": "1.25.2",
   "approved": true,
   "size_budget_percent": 10,
-  "previous_zip_bytes": 18561801,
+  "previous_zip_bytes": 18562576,
   "previous_files": {
-    "CHANGELOG.md": 82353,
-    "HungToDry.dll": 2230272,
+    "CHANGELOG.md": 82616,
+    "HungToDry.dll": 2230784,
     "LICENSE": 1085,
     "README.md": 9422,
     "htd_eyes": 12520,
@@ -307,8 +307,8 @@
       "pin": false
     },
     "HungToDry.dll": {
-      "sha256": "d6519e318b606b9ac059ecb2f8abdc6a9bedfa8f919e27643d8aebdd56952726",
-      "max_bytes": 2230784
+      "sha256": "1525cc7fbdd285155ffa9ab1074a93c55b637ff0b080b53c82667f736eecc98e",
+      "max_bytes": 2240512
     },
     "LICENSE": {
       "pin": false
@@ -538,6 +538,7 @@
     "OrbWeaver/OrbDescentSpeed": "1",
     "OrbWeaver/OrbEveningHour": "18",
     "OrbWeaver/OrbHideSeconds": "10",
+    "OrbWeaver/OrbQuietSeconds": "20",
     "OrbWeaver/OrbRebuildEvening": "true",
     "OrbWeaver/OrbRestSeconds": "12",
     "OrbWeaver/OrbStuckSeconds": "20",
@@ -548,6 +549,7 @@
     "OrbWeaver/OrbWebCondensationChance": "0.4",
     "OrbWeaver/OrbWebHeightOverWalkway": "6",
     "OrbWeaver/OrbWebInCatwalkRooms": "true",
+    "OrbWeaver/OrbWebListens": "true",
     "OrbWeaver/OrbWebMaxWidth": "40",
     "OrbWeaver/OrbWebMinWidth": "7",
     "OrbWeaver/OrbWebSlow": "true",

@@ -1,5 +1,14 @@
-## 1.25.1
+## 1.25.2
 
-**Orb weaver fixes**
+**Orb weaver**
 
-- **The orb weaver** can no longer grab you through walls, shut doors, floors or ceilings. It still follows you while it gets ready up at its web, but once it starts down its line it stays on that spot, so get out from under it.
+- **Orb weavers** now hunt by sound and movement. Crouch and stay quiet to get past their webs, but don't stay under one too long. Touching the web still sets them off.
+- **The orb weaver** no longer bites first. It lands, closes its legs round you and yanks you up, so move while its legs are still reaching.
+- **The orb weaver** now stops at catwalks and rails on its way down and climbs back up, instead of passing through them.
+
+**Fixes**
+
+- **Shut facility doors** now stop the bunker spider grabbing you after you collapse, the ceiling spider dropping on you, and Bob's web shot.
+- **Bunker spiders and tarantulas** now notice other players sprinting near them, not just the host, and no longer miss a full-speed sprint.
+- **Spider burrows** no longer appear underneath buildings or other roofs.
+- **A wrapped player** the game fails to kill now gets a second try, and if that fails too they can struggle free.

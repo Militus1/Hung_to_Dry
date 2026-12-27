@@ -20,8 +20,8 @@ namespace SpiderCocoon
     // Settings of the orb weaver (bound from Plugin.cs, one call).
     internal static class OrbWeaverSettings
     {
-        internal static BepInEx.Configuration.ConfigEntry<bool> Enabled, Slow, InCatwalkRooms, RebuildEvening;
-        internal static BepInEx.Configuration.ConfigEntry<float> MinCeiling, MinWidth, MaxWidth, Clearance, Visibility, CondensationChance, HeightOverWalkway, HideSeconds, RestSeconds, StuckSeconds, DescentSpeed;
+        internal static BepInEx.Configuration.ConfigEntry<bool> Enabled, Slow, InCatwalkRooms, RebuildEvening, Listens;
+        internal static BepInEx.Configuration.ConfigEntry<float> MinCeiling, MinWidth, MaxWidth, Clearance, Visibility, CondensationChance, HeightOverWalkway, HideSeconds, RestSeconds, StuckSeconds, DescentSpeed, QuietSeconds;
         internal static BepInEx.Configuration.ConfigEntry<int> PerInterior, EveningHour;
 
         internal static void Bind(BepInEx.Configuration.ConfigFile c)
@@ -58,6 +58,10 @@ namespace SpiderCocoon
                 new BepInEx.Configuration.ConfigDescription("The hour on the in-game clock (24-hour, 18 = 6 PM) from which the orb weaver rebuilds its web, once it is idle at the hub. Landing after this hour leaves the web as it is.", new BepInEx.Configuration.AcceptableValueRange<int>(10, 23)));
             DescentSpeed = c.BindDoc("OrbWeaver", "OrbDescentSpeed", 1f,
                 new BepInEx.Configuration.ConfigDescription("How fast the spider climbs down its line when it drops on a player: 1 = normal, 2 = twice as fast, 0.5 = half as fast. A slower drop gives the player more time to get away.", new BepInEx.Configuration.AcceptableValueRange<float>(0.25f, 4f)));
+            Listens = c.BindDoc("OrbWeaver", "OrbWebListens", true,
+                "The orb weaver hunts by sound and movement: under its web, running is caught almost at once and walking or talking soon after, while crouching or standing still in silence is safe for a while. Touching the web still sets it off. Off = it drops on anyone under the web. The host's setting counts.");
+            QuietSeconds = c.BindDoc("OrbWeaver", "OrbQuietSeconds", 20f,
+                new BepInEx.Configuration.ConfigDescription("With OrbWebListens on: seconds a crouching or motionless, silent player can stay under an orb web before the spider finds them anyway. 0 = staying quiet is always safe. The host's setting counts.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 120f)));
             Slow = c.BindDoc("OrbWeaver", "OrbWebSlow", true,
                 "Touching an orb web slows you by 30% for 2 seconds (it never holds you). Off = touching only sets off the spider.");
         }

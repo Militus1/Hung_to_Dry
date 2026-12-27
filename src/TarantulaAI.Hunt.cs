@@ -140,7 +140,8 @@ namespace SpiderCocoon
                 Vector3 step = now - lastPos[id];
                 step.y = 0f;
                 float raw = step.magnitude / dt;
-                if (raw > 10f) raw = 0f;   // faster than a sprint (8.5 m a second) is a teleport (ramp, fire exit, test kit), not footsteps
+                PlayerRun.Sample("tarantula", p, raw, 25f);
+                if (raw > 25f) raw = 0f;   // faster than any run is a teleport (ramp, fire exit, test kit), not footsteps
                 speed = speedOf.TryGetValue(id, out prev) ? Mathf.Lerp(prev, raw, 0.5f) : raw;
             }
             lastPos[id] = now;
@@ -174,7 +175,7 @@ namespace SpiderCocoon
         // How far a sense reaches for this player's gait, as a multiple of the walking range.
         private static float GaitScale(PlayerControllerB p, float sprint, float crouch)
         {
-            if (p.isSprinting) return sprint;
+            if (PlayerRun.IsRunning(p)) return sprint;
             if (p.isCrouching) return crouch;
             return 1f;
         }

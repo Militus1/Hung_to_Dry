@@ -434,13 +434,14 @@ namespace SpiderCocoon
             if (p == null || !IsLocal(p) || !Plugin.DeadStayHanging.Value) return false;
             int id = (int)p.playerClientId;
             if (!Active.TryGetValue(id, out CocoonState s) || s.Player != p || !s.Hung) return false;
+            if (s.KillFailed) return true;   // already refused to die: they are struggling free
             DormantMove(id);
             Plugin.Log.LogInfo("Player " + id + " bled out in the cocoon: they die and the cocoon stays hanging until it is cut open.");
             CocoonNet.RequestDormant(id);
             StopCamera(s, false);
             p.disableMoveInput = false;
             p.disableLookInput = false;
-            exact(() => p.KillPlayer(Vector3.zero, false, DeathCause(), s.MaskTypeId));   // our own cause, as DormantDeath: any other leaves no corpse when cut open
+            exact(() => RunKillPlayer(p, false, DeathCause(), s.MaskTypeId));   // our own cause, as DormantDeath: any other leaves no corpse when cut open
             if (!p.isPlayerDead) FreeSurvivor(id, s, p);
             return true;
         }

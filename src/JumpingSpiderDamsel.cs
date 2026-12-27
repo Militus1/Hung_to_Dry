@@ -56,7 +56,8 @@ namespace SpiderCocoon
 
         private bool Sees(Vector3 to)
         {
-            return !Physics.Linecast(MouthPoint(), to, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            return !Physics.Linecast(MouthPoint(), to, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)
+                && !BobNet.ShutDoorBetween(MouthPoint(), to, "Bob's web shot");
         }
 
         private readonly float[] phaseStamp = new float[8];

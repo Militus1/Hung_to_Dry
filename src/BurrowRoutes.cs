@@ -129,6 +129,7 @@ namespace SpiderCocoon
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
             List<Vector3> spots = new List<Vector3>();
             NavMeshPath path = new NavMeshPath();
+            int roofed = NaturalGround.Roofed;
             for (int k = 0; k < MostTries && spots.Count < WantSpots; k++)
             {
                 int i = UnityEngine.Random.Range(0, route.Count);
@@ -149,6 +150,7 @@ namespace SpiderCocoon
                     || Length(path.corners) > Vector3.Distance(on.position, p) * 1.8f + 3f) continue;
                 spots.Add(p);
             }
+            Log("[OPENSKY] " + (NaturalGround.Roofed - roofed) + " turned down for a roof overhead.");
             Log(spots.Count + " new spot(s) found beside the routes (" + clock.ElapsedMilliseconds + " ms).");
             return spots;
         }

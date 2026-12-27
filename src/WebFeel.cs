@@ -92,7 +92,8 @@ namespace SpiderCocoon
                 {
                     Vector3 d = now - before; d.y = 0f;
                     speed = d.magnitude / dt;
-                    if (speed > 10f) speed = 0f;   // a teleport, not a step
+                    PlayerRun.Sample("webfeel", p, speed, 25f);
+                    if (speed > 25f) speed = 0f;   // a teleport, not a step (a full sprint passes 10 m/s)
                 }
             }
             LastTime[id] = t; LastPos[id] = now; Speed[id] = speed;
@@ -102,7 +103,7 @@ namespace SpiderCocoon
         // How far a player's steps carry, as a factor on WebFeelMeters.
         private static float StepStrength(PlayerControllerB p)
         {
-            if (p.isSprinting) return 2f;
+            if (PlayerRun.IsRunning(p)) return 2f;
             if (p.isCrouching) return 0.2f;
             return 1f;
         }
@@ -136,7 +137,7 @@ namespace SpiderCocoon
             if (st.FeltSince < 0f || st.FeltBy != best.playerClientId)
             {
                 st.FeltSince = Time.time; st.FeltBy = best.playerClientId;
-                Plugin.Log.LogInfo("[WEBFEEL] spider " + s.NetworkObjectId + " feels player " + best.playerClientId + " walking " + bestD.ToString("0.0") + " m from a web.");
+                Plugin.Log.LogInfo("[WEBFEEL] spider " + s.NetworkObjectId + " feels player " + best.playerClientId + " walking " + bestD.ToString("0.0") + " m from a web (reach " + (Plugin.WebFeelMeters.Value * StepStrength(best)).ToString("0.0") + " m).");
             }
         }
 
