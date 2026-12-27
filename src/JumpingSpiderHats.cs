@@ -86,7 +86,7 @@ namespace SpiderCocoon
                 Registered = true;
                 Plugin.Log.LogInfo("Festive hats: registered " + Items.Count + " hats with DawnLib.");
             }
-            catch (Exception e) { Plugin.Log.LogError("Festive hats: could not register them: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E008] Festive hats: could not register them: " + e); Problems.Report("the festive hats"); }
         }
     }
 
@@ -285,7 +285,7 @@ namespace SpiderCocoon
                 if (Net.IsHost) HostTick();
                 Place();
             }
-            catch (Exception e) { failed = true; Plugin.Log.LogWarning("Festive hats: wearing stopped (" + e.Message + ")"); }
+            catch (Exception e) { failed = true; Plugin.Log.LogWarning("Festive hats: wearing stopped (" + e.Message + ")"); Problems.Report("the festive hats"); }
         }
 
         internal static bool IsWorn(GrabbableObject g) { return g != null && g == worn; }
@@ -522,7 +522,7 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(GameNetworkManager), nameof(GameNetworkManager.SaveItemsInShip))]
     internal static class HatWearSavePatch
     {
-        private static void Prefix(out Vector3? __state) { __state = null; try { __state = HatWear.SaveMoveOut(); } catch (Exception) { } }
+        private static void Prefix(out Vector3? __state) { __state = null; try { __state = HatWear.SaveMoveOut(); } catch (Exception swallowed) { CaughtLog.Once(swallowed); } }
         private static void Postfix(Vector3? __state) { HatWear.SaveMoveBack(__state); }
     }
 
@@ -571,12 +571,12 @@ namespace SpiderCocoon
                 if (template == null) return null;   // not loaded yet: try again later
                 Material m = new Material(template) { name = "HungToDry_festive_hats" };
                 foreach (string tex in new[] { "_NormalMap", "_MaskMap", "_EmissiveColorMap", "_DetailMap" })
-                    try { if (m.HasProperty(tex)) m.SetTexture(tex, null); } catch (Exception) { }
+                    if (m.HasProperty(tex)) m.SetTexture(tex, null);
                 foreach (string key in new[] { "_MASKMAP", "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_EMISSIVE_COLOR_MAP", "_DETAIL_MAP" }) m.DisableKeyword(key);
                 Texture2D pal = PropAssets.Texture("props_palette");
                 if (pal != null)
                     foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
-                        try { if (m.HasProperty(tex)) { m.SetTexture(tex, pal); m.SetTextureScale(tex, Vector2.one); m.SetTextureOffset(tex, Vector2.zero); } } catch (Exception) { }
+                        if (m.HasProperty(tex)) { m.SetTexture(tex, pal); m.SetTextureScale(tex, Vector2.one); m.SetTextureOffset(tex, Vector2.zero); }
                 if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
                 if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.3f);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);

@@ -46,11 +46,26 @@ namespace SpiderCocoon
         private static int wrapped, idea;           // treats wrapped; the moons count when the idea came, plus 1 (0 = none yet)
 
         internal static ConfigEntry<bool> KnowsAlready;
+        private static ConfigEntry<int> ridingRate;
+
+        // host: is it on this player's head (as a creature, or as the figure in the ship)?
+        internal static bool RidingOn(PlayerControllerB p)
+        {
+            if (p == null || !SpiderPet.Named) return false;
+            float since;
+            JumpingSpiderAI roamer = SpiderPet.Roamer;
+            return roamer != null ? roamer.OnHeadOf(p, out since) : Stowaway.OnHeadOf(p, out since);
+        }
+
+        // how much one sighting of what p does counts: more while it rides their head, as it is looking right at it
+        internal static int Rate(PlayerControllerB p) { return ridingRate != null && RidingOn(p) ? ridingRate.Value : 1; }
 
         internal static void Bind(ConfigFile c)
         {
             KnowsAlready = c.Bind("Jumping", "PetMedicKnowsAlready", false,
                 "The named jumping spider knows how to look after hurt crew members from the start. Off: it has to learn it. Host's setting.");
+            ridingRate = c.BindDoc("Jumping", "PetRidingLearnRate", 2,
+                new ConfigDescription("How fast the named jumping spider learns from what you do while it rides on your head (1 = no faster, 2 = twice as fast). Host's setting.", new AcceptableValueRange<int>(1, 3)));
         }
 
         // there is a pet that can learn: a named spider (the medic lessons also need the first aid on)
@@ -111,6 +126,7 @@ namespace SpiderCocoon
             b.Append("idea\t").Append(idea).Append('\n');
             foreach (Trick t in tricks) b.Append(t.Key).Append('\t').Append(t.Seen).Append('\n');
             SpiderNeedy.Save(b);
+            LineCraft.Save(b);       // his safety line practice (JumpingSpiderLineCraft.cs)
             return b.ToString();
         }
 
@@ -123,12 +139,17 @@ namespace SpiderCocoon
                 string[] f = row.Split('\t');
                 int n;
                 if (f.Length != 2 || !int.TryParse(f[1], out n)) continue;
-                if (f[0] == "moons") moons = n;
-                else if (f[0] == "steps") steps = true;
-                else if (f[0] == "wrapped") wrapped = n;
-                else if (f[0] == "idea") idea = n;
-                else if (SpiderNeedy.Load(f[0], n)) continue;
-                else foreach (Trick t in tricks) if (t.Key == f[0]) t.Seen = n;
+                switch (f[0])
+                {
+                    case "moons": moons = n; break;
+                    case "steps": steps = true; break;
+                    case "wrapped": wrapped = n; break;
+                    case "idea": idea = n; break;
+                    default:
+                        if (!SpiderNeedy.Load(f[0], n) && !LineCraft.Load(f[0], n))
+                            foreach (Trick t in tricks) if (t.Key == f[0]) t.Seen = n;
+                        break;
+                }
             }
             if (!steps) FromBeforeSteps();
         }
@@ -147,6 +168,7 @@ namespace SpiderCocoon
             foreach (Trick t in tricks) t.Seen = 0;
             carried.Clear(); dressedAt.Clear();
             SpiderNeedy.Clear();
+            LineCraft.Clear();
         }
 
         // host: one more moon with the crew (JumpingSpiderHammock.CountMoons)
@@ -156,10 +178,11 @@ namespace SpiderCocoon
             Change(() => moons++, "a moon with the crew");
         }
 
-        internal static void Saw(Trick t)
+        // 'times' = what this one sighting counts for (Rate of the crewmate it was about)
+        internal static void Saw(Trick t, int times = 1)
         {
             if (Knows(t) || !HasPupil) return;
-            Change(() => t.Seen++, "watched " + t.Key);
+            Change(() => t.Seen = Math.Min(t.Watches, t.Seen + times), "watched " + t.Key + (times > 1 ? " from their head (x" + times + ")" : ""));
         }
 
         // apply it, and tell the crew once if something is newly learnt
@@ -206,7 +229,7 @@ namespace SpiderCocoon
                 if (!carried.TryGetValue(slot, out w)) carried[slot] = w = new Watched();
                 if (w.Counted || !Watches(s.allPlayerScripts[by])) continue;
                 w.Seconds += LookEvery;
-                if (w.Seconds >= CarrySeen) { w.Counted = true; Saw(Carry); }
+                if (w.Seconds >= CarrySeen) { w.Counted = true; Saw(Carry, Rate(s.allPlayerScripts[by])); }
             }
         }
 
@@ -215,8 +238,11 @@ namespace SpiderCocoon
         {
             if (idea > 0 || wrapped < TreatsToWrap || !Knows(Aid) || Knows(Tourniquet)) return;
             foreach (PlayerControllerB p in s.allPlayerScripts)
-                for (int part = 2; p != null && p.isPlayerControlled && !p.isPlayerDead && part < SpiderMedic.Parts; part++)
+            {
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
+                for (int part = 2; part < SpiderMedic.Parts; part++)
                     if (MedicWebs.OpenStump(p, part)) { if (Watches(p)) SawLostLimb(); break; }
+            }
         }
 
         // host: a tourniquet going on someone (Injury Overhaul 1.8.0; MedicStraps.cs). Once it has the idea, one seen is enough.
@@ -260,8 +286,11 @@ namespace SpiderCocoon
             eye += Vector3.up * 0.3f;
             Vector3 at = p.transform.position + Vector3.up * 1.2f;
             float d = Vector3.Distance(eye, at);
-            if (d > WatchRange) return false;
-            if (d > 1.5f && Physics.Linecast(eye, at, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
+            if (Rate(p) == 1)     // on their head it sees what they do, whatever a distance or line check would say (not at rate 1)
+            {
+                if (d > WatchRange) return false;
+                if (d > 1.5f && Physics.Linecast(eye, at, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
+            }
             if (roamer != null) roamer.StudyTheCrew();
             return true;
         }
@@ -269,7 +298,7 @@ namespace SpiderCocoon
         // ---- a dig-out by the crew (JumpingSpiderDig.cs) ----
         internal static void SawDig(PlayerControllerB digger)
         {
-            if (Watches(digger)) Saw(Dig);
+            if (Watches(digger)) Saw(Dig, Rate(digger));
             else Plugin.Dbg("[HTD-SCHOOL] a dig-out that he did not see.");
         }
 
@@ -381,7 +410,7 @@ namespace SpiderCocoon
         {
             get
             {
-                return !isEnemyDead && !stowed && !Guarding && (mood == Mood.Calm || mood == Mood.Latch || mood == Mood.Perch || (mood == Mood.Guard && medicStage == MedicGuarding));
+                return !isEnemyDead && !stowed && !Guarding && !Hoisting && (mood == Mood.Calm || mood == Mood.Latch || mood == Mood.Perch || (mood == Mood.Guard && medicStage == MedicGuarding));
             }
         }
 

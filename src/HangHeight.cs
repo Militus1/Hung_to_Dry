@@ -311,7 +311,7 @@ namespace SpiderCocoon
                     Plugin.Dbg("Hang rope parts: root '" + line.gameObject.name + "', anchor '" + (line.anchor != null ? line.anchor.name : "none") + "' (is root " + (line.anchor == line.transform)
                         + "), target '" + line.target.name + "' |" + parts);
                 }
-                catch (System.Exception) { }
+                catch (System.Exception swallowed) { CaughtLog.Once(swallowed); }
             }
             CocoonRunner.Run(Settle(line, floorY, spot.y - floorY, ceilY));
         }
@@ -349,7 +349,7 @@ namespace SpiderCocoon
         private static void Prefix(SandSpiderAI __instance)
         {
             try { HangHeight.Interval(__instance); }
-            catch (System.Exception e) { Plugin.Log.LogError("HangEarlyLimitPatch failed: " + e); }
+            catch (System.Exception e) { Plugin.Log.LogError("[HTD-E006] HangEarlyLimitPatch failed: " + e); }
         }
     }
 
@@ -379,7 +379,7 @@ namespace SpiderCocoon
                 Spread(s);
                 FootOnFloor(s);
             }
-            catch (System.Exception) { }
+            catch (System.Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // The foot of the climb is whatever lies straight under the wall spot, and that can be the top of a storage shelf or a crate.
@@ -388,8 +388,18 @@ namespace SpiderCocoon
         private static void FootOnFloor(SandSpiderAI s)
         {
             NavMeshHit nav;
-            if (!s.agent.enabled || NavMesh.SamplePosition(s.floorPosition, out nav, 0.7f, NavMesh.AllAreas)) return;
+            if (!s.agent.enabled) return;
             NavMeshPath path = new NavMeshPath();
+            if (NavMesh.SamplePosition(s.floorPosition, out nav, 0.7f, NavMesh.AllAreas))
+            {
+                // Close to the walkable floor is not enough: from 0.4 m off it the game finds no path there and the body stops.
+                // Put the spot on the floor itself.
+                if (s.agent.CalculatePath(nav.position, path) && path.status == NavMeshPathStatus.PathComplete)
+                {
+                    s.floorPosition = nav.position;
+                    return;
+                }
+            }
             for (float far = 0.5f; far <= 3f; far += 0.5f)
             {
                 RaycastHit down;
@@ -459,7 +469,7 @@ namespace SpiderCocoon
         private static bool Prefix(SandSpiderAI __instance, ref bool __result)
         {
             try { return HangHeight.WallSearch(__instance, ref __result); }
-            catch (System.Exception e) { Plugin.Log.LogError("HangCeilingLimitPatch failed: " + e); return true; }
+            catch (System.Exception e) { Plugin.Log.LogError("[HTD-E007] HangCeilingLimitPatch failed: " + e); return true; }
         }
     }
 }

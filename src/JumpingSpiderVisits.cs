@@ -17,7 +17,6 @@ namespace SpiderCocoon
         private static long PointKey(Vector3 p) { return ((long)Mathf.RoundToInt(p.x * 2f) * 1000003L + Mathf.RoundToInt(p.z * 2f)) * 1009L + Mathf.RoundToInt(p.y); }
 
         internal bool Visited(Vector3 p) { return visited.Contains(PointKey(p)); }
-        internal string VisitInfo { get { return visited.Count + " visited, round " + (visitRounds + 1); } }
 
         // tick off every point it is standing by; clear the list once it has been to them all
         private void TickVisits(List<Vector3> roam)

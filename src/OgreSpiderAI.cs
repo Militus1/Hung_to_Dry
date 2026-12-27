@@ -15,7 +15,7 @@ namespace SpiderCocoon
         internal const string DisplayName = "Ogre-faced Spider";
         private static EnemyType type;
         internal static EnemyType Type { get { return type; } }
-        internal static bool Enabled { get { return type != null && type.enemyPrefab != null && Plugin.OgreSpiders != null && Plugin.OgreSpiders.Value; } }
+        internal static bool Enabled { get { return type != null && type.enemyPrefab != null && Plugin.OgreSpiders.Value; } }
 
         // Only called when LethalLib is loaded (its types are only touched from here).
         internal static void Register()
@@ -71,9 +71,8 @@ namespace SpiderCocoon
 
             TerminalNode info = ScriptableObject.CreateInstance<TerminalNode>();
             info.creatureName = DisplayName;
-            info.displayText = DisplayName + "\n\nIt hangs head-down above doorways and in dark corners, holding a net of woolly silk in its front legs."
-                + " Walk underneath and it drops, stretching the net over your head: you are blinded and start to suffocate until you tear it off."
-                + " Teammates can help.\n\n";
+            info.displayText = DisplayName + "\n\nHangs head-down over doorways and in dark corners, holding a net of woolly silk. The net goes over the head of whatever walks beneath, leaving it blind and short of air."
+                + "\n\nThe silk can be torn, faster with a second pair of hands. A sharp shock as it tenses to strike has been seen to spoil its aim.\n\n";
             info.clearPreviousText = true; info.maxCharactersToType = 35;
 
             LethalLib.Modules.Enemies.RegisterEnemy(type, 0, LethalLib.Modules.Levels.LevelTypes.None, LethalLib.Modules.Enemies.SpawnType.Default, info);
@@ -112,7 +111,6 @@ namespace SpiderCocoon
         internal static float FallBackSeconds = 1.4f;   // climbing back up the line
         internal static float CooldownSeconds = 12f;    // re-spinning the net
         internal static float DetectRadius = 2.5f;      // a living player this close (flat) under the rig starts the tell
-        internal static float HitRadius = 1.3f;         // at the end of the lunge the net takes whoever is still this close under it
         internal const float NetRestClear = 2.2f;         // at rest the net hangs this high above the floor: a walker passes under it
         internal const float MaxRestLen = 1.3f;
         internal const float BodyScale = 1f;                 // Militus 20 Dec: tried 0.7, he took it back (it only looked big up close)
@@ -132,6 +130,9 @@ namespace SpiderCocoon
         internal static event System.Action<OgreSpiderAI, PlayerControllerB> Caught;
 
         private OgreState state = OgreState.Hang;
+        private OgreState animState = OgreState.Hang;   // the state last drawn, and how flat to the ceiling it was drawn
+        private float flinchAt = -10f;                  // when it was last hit (every game)
+        private float clingNow = 1f, clingFrom = 1f;    // (clingFrom: as it was when that state began, so a cut-short drop climbs from there)
         private byte seq;
         private float stateAt;
         private PlayerControllerB victim;
@@ -152,11 +153,11 @@ namespace SpiderCocoon
         private float resendAt;         // host: a spider that moved itself at spawn tells the other games once they have it
         private float lenNow = 0.7f;    // the line length drawn now (it clings to the ceiling while it crawls)
         private Transform hitBox, scanNode;   // follow the body down its line, so what is seen is what can be hit and scanned
+        private readonly ZapShake zap = new ZapShake();   // ZapShake.cs
         private bool spoiled;           // this attack was hit or stunned: its net takes nobody
         private static OgreSpiderAI netOnMe;  // the spider whose net is on this game's player, so its death frees them
 
         internal OgreState State { get { return state; } }
-        internal PlayerControllerB Victim { get { return victim; } }
         internal Vector3 Anchor { get { return anchor; } }
         private bool Attacking { get { return state == OgreState.Tell || state == OgreState.Lunge; } }
         internal string NetInfo() { return model != null ? model.NetInfo() : "no model"; }
@@ -329,6 +330,7 @@ namespace SpiderCocoon
             anchor = roamTo; atNest = true; nestPos = anchor; nestYaw = roamYawTo;
             transform.position = anchor; transform.rotation = Quaternion.Euler(0f, roamYawTo, 0f);
             serverPosition = anchor;   // the game pulls a non-owner's spider back to serverPosition every frame
+            faceYaw = roamYawTo;
             if (model != null) model.Place(anchor, roamYawTo);
             Measure();
             stay = Random.Range(StayHideMin, StayHideMax);
@@ -410,9 +412,7 @@ namespace SpiderCocoon
                 float dy = anchor.y - p.transform.position.y;
                 if (dy < 0.5f || dy > FloorBelow) continue;
                 float d = FlatDist(p);
-                // leading the player: under it already, or walking so that the net will land on their head
-                bool led = LedFlat(p).magnitude <= LeadRadius && d <= DetectRadius + 6f && speedOf.ContainsKey((int)p.playerClientId) && speedOf[(int)p.playerClientId].sqrMagnitude > 1f;
-                if (led) d = Mathf.Min(d, DetectRadius - 0.01f);
+                if (LeadsUnderNet(p, d)) d = Mathf.Min(d, DetectRadius - 0.01f);
                 if (d < bestD && ClearTo(p))
                 {
                     if (JumpingSpiderAI.PetOn(p)) { Ward.NoteNetRefused(p); continue; }   // Bob on their head: the net never sticks to them (JumpingSpiderWard.cs); logged only when this would have been the target
@@ -422,23 +422,34 @@ namespace SpiderCocoon
             return best;
         }
 
-        // A player already under a net is left alone.
+        // leading the player: under it already, or walking so that the net will land on their head
+        private bool LeadsUnderNet(PlayerControllerB p, float flatDist)
+        {
+            if (!(LedFlat(p).magnitude <= LeadRadius && flatDist <= DetectRadius + 6f)) return false;
+            Vector3 v;
+            return speedOf.TryGetValue((int)p.playerClientId, out v) && v.sqrMagnitude > 1f;
+        }
+
+        // A player already under a net is left alone, and so is one something else has hold of (OgreNet takes the net off those at once).
         private static bool Eligible(PlayerControllerB p)
         {
             return p != null && p.isPlayerControlled && !p.isPlayerDead && p.isInsideFactory && !p.isInHangarShipRoom
-                && !Cocoon.IsCocooned(p) && !Cocoon.IsDormant(p) && !OgreNet.IsNetted(p);
+                && !Cocoon.IsCocooned(p) && !Cocoon.IsDormant(p) && !OgreNet.IsNetted(p)
+                && !TrapdoorGrip.Holds((int)p.playerClientId) && !SpiderRide.Grabbed(p);
         }
 
         public override void Update()
         {
             base.Update();
+            // a stunned crawl stands still: its clock is held (every game counts the stun down itself)
+            if (state == OgreState.Roam && stunNormalizedTimer > 0f) stateAt += Time.deltaTime;
             float t = Time.time - stateAt;
             if (IsOwner) OgreHeat.Tick();   // host-side footfall field (the owner is the host)
             if (IsOwner && resendAt > 0f && Time.time > resendAt) { resendAt = 0f; Send(); }
-            if (Attacking && stunNormalizedTimer > 0f) spoiled = true;
+            if ((Attacking || state == OgreState.FallBack) && stunNormalizedTimer > 0f) spoiled = true;
             if (IsOwner && !isEnemyDead) Advance(t);
             LocalContact();
-            Animate(t);
+            Animate(Time.time - stateAt);   // read again: Advance may have started a new state this frame
         }
 
         private void Advance(float t)
@@ -456,7 +467,8 @@ namespace SpiderCocoon
                     if (t >= TellSeconds) Go(OgreState.Lunge);
                     break;
                 case OgreState.Lunge:
-                    if (t >= LungeSeconds) { Resolve(); Go(OgreState.FallBack); }
+                    // (drop 1: a finished lunge reaches the bottom, and this frame's LocalContact checks it there)
+                    if (t >= LungeSeconds) { drop = 1f; Resolve(); Go(OgreState.FallBack); }
                     break;
                 case OgreState.FallBack:
                     if (t >= FallBackSeconds) Go(OgreState.Cooldown);
@@ -541,13 +553,19 @@ namespace SpiderCocoon
             // waiting and crawling it clings flat to the ceiling (cling 1) with its line drawn in; for an attack it peels off, lets the line out
             // and drops head down; after a fall-back it climbs back up the line to the ceiling (Militus 20 Dec: hanging was too easy to spot)
             float cl = 1f; bool lineOut = false;
+            if (state != animState)
+            {
+                clingFrom = clingNow; animState = state;
+                if (state == OgreState.Tell) OgreCreak.Play(creatureSFX);
+            }
             switch (state)
             {
                 case OgreState.Tell: cl = 1f - Mathf.Clamp01((t - 0.15f) / 0.8f); lineOut = true; break;
                 case OgreState.Lunge: cl = 0f; lineOut = true; break;
-                case OgreState.FallBack: cl = Mathf.Clamp01((t / FallBackSeconds - 0.6f) / 0.4f); lineOut = cl < 0.05f; break;
-                case OgreState.Dead: cl = 0f; lineOut = true; break;
+                case OgreState.FallBack: cl = Mathf.Lerp(clingFrom, 1f, Mathf.Clamp01((t / FallBackSeconds - 0.6f) / 0.4f)); lineOut = cl < 0.05f; break;
+                case OgreState.Dead: cl = Mathf.MoveTowards(clingNow, 0f, Time.deltaTime * 2.5f); lineOut = true; break;   // it peels off, no snap
             }
+            clingNow = cl;
             lenNow = Mathf.MoveTowards(lenNow, lineOut ? restLen : 0.05f, Time.deltaTime * (state == OgreState.Tell ? 4f : 1.5f));
             if (state == OgreState.Roam && roaming && !isEnemyDead) CrawlTo(t);
             // 0.15 m under the body origin the model draws (OgreSpiderModel.Pose)
@@ -559,32 +577,45 @@ namespace SpiderCocoon
             float spread = 0f, shimmer = 0f;
             if (state == OgreState.Tell) { spread = Mathf.Clamp01(t / 0.4f); shimmer = 1f; }
             else if (state == OgreState.Lunge) spread = 1f;
-            // it turns to face the player it is aiming at, before and during the drop (Militus 20 Dec), and turns back to its resting way after
-            if (state != OgreState.Roam && !isEnemyDead)
-            {
-                float want = atNest ? nestYaw : transform.eulerAngles.y;
-                if (victim != null && (state == OgreState.Tell || state == OgreState.Lunge || state == OgreState.FallBack))
-                {
-                    Vector3 to = victim.transform.position - anchor;
-                    to.y = 0f;
-                    if (to.sqrMagnitude > 0.04f) want = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
-                }
-                if (float.IsNaN(faceYaw)) faceYaw = want;
-                faceYaw = Mathf.MoveTowardsAngle(faceYaw, want, Time.deltaTime * 270f);
-                model.Place(anchor, faceYaw);
-            }
-            model.Walk = Mathf.MoveTowards(model.Walk, state == OgreState.Roam ? 1f : 0f, Time.deltaTime * 2f);
+            if (state != OgreState.Roam && !isEnemyDead) TurnToAim();
+            model.Walk = Mathf.MoveTowards(model.Walk, state == OgreState.Roam && stunNormalizedTimer <= 0f ? 1f : 0f, Time.deltaTime * 2f);
+            float held = stunNormalizedTimer > 0f ? 0.6f : 0f;                    // a blow makes it recoil, a stun keeps it drawn up
+            model.Flinch = Mathf.Max(Mathf.Clamp01(1f - (Time.time - flinchAt) / 0.35f), Mathf.MoveTowards(model.Flinch, held, Time.deltaTime * 4f));
             model.Pose(drop, lenNow, dropLen, spread, shimmer, state == OgreState.Dead, cl);
+            zap.Apply(this, model.Body, 0.05f);
+        }
+
+        // it turns to face the player it is aiming at, before and during the drop (Militus 20 Dec), and turns back to its resting way after
+        private void TurnToAim()
+        {
+            float want = atNest ? nestYaw : transform.eulerAngles.y;
+            if (victim != null && (state == OgreState.Tell || state == OgreState.Lunge || state == OgreState.FallBack))
+            {
+                Vector3 to = victim.transform.position - anchor;
+                to.y = 0f;
+                if (to.sqrMagnitude > 0.04f) want = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            }
+            if (float.IsNaN(faceYaw)) faceYaw = want;
+            faceYaw = Mathf.MoveTowardsAngle(faceYaw, want, Time.deltaTime * 270f);
+            model.Place(anchor, faceYaw);
         }
 
         // The crawl: straight along the ceiling from where it was to where it is going, turning to face the new way.
         private void CrawlTo(float t)
         {
-            float k = Mathf.Clamp01(t / roamDur);
-            Vector3 p = Vector3.Lerp(roamFrom, roamTo, k);
-            float yaw = Mathf.LerpAngle(roamYawFrom, roamYawTo, k);
+            // it speeds up and slows down over half a second, and faces where it is going until the last moment
+            float at = Mathf.Clamp(t, 0f, roamDur), r = Mathf.Min(0.5f, roamDur / 2f);
+            float gone;
+            if (at < r) gone = at * at / (2f * r);
+            else if (at > roamDur - r) gone = (roamDur - r) - (roamDur - at) * (roamDur - at) / (2f * r);
+            else gone = at - r / 2f;
+            Vector3 p = Vector3.Lerp(roamFrom, roamTo, gone / (roamDur - r));
+            Vector3 way = roamTo - roamFrom; way.y = 0f;
+            float dirYaw = way.magnitude < 0.1f ? roamYawTo : Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
+            float yaw = Mathf.LerpAngle(Mathf.LerpAngle(roamYawFrom, dirYaw, t / 0.4f), roamYawTo, (t - (roamDur - 0.4f)) / 0.4f);
             transform.position = p; transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             serverPosition = p;
+            faceYaw = yaw;
             if (model != null) model.Place(p, yaw);
         }
 
@@ -602,7 +633,7 @@ namespace SpiderCocoon
                     nm.CustomMessagingManager.SendNamedMessageToAll(StateName, w);
                 }
             }
-            catch (System.Exception) { }
+            catch (System.Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // Message layout (read back in OnState): object id, state, seq, victim id, then where it is (anchor), where it is going (dest, yaw, to nest?),
@@ -624,9 +655,10 @@ namespace SpiderCocoon
                 reader.ReadValueSafe(out nest); reader.ReadValueSafe(out nestY);
                 OgreSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner || a.seq == sq) return;
-                a.SyncPlace(at, nest, nestY, (OgreState)st);
-                if ((OgreState)st == OgreState.Tell) a.spoiled = false;
-                a.seq = sq; a.state = (OgreState)st; a.stateAt = Time.time; a.dropFrom = a.drop; a.victimId = vic;
+                OgreState next = (OgreState)st;
+                a.SyncPlace(at, nest, nestY, next);
+                if (next == OgreState.Tell) a.spoiled = false;
+                a.seq = sq; a.state = next; a.stateAt = Time.time; a.dropFrom = a.drop; a.victimId = vic;
                 if (a.state == OgreState.Roam)
                 {
                     a.roamFrom = at; a.roamTo = dest; a.roamYawFrom = a.transform.eulerAngles.y; a.roamYawTo = destYaw; a.roamToNest = toNest;
@@ -673,7 +705,7 @@ namespace SpiderCocoon
                     }
                 }
             }
-            catch (System.Exception) { }
+            catch (System.Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // ---------------------------------------------------------------- hits and death
@@ -682,7 +714,8 @@ namespace SpiderCocoon
         {
             base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
             if (isEnemyDead) return;
-            if (Attacking) spoiled = true;
+            flinchAt = Time.time;   // every game shows the recoil
+            if (Attacking || state == OgreState.FallBack) spoiled = true;   // (climbing back, the net is still low enough to take someone)
             enemyHP -= force;
             if (!IsOwner) return;
             if (enemyHP <= 0) { KillEnemyOnOwnerClient(); return; }

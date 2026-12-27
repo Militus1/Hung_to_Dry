@@ -5,6 +5,7 @@
 // DataVersion does (once, and only players who said Yes).
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using BepInEx.Configuration;
@@ -40,6 +41,7 @@ namespace SpiderCocoon
 
         private static void Remember(bool yes)
         {
+            if (yes && PlayerPrefs.GetInt(PrefKey, -1) == 0) StatsUpload.DropRefused();   // after a No, nothing from before it is sent again
             PlayerPrefs.SetInt(PrefKey, yes ? 1 : 0);
             PlayerPrefs.SetInt(VersionKey, DataVersion);
             if (!yes) StatsId.Forget();
@@ -75,6 +77,11 @@ namespace SpiderCocoon
         private const int MaxRefused = 50;
         private const int Timeout = 20;
 
+        // The receiver up to its Version 9 refused every summary that held this count (1.24.0 sends it). Those were set aside;
+        // each is sent once more. Refused again, it is renamed so that it is never picked up a third time.
+        private const string WronglyRefused = "\"tarantula_bite_close\":";
+        private const string RefusedTwice = ".again.json";
+
         private static bool sending;
 
         internal static bool Enabled { get { return Url.Length > 0; } }
@@ -99,7 +106,7 @@ namespace SpiderCocoon
 
         internal static void SendWaiting()
         {
-            if (sending || !StatsConsent.Sharing || !Directory.Exists(Waiting)) return;
+            if (sending || !StatsConsent.Sharing) return;
             CocoonRunner.Run(SendAll());
         }
 
@@ -107,6 +114,25 @@ namespace SpiderCocoon
         {
             try { if (Directory.Exists(Waiting)) Directory.Delete(Waiting, true); }
             catch (Exception e) { Plugin.Log.LogWarning("Play stats: could not clear the unsent summaries: " + e.Message); }
+            DropRefused();
+        }
+
+        internal static void DropRefused()
+        {
+            try { if (Directory.Exists(Refused)) Directory.Delete(Refused, true); }
+            catch (Exception e) { Plugin.Log.LogWarning("Play stats: could not clear the refused summaries: " + e.Message); }
+        }
+
+        private static List<string> WorthSendingAgain()
+        {
+            var again = new List<string>();
+            foreach (string file in Files(Refused))
+            {
+                if (file.EndsWith(RefusedTwice, StringComparison.Ordinal)) continue;
+                try { if (File.ReadAllText(file).Contains(WronglyRefused)) again.Add(file); }
+                catch (Exception e) { Plugin.Log.LogWarning("Play stats: " + e.Message); }
+            }
+            return again;
         }
 
         // oldest first; a refused one is set aside (sending it again cannot help), any other failure stops here and is tried
@@ -114,13 +140,18 @@ namespace SpiderCocoon
         private static IEnumerator SendAll()
         {
             sending = true;
-            foreach (string file in Files(Waiting))
+            List<string> again = WorthSendingAgain();                     // listed first: one refused just now waits for the next start
+            var files = new List<string>(Files(Waiting));
+            files.AddRange(again);
+            foreach (string file in files)
             {
                 if (!StatsConsent.Sharing) break;
+                if (!File.Exists(file)) continue;                        // trimmed or filed meanwhile
                 byte[] body = null;
                 try { body = File.ReadAllBytes(file); }
                 catch (Exception e) { Plugin.Log.LogWarning("Play stats: " + e.Message); }
                 if (body == null) break;
+                if (again.Contains(file)) body = MarkLate(body);
 
                 string moved = null;
                 string reply = "";
@@ -145,10 +176,18 @@ namespace SpiderCocoon
                     }
                 }
                 if (reply == "ok") Move(file, Sent, MaxKept, "sent the day's summary");
+                else if (reply == "refused" && again.Contains(file)) SetAside(file);
                 else if (reply == "refused") Move(file, Refused, MaxRefused, "the receiver would not take a summary, so it is not sent again");
                 else { Plugin.Log.LogInfo("Play stats: the summary could not be sent; it is kept to try again later."); break; }
             }
             sending = false;
+        }
+
+        // "late":1 has the receiver keep a summary sent again apart from the totals, which it counts by the day it arrives
+        private static byte[] MarkLate(byte[] body)
+        {
+            string text = Encoding.UTF8.GetString(body);
+            return text.Length > 0 && text[0] == '{' ? Encoding.UTF8.GetBytes("{\"late\":1," + text.Substring(1)) : body;
         }
 
         // the script answers "ok" once the row is written and "refused" for one it will never take; a sign-in page or an error
@@ -172,15 +211,29 @@ namespace SpiderCocoon
             catch (Exception e) { Plugin.Log.LogWarning("Play stats: could not file the copy: " + e.Message); }
         }
 
+        private static void SetAside(string file)
+        {
+            try
+            {
+                if (!File.Exists(file)) return;                          // another game filed it: keep its copy
+                string to = Path.ChangeExtension(file, null) + RefusedTwice;
+                if (File.Exists(to)) File.Delete(to);
+                File.Move(file, to);
+                Plugin.Log.LogInfo("Play stats: the receiver refused an old summary again; it stays in HungToDry-stats/refused for good.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Play stats: could not file the copy: " + e.Message); }
+        }
+
         private static string[] Files(string folder)
         {
             try
             {
+                if (!Directory.Exists(folder)) return new string[0];
                 string[] files = Directory.GetFiles(folder, "*.json");
                 Array.Sort(files, StringComparer.Ordinal);
                 return files;
             }
-            catch (Exception) { return new string[0]; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return new string[0]; }
         }
 
         private static void Trim(string folder, int max)

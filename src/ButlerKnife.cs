@@ -41,15 +41,19 @@ namespace SpiderCocoon
                 Plugin.Log.LogWarning("ProperBritishButler found, but not the parts needed: its Butler will cut cocoons without showing his knife.");
                 return;
             }
-            harmony.Patch(step, postfix: new HarmonyMethod(typeof(ButlerKnife), nameof(AfterCocoonStep)));
-            harmony.Patch(playSwat, postfix: new HarmonyMethod(typeof(ButlerKnife), nameof(AfterPlaySwat)));
-            harmony.Patch(AccessTools.Method(typeof(ButlerEnemyAI), nameof(ButlerEnemyAI.Update)), postfix: new HarmonyMethod(typeof(ButlerKnife), nameof(AfterUpdate)));
+            if (!SafeStart.Group("ProperBritishButler knife", ref PatchGroup.ButlerKnife, () =>
+            {
+                harmony.Patch(step, postfix: new HarmonyMethod(typeof(ButlerKnife), nameof(AfterCocoonStep)));
+                harmony.Patch(playSwat, postfix: new HarmonyMethod(typeof(ButlerKnife), nameof(AfterPlaySwat)));
+                harmony.Patch(AccessTools.Method(typeof(ButlerEnemyAI), nameof(ButlerEnemyAI.Update)), postfix: new HarmonyMethod(typeof(ButlerKnife), nameof(AfterUpdate)));
+            })) return;
             Plugin.Log.LogInfo("ProperBritishButler found: its Butler shows his knife while he cuts a cocoon open.");
         }
 
         // Host: the Butler mod's own "go and cut that cocoon" step. CutBegan is set once he is standing at it.
         private static void AfterCocoonStep(ButlerEnemyAI __0, object __1)
         {
+            if (!PatchGroup.ButlerKnife) return;
             if (cutFor.GetValue(__1) == null) return;       // nobody to cut down, or just done: AfterUpdate puts the knife away
             float began = (float)cutBegan.GetValue(__1);
             if (began <= 0f) return;                        // still walking over
@@ -76,6 +80,7 @@ namespace SpiderCocoon
         // Host, every frame of a Butler: the cut is over (done, given up, or he was taken over by something else or killed).
         private static void AfterUpdate(ButlerEnemyAI __instance)
         {
+            if (!PatchGroup.ButlerKnife) return;
             if (Cuts.Count == 0) return;
             Cut cut;
             if (!Cuts.TryGetValue(__instance, out cut)) return;
@@ -89,6 +94,7 @@ namespace SpiderCocoon
         // murder knife off him.
         private static void AfterPlaySwat(ButlerEnemyAI __0, int __1)
         {
+            if (!PatchGroup.ButlerKnife) return;
             if (__1 == 3 && __0 != null && __0.currentBehaviourStateIndex == 2 && __0.creatureAnimator != null)
                 __0.creatureAnimator.SetInteger("HeldItem", 2);
         }

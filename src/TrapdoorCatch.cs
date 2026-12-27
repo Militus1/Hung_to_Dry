@@ -150,7 +150,7 @@ namespace SpiderCocoon
             if (!Alive(id, st) || body == null) { WrapSpin.Release(body); UnityEngine.Object.Destroy(go); yield break; }
             st.Jaws = spider;
             a.position = bottom;
-            Trapdoor.MarkBuried(body, mouth, null);   // the dig spot, on every game
+            Trapdoor.MarkBuried(body, mouth);   // the dig spot, on every game
             Cocoon.OnBodyHung(body, null);            // the death timer, the rescue code now sees a hung cocoon
             Plugin.Log.LogInfo(Tag + "player " + id + " is buried at " + mouth.ToString("F1") + ".");
 

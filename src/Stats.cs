@@ -130,16 +130,23 @@ namespace SpiderCocoon
         private static readonly Regex OurFrame = new Regex(@"(?:at )?(SpiderCocoon\.[A-Za-z0-9_.+<>]+)");
         private static readonly Regex ExceptionType = new Regex(@"\b([A-Za-z]+Exception)\b");
 
-        // Which part of the mod an error came from, as code names only ("Cocoon.Begin NullReferenceException"): never the message's
-        // own words, which can hold a player's name or a file path. Null = not one of ours.
+        // every error line of ours starts with its own code (tools\error_codes, ERROR_CODES.md)
+        private static readonly Regex ErrorCode = new Regex(@"\[HTD-(E\d{3,4})\]");
+        // for a coded line only a real stack line counts, so a path or name in the message can never pass for one
+        private static readonly Regex StackLine = new Regex(@"^\s*at (SpiderCocoon\.[A-Za-z0-9_.+<>]+)", RegexOptions.Multiline);
+
+        // Which part of the mod an error came from, as its code and code names only ("E019 Cocoon.Begin NullReferenceException"):
+        // never the message's own words, which can hold a player's name or a file path. Null = not one of ours.
         internal static string ErrorKey(string text)
         {
             if (string.IsNullOrEmpty(text)) return null;
-            Match at = OurFrame.Match(text);
-            if (!at.Success) return null;
+            Match code = ErrorCode.Match(text);
+            Match at = (code.Success ? StackLine : OurFrame).Match(text);
+            if (!code.Success && !at.Success) return null;
             Match type = ExceptionType.Match(text);
-            string where = at.Groups[1].Value.Substring("SpiderCocoon.".Length).TrimEnd('.');
-            return where + (type.Success ? " " + type.Groups[1].Value : "");
+            string where = at.Success ? at.Groups[1].Value.Substring("SpiderCocoon.".Length).TrimEnd('.') : "";
+            string key = code.Success ? code.Groups[1].Value + (at.Success ? " " + where : "") : where;
+            return key + (type.Success ? " " + type.Groups[1].Value : "");
         }
     }
 
@@ -316,6 +323,7 @@ namespace SpiderCocoon
             StartOfRound sor = StartOfRound.Instance;
             bool onMoon = sor != null && !sor.inShipPhase && sor.currentLevel != null;
             if (sor == null || !StatsConsent.Sharing) Stats.Early.Clear();    // back at the menu, or switched off
+            if (!StatsConsent.Sharing) CaughtLog.Forget();   // (kept at the menu, so a failure while loading is still reported)
             if (Stats.Day == null)
             {
                 if (onMoon && StatsConsent.Sharing) Begin(sor);
@@ -355,6 +363,8 @@ namespace SpiderCocoon
             nextSpiders = 0f;
         }
 
+        private const int MaxCaughtPerReport = 20;
+
         // why = null: throw the day away
         private void End(string why)
         {
@@ -363,6 +373,8 @@ namespace SpiderCocoon
             spiders.Clear();
             if (why == null || day.Seconds < 30f) return;              // a lobby left on landing says nothing
             day.Add(day.Counts, "had_favourite", SpiderFavourite.Has ? 1 : 0);
+            // after the logged errors and only a few, so harmless caught ones cannot push the real ones out of the report
+            foreach (string key in CaughtLog.Take(MaxCaughtPerReport)) day.Add(day.Errors, key);
             StatsUpload.Send(Stats.Build(day, why));
         }
 

@@ -79,7 +79,8 @@ namespace SpiderCocoon
 
             TerminalNode info = ScriptableObject.CreateInstance<TerminalNode>();
             info.creatureName = "Jumping Spider";
-            info.displayText = "Jumping Spider\n\nA large, bright, curious spider. It greets the crew, hunts manticoils and picks tulip snakes off anyone who brings one near. Hit it and it lunges at you as a warning.\n\n";
+            info.displayText = "Jumping Spider\n\nA large, bright, inquisitive spider. It stops to watch passing crews, hunts manticoils and has been seen picking tulip snakes off their victims. One that has come to know a crew may wave."
+                + "\n\nDoes not care to be struck, and will say so.\n\n";
             info.clearPreviousText = true; info.maxCharactersToType = 35;
 
             LethalLib.Modules.Enemies.RegisterEnemy(type, DefaultWeight, LethalLib.Modules.Levels.LevelTypes.All, LethalLib.Modules.Enemies.SpawnType.Daytime, info);
@@ -193,42 +194,70 @@ namespace SpiderCocoon
             // on every frame for the host, which drags the spider down to the ground
             // dead and limp: the game must not drag the enemy about on the other games (the body is not under it any more, but it is put
             // under the body when it lies still)
-            inSpecialAnimation = isEnemyDead ? rag != null : (InFlight || mood == Mood.Latch || Posed);
+            inSpecialAnimation = isEnemyDead ? rag != null : PlacedByLeapOrRide;
             base.Update();
             LookTick();
             AttackUpdate();
-            if (InFlight || mood == Mood.Latch || Posed) return;      // the leap or the ride places and turns it; the other games draw the arc themselves
+            if (PlacedByLeapOrRide) { TellLeftWhileStill(); return; }      // the leap or the ride places and turns it; the other games draw the arc themselves
             if (agent != null) agent.updateRotation = false;
             if (isEnemyDead || !IsOwner || StartOfRound.Instance == null) return;
-            Vector3 want = Vector3.zero;
-            if (Plotting) want = plotPoint - transform.position;             // looking over a rescue route (JumpingSpiderRescue.cs)
-            else if (mood == Mood.Aim) want = hopTo - transform.position;
-            else if (mood == Mood.Ready && victim != null) want = victim.transform.position - transform.position;
-            else if ((mood == Mood.Coil || (mood == Mood.Stalk && agent != null && agent.velocity.sqrMagnitude < 0.3f)) && prey != null) want = PreyAt(prey) - transform.position;
-            else if (mood == Mood.Eat) want = Vector3.zero;
-            else if (mood == Mood.Guard) want = medicFor != null ? MedicFacing() : GuardFacing();
-            else if (mood == Mood.Court && suitor != null && !suitor.isEnemyDead) want = suitor.transform.position - transform.position;
-            else if (mood == Mood.Jam && jamBox != null) want = jamBox.transform.position - transform.position;
-            else if (foe != null && !foe.isEnemyDead) want = SpiderFight.At(foe) - transform.position;   // a tarantula it is squaring up to (JumperTarantulaFight.cs)
-            else if (mood == Mood.Warn && stareAt != null) want = stareAt.transform.position - transform.position;   // (JumpingSpiderWarn.cs)
-            else if (DangerStands) want = dangerAt - transform.position;                    // where one of the crew died (JumpingSpiderDanger.cs)
-            else if (CatLooking) want = catAt - transform.position;                          // a meowing cat (JumpingSpiderCats.cs)
-            else if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) want = watching.transform.position - transform.position;
-            else if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) want = agent.velocity;
+            SprintTick();                                             // (JumpingSpiderSprint.cs)
+            Vector3 want = WantedFacing();
             want.y = 0f;
             if (want.sqrMagnitude > 0.01f)
             {
                 Quaternion to = Quaternion.LookRotation(want, Vector3.up);
                 float off = Quaternion.Angle(Quaternion.Euler(0f, transform.eulerAngles.y, 0f), to);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, to, TurnRate * Time.deltaTime);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, to, TurnRate * (1f + 1.5f * Mathf.Clamp01((runPace - 4f) / 5f)) * Time.deltaTime);
                 // walking: slow down while still facing well away from where it is going, so it does not slide sideways
                 // (running for shelter it keeps its running speed, slowed the same way)
-                if (watching == null && foe == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm && !Recalled && !OnDamselfly) agent.speed = (ShelterRun ? ShelterSpeed : WalkSpeed) * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
+                if (watching == null && foe == null && agent != null && Time.time >= fleeUntil && mood == Mood.Calm && NotCalledHome && !OnDamselfly) agent.speed = (ShelterRun ? ShelterSpeed : RunDriving ? runPace : WalkSpeed) * Mathf.Clamp(1f - (off - 30f) / 120f, 0.25f, 1f);
             }
             if (Time.time >= nextSend) { nextSend = Time.time + SendEvery; SendMove(); }
         }
 
-        private void SendMove()
+        // off the ground or posed: the leap, the ride, the perch or the hoist places it
+        private bool PlacedByLeapOrRide { get { return InFlight || mood == Mood.Latch || Posed || HoistOff; } }
+
+        // which way it wants to face this frame (zero: stay as it is); the first that applies wins
+        private Vector3 WantedFacing()
+        {
+            if (Plotting) return plotPoint - transform.position;             // looking over a rescue route (JumpingSpiderRescue.cs)
+            if (mood == Mood.Aim) return hopTo - transform.position;
+            if (mood == Mood.Ready && victim != null) return victim.transform.position - transform.position;
+            if ((mood == Mood.Coil || (mood == Mood.Stalk && agent != null && agent.velocity.sqrMagnitude < 0.3f)) && prey != null) return PreyAt(prey) - transform.position;
+            if (mood == Mood.Eat) return Vector3.zero;
+            if (mood == Mood.Guard) return medicFor != null ? MedicFacing() : GuardFacing();
+            if (mood == Mood.Court && suitor != null && !suitor.isEnemyDead) return suitor.transform.position - transform.position;
+            if (mood == Mood.Jam && jamBox != null) return jamBox.transform.position - transform.position;
+            if (foe != null && !foe.isEnemyDead) return SpiderFight.At(foe) - transform.position;   // a tarantula it is squaring up to (JumperTarantulaFight.cs)
+            if (mood == Mood.Warn && stareAt != null) return stareAt.transform.position - transform.position;   // (JumpingSpiderWarn.cs)
+            if (DangerStands) return dangerAt - transform.position;                    // where one of the crew died (JumpingSpiderDanger.cs)
+            if (CatLooking) return catAt - transform.position;                          // a meowing cat (JumpingSpiderCats.cs)
+            if (HornLooking) return Stowaway.DoorOutside() - transform.position;   // heard the horn (JumpingSpiderHorn.cs)
+            if (mood == Mood.Calm && SpiderPet.Is(this) && SpiderNerves.Stirring && agent != null && agent.velocity.sqrMagnitude <= 0.04f) return SpiderNerves.Desk.deskObjectsContainer.transform.position - transform.position;   // peeking at the counter
+            if (ListenStaring) return listenAt - transform.position;                   // (JumpingSpiderListen.cs)
+            if (LightPlaying) return lightDot - transform.position;                   // (JumpingSpiderLightPlay.cs)
+            if (watching != null && watching.isPlayerControlled && !watching.isPlayerDead) return watching.transform.position - transform.position;
+            if (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.04f) return agent.velocity;
+            return Vector3.zero;
+        }
+
+        // host: no movement goes out from a perch, a leap, a ride or a line, but the ship lever's answer (LeftIfShipGoes) still has to:
+        // at once when it changes, and once a second for a game that has just arrived. (Militus)
+        private bool leftSaid;
+        private float nextLeftSend;
+        private void TellLeftWhileStill()
+        {
+            if (!IsOwner || isEnemyDead || !SpiderPet.Is(this)) return;      // (only the named one is asked about)
+            bool left = LeftIfShipGoes;
+            if (left == leftSaid && Time.time < nextLeftSend) return;
+            leftSaid = left; nextLeftSend = Time.time + 1f;                  // (here too: alone in the game nothing is sent)
+            SendMove(false);
+        }
+
+        // 'placed': false = only the lever's answer counts, the other games leave him where they draw him
+        private void SendMove(bool placed = true)
         {
             try
             {
@@ -236,11 +265,14 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2) return;
                 using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(32, Unity.Collections.Allocator.Temp))
                 {
+                    bool left = LeftIfShipGoes;
                     w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y); w.WriteValueSafe(InFacilityOnFoot);
+                    w.WriteValueSafe(placed); w.WriteValueSafe(left);
                     nm.CustomMessagingManager.SendNamedMessageToAll(MoveName, w, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
+                    leftSaid = left; nextLeftSend = Time.time + 1f;
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         internal static void OnMove(ulong sender, Unity.Netcode.FastBufferReader reader)
@@ -248,14 +280,19 @@ namespace SpiderCocoon
             try
             {
                 ulong id; Vector3 p; float yaw; reader.ReadValueSafe(out id); reader.ReadValueSafe(out p); reader.ReadValueSafe(out yaw); bool inside; reader.ReadValueSafe(out inside);
+                bool placed, left; reader.ReadValueSafe(out placed); reader.ReadValueSafe(out left);
                 JumpingSpiderAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
+                a.leftToldIfShipGoes = left;
+                if (!placed) return;
                 a.onFootInsideTold = inside;
                 a.snaps.Add(new Snap { T = Time.time, P = p, Yaw = yaw });
                 if (a.snaps.Count > 40) a.snaps.RemoveAt(0);
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider movement message failed: " + e.Message); }
         }
+
+        private readonly ZapShake zap = new ZapShake();   // ZapShake.cs
 
         private void LateUpdate()
         {
@@ -268,12 +305,15 @@ namespace SpiderCocoon
                 transform.position = Vector3.Lerp(a.P, b.P, k);
                 transform.rotation = Quaternion.Euler(0f, Mathf.LerpAngle(a.Yaw, b.Yaw, k), 0f);
             }
+            HoistPlace();                                                      // (JumpingSpiderPitHoist.cs)
             AttackDraw();
+            ListenDraw();
             if (life != null && !isEnemyDead)
             {
-                try { life.Tick(); }
+                try { life.Tick(); zap.Apply(this, life.Body, 0.025f); }
                 catch (Exception e) { life = null; Plugin.Log.LogWarning("Jumping Spider: the idle movement stopped (" + e.Message + ")"); }
             }
+            SnowRainPose();                                                    // Bob in snow and rain (JumpingSpiderSnowRain.cs)
             if (legs != null && !isEnemyDead)
             {
                 try { legs.Tick(); }
@@ -332,10 +372,11 @@ namespace SpiderCocoon
 
         public override void OnDestroy()
         {
+            SpiderFight.Forget(this);
             if (rag != null && model != null) Destroy(model);       // no longer hung on the enemy, so it would stay behind
             ChuteGone();
             LetBodyGo();
-            try { SpiderFetch.LetGo(this, "gone"); TripStop("gone"); } catch (Exception) { }
+            try { SpiderFetch.LetGo(this, "gone"); TripStop("gone"); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             base.OnDestroy();
         }
 
@@ -367,6 +408,13 @@ namespace SpiderCocoon
                     }
                 }
             }
+            // off the NavMesh (its floor went from under it) the game logs an error every interval it still has somewhere to walk to
+            bool offMesh = agent != null && agent.enabled && !agent.isOnNavMesh;
+            if (offMesh && moveTowardsDestination)
+            {
+                moveTowardsDestination = false;
+                Plugin.Dbg("Jumping Spider: [HTD-NAVOFF] off the nav mesh at " + transform.position.ToString("F1") + " (mood " + mood + "), drops where it was walking to.");
+            }
             base.DoAIInterval();   // sets the agent's destination and tells the other games where it is
         }
 
@@ -376,6 +424,7 @@ namespace SpiderCocoon
             if (playerWhoHit != null) { hitFrom = playerWhoHit.transform.position; hitKnown = true; }
             base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
             if (isEnemyDead) return;
+            hitAt = Time.time;
             if (SpiderPet.Is(this) && enemyHP > force) SpiderGrudge.Start(playerWhoHit);     // the named one remembers who, if it lives (JumpingSpiderGrudge.cs)
             if (mood == Mood.Latch || mood == Mood.Mount) dislodged = true;
             if (Posed && IsOwner && !AmbushTakesHit()) ComeDown("hit");
@@ -396,7 +445,7 @@ namespace SpiderCocoon
         public override void KillEnemy(bool destroy = false)
         {
             bool limp = !isEnemyDead && WillGoLimp(destroy);
-            if (isEnemyDead == false) { if (IsOwner) { SpiderFetch.LetGo(this, "killed"); TripStop("killed"); } StopAttack(limp); if (IsOwner) SpiderPet.Died(this); }
+            if (!isEnemyDead) { if (IsOwner) { SpiderFetch.LetGo(this, "killed"); TripStop("killed"); } StopAttack(limp); if (IsOwner) SpiderPet.Died(this); }
             base.KillEnemy(destroy);
             if (limp && !laid && isEnemyDead && model != null)
             {

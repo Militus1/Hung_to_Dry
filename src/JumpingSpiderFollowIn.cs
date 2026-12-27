@@ -1,6 +1,6 @@
-// The named jumper follows the crew into the facility on its own. When it is outside alone and every living crew member is inside, it
-// walks to the nearest outdoor door, crosses, trots after the nearest crew member in there, and comes back out once nobody is left
-// inside. (Riding in on a head already works: JumpingSpiderRiding.cs.) Host only, like all the AI. Log tag: [FOLLOWIN].
+// The named jumper goes through the doors after whoever he is with (JumpingSpiderDoorFollow.cs decides when) and keeps near them
+// inside. This file: the doors themselves, the walk and the crossing. (Riding in on a head already works: JumpingSpiderRiding.cs.)
+// Host only, like all the AI. Log tag: [FOLLOWIN].
 // DoorCrossing is shared: anything that has to move a creature through an entrance (the medic carry, say) calls Cross.
 using System.Collections.Generic;
 using BepInEx.Configuration;
@@ -16,7 +16,7 @@ namespace SpiderCocoon
         internal static void Bind(ConfigFile c)
         {
             On = c.BindDoc("Jumping", "PetFollowsIntoFacility", true,
-                "The named jumping spider follows the crew into the facility on its own: when it is outside and every living crew member is inside, it walks to a door, goes in after them and keeps close, then comes back out once nobody is left inside. (Riding in on a head is separate and always on.)");
+                "The named jumping spider goes through the main entrance or a fire exit after whoever it is with, both ways, whatever it is doing (only helping someone in danger, hauling a body up out of a pit or guarding it, the ship's horn or running home to the ship comes first; a curled-up one, or one gone in alone to get warm, stays where it is), and keeps close inside. (Riding in on a head is separate and always on.)");
         }
     }
 
@@ -76,70 +76,37 @@ namespace SpiderCocoon
             spot = door; bool found = false;
             foreach (float reach in new[] { 1f, 2f, 6f, 15f })
             {
-                UnityEngine.AI.NavMeshHit hit;
-                bool ok = UnityEngine.AI.NavMesh.SamplePosition(door, out hit, reach, UnityEngine.AI.NavMesh.AllAreas);
+                NavMeshHit hit;
+                bool ok = NavMesh.SamplePosition(door, out hit, reach, NavMesh.AllAreas);
                 tried += " " + reach.ToString("0") + " m " + (ok ? hit.position.ToString("F1") : "none") + ";";
                 if (ok && !found) { spot = hit.position; found = true; }
             }
             Plugin.Dbg("[HTD-EXIT] door exit " + door.ToString("F1") + ":" + tried + " used " + (found ? spot.ToString("F1") : "nothing: he stays") + ".");
             return found;
         }
-    }
 
-    public partial class JumpingSpiderAI
-    {
         internal static float FollowReach = 1.8f;      // it crosses once it is this near the door
         internal static float FollowKeep = 4f;         // inside it stays about this far from the crew member it follows
         internal static float FollowRun = 12f;         // further than this behind: it runs
-        internal static float FollowGiveUp = 4f;       // nobody left inside for this long: it heads out
-        internal static float FollowAgain = 20f;       // rest after coming out, before it can follow in again
-        internal static float FollowNear = 15f;        // a crew member goes in while it is this near: it follows, even if others are still out here
-        private const float FollowWalkTimeout = 120f;  // gives up if it has not reached the door it walks to after this long
 
         private enum FollowStep : byte { None, ToDoor, Inside, ToExit }
         private FollowStep followStep;
         private EntranceTeleport followDoor;
-        private float followStarted, followEmptySince, followRest;
-        private readonly Dictionary<int, Vector3> lastOut = new Dictionary<int, Vector3>();   // per player index: last spot seen outside
-        private readonly HashSet<int> wasInside = new HashSet<int>();                         // per player index: inside at the last check
 
         private float FollowRunSpeed { get { return ChaseSpeed * 0.8f; } }
 
-        // host, each interval: someone just went through a door near it (where they were last seen outside, within FollowNear)?
-        private bool SawSomeoneGoIn()
-        {
-            bool saw = false;
-            PlayerControllerB[] all = StartOfRound.Instance.allPlayerScripts;
-            for (int i = 0; i < all.Length; i++)
-            {
-                PlayerControllerB p = all[i];
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead) { wasInside.Remove(i); lastOut.Remove(i); continue; }
-                if (!p.isInsideFactory) { lastOut[i] = p.transform.position; wasInside.Remove(i); continue; }
-                if (wasInside.Add(i) && lastOut.ContainsKey(i) && Vector3.Distance(lastOut[i], transform.position) <= FollowNear) saw = true;
-            }
-            return saw;
-        }
-
-        // the named one is in the facility on its own feet
-        internal bool FollowingInside { get { return followStep == FollowStep.Inside || followStep == FollowStep.ToExit; } }
-
         internal string FollowState() { return followStep + ", isOutside " + isOutside + ", at " + transform.position.ToString("F1") + ", mood " + mood; }
 
-        // crew members: inside the facility, and alive and out here somewhere else (outdoors or in the ship)
-        private static void CrewSides(out int inside, out int elsewhere, out PlayerControllerB nearestInside, Vector3 from)
+        private static PlayerControllerB NearestInside(Vector3 from)
         {
-            inside = elsewhere = 0; nearestInside = null; float best = float.MaxValue;
+            PlayerControllerB best = null; float bestD = float.MaxValue;
             foreach (PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
             {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
-                if (p.isInsideFactory)
-                {
-                    inside++;
-                    float d = (p.transform.position - from).sqrMagnitude;
-                    if (d < best) { best = d; nearestInside = p; }
-                }
-                else elsewhere++;
+                if (!Living(p) || !p.isInsideFactory) continue;
+                float d = (p.transform.position - from).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = p; }
             }
+            return best;
         }
 
         // In the facility other than on a ride (the ride has its own rule, JumpingSpiderLatch.cs): he followed the crew in, is tending
@@ -156,12 +123,29 @@ namespace SpiderCocoon
             }
         }
 
-        // host, every frame: the ship goes while the named one is in there on foot, so he is left behind (JumpingSpiderLeftBehind.cs)
+        // Would he be left in the facility if the ship went now? Not with a body (he slips out) or gone in to get warm (he runs for
+        // it), and only the host knows of a haul or a warm-up. So the host works it out and sends the answer at the end of the movement
+        // message (JumpingSpiderEnemy.cs), and the ship lever reads it on whichever game pulls it. (Militus)
+        private bool leftToldIfShipGoes;
+        internal bool LeftIfShipGoes
+        {
+            get { return IsOwner ? InFacilityOnFoot && !(GuardCatchesShip && (Guarding || Hoisting)) && !warmingInside : leftToldIfShipGoes; }
+        }
+
+        // host, every frame: the ship goes while the named one is in there on foot, so he is left behind (JumpingSpiderLeftBehind.cs).
+        // With a body (guarding it, or hauling it up) he is not: he slips out, and the run for the ship takes him aboard.
         private void LeftInFacility()
         {
-            if (!StartOfRound.Instance.shipIsLeaving || !SpiderPet.Is(this) || !InFacilityOnFoot) return;
+            if (!StartOfRound.Instance.shipIsLeaving || !SpiderPet.Is(this) || !InFacilityOnFoot || warmingInside) return;   // (gone in alone to get warm: he runs for it)
             FollowStop("the ship is leaving");
             MedicEnd("the ship is leaving", 0f);
+            if (GuardCatchesShip && (Guarding || Hoisting))
+            {
+                Plugin.Dbg("Jumping Spider: [BOBGUARD] the ship is leaving while he has a body, he slips out to catch it.");
+                HoistSnap("the ship is leaving");
+                if (Guarding) EndGuard("the ship is leaving", true); else SlipOut();
+                return;
+            }
             Recalled = false;
             SpiderLeftBehind.Leave();
         }
@@ -170,92 +154,63 @@ namespace SpiderCocoon
         {
             if (followStep == FollowStep.None) return;
             Plugin.Dbg("Jumping Spider: [FOLLOWIN] stops (" + why + ").");
-            followStep = FollowStep.None; followDoor = null; followRest = Time.time + FollowAgain;
+            followStep = FollowStep.None;
         }
 
         // host: through the door. 'going in' = from the outside door to the inside one
-        private void FollowCross(EntranceTeleport from)
+        private bool FollowCross(EntranceTeleport from)
         {
             EntranceTeleport to = DoorCrossing.Pair(from);
-            if (to == null) { FollowStop("no matching door"); return; }
+            if (to == null) { FollowStop("no matching door"); return false; }
             bool goingIn = from.isEntranceToBuilding;
             Vector3 at;
-            if (!ExitSpot(to.entrancePoint.position, out at)) { FollowStop("no ground at that door"); return; }
+            if (!ExitSpot(to.entrancePoint.position, out at)) { FollowStop("no ground at that door"); return false; }
             SetEnemyOutside(!goingIn);
             agent.enabled = false; transform.position = at; serverPosition = at; agent.enabled = true; agent.Warp(at);
             snaps.Clear(); nextMove = 0f; agent.speed = WalkSpeed;
             SendMove();
             Plugin.Dbg("Jumping Spider: [FOLLOWIN] through " + DoorCrossing.Name(from) + (goingIn ? ", in" : ", out") + ".");
+            return true;
         }
 
-        // host, from AttackInterval, after fetching. True = this interval is dealt with.
+        // host, from AttackInterval. True = this interval is dealt with.
         private bool FollowInInterval()
         {
-            if (SpiderFollowIn.On == null || !SpiderFollowIn.On.Value || !SpiderPet.Is(this) || Guarding) { if (followStep != FollowStep.None) FollowStop("switched off or not the crew's spider"); return false; }
+            if (SpiderFollowIn.On == null || !SpiderFollowIn.On.Value || !SpiderPet.Is(this) || Guarding) { FollowStop("switched off or not the crew's spider"); return false; }
             StartOfRound s = StartOfRound.Instance;
-            int inside, elsewhere; PlayerControllerB near;
-            CrewSides(out inside, out elsewhere, out near, transform.position);
-            near = NeedyInside(near);                        // whoever gets hurt most, if they are in there (JumpingSpiderNeedy.cs)
-            bool sawIn = SawSomeoneGoIn();
-
-            // in there on foot already (he got off a rider, or is done with first aid): he keeps with the crew, and leaves once nobody is in there
-            if (followStep == FollowStep.None && !isOutside && transform.position.y < InsideBelow && mood == Mood.Calm && !stowed && Time.time >= followRest && fetchStep == FetchStep.None && s.shipHasLanded && !s.shipIsLeaving)
-            {
-                followStep = FollowStep.Inside; followEmptySince = -1f;
-                Plugin.Dbg("Jumping Spider: [FOLLOWIN] already in the facility on foot (" + inside + " of the crew in there): goes on from here.");
-            }
-
-            if (followStep == FollowStep.None)
-            {
-                if (mood != Mood.Calm || stowed || Time.time < followRest || fetchStep != FetchStep.None) return false;
-                if (!s.shipHasLanded || s.shipIsLeaving || !isOutside) return false;
-                if (inside == 0 || (elsewhere > 0 && !sawIn)) return false;            // everyone is in there, or someone just went in near it
-                followDoor = SpiderHabits.PreferDoor(DoorCrossing.Nearest(true, transform.position));
-                if (followDoor == null) return false;
-                followStep = FollowStep.ToDoor; followStarted = Time.time; watching = null;
-                Plugin.Dbg("Jumping Spider: [FOLLOWIN] " + (elsewhere > 0 ? "someone went in near it" : "the crew is inside") + " (" + inside + " in there), it goes after them via " + DoorCrossing.Name(followDoor) + ".");
-            }
-
-            if (mood != Mood.Calm) { FollowStop("mood " + mood); return false; }
+            if (!s.shipHasLanded) { FollowStop("the ship is not down"); return false; }
             if (s.shipIsLeaving) { FollowStop("the ship is leaving"); return false; }   // the named one's own ship rule takes over: it runs for the ship or cloaks aboard (JumpingSpiderPet.cs)
-            watching = null; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
 
-            if (followStep == FollowStep.ToDoor)
+            if (DoorBound)
             {
-                if (inside == 0) { FollowStop("nobody is inside any more"); return false; }
-                if (Time.time - followStarted > FollowWalkTimeout) { FollowStop("never reached the door"); return false; }
-                FollowWalk(followDoor.entrancePoint.position, FollowRunSpeed);
-                if (AtDoor(followDoor)) { FollowCross(followDoor); followStep = FollowStep.Inside; followEmptySince = -1f; followDoor = null; }
+                if (followDoor == null) { FollowStop("no door"); return false; }
+                FollowStep step = isOutside ? FollowStep.ToDoor : FollowStep.ToExit;
+                if (followStep != step) Plugin.Dbg("Jumping Spider: [FOLLOWIN] after them " + (isOutside ? "in" : "out") + " by " + DoorCrossing.Name(followDoor) + ".");
+                followStep = step;
+                watching = null; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+                FollowWalk(followDoor.entrancePoint.position, DoorSpeed);
+                if (AtDoor(followDoor) && !FollowCross(followDoor)) doorRetry = Time.time + 20f;
+                base.DoAIInterval();
+                return true;
             }
-            else if (followStep == FollowStep.Inside)
-            {
-                if (inside == 0)
-                {
-                    if (followEmptySince < 0f) followEmptySince = Time.time;
-                    if (Time.time - followEmptySince >= FollowGiveUp)
-                    {
-                        followDoor = DoorCrossing.Nearest(false, transform.position);
-                        if (followDoor == null) { FollowStop("no door to leave by"); return false; }
-                        followStep = FollowStep.ToExit; followStarted = Time.time;
-                        Plugin.Dbg("Jumping Spider: [FOLLOWIN] nobody is left inside, it heads out.");
-                    }
-                    else { FollowHold(); base.DoAIInterval(); return true; }
-                }
-                else
-                {
-                    followEmptySince = -1f;
-                    float d = Vector3.Distance(transform.position, near.transform.position);
-                    if (d > FollowKeep) FollowWalk(near.transform.position, d > FollowRun ? FollowRunSpeed : WalkSpeed * 1.3f);
-                    else FollowHold();
-                }
-            }
-            if (followStep == FollowStep.ToExit)
-            {
-                if (inside > 0) { followStep = FollowStep.Inside; followEmptySince = -1f; followDoor = null; Plugin.Dbg("Jumping Spider: [FOLLOWIN] someone is inside again, it stays."); base.DoAIInterval(); return true; }
-                if (Time.time - followStarted > FollowWalkTimeout) { FollowStop("never reached the exit"); return false; }
-                FollowWalk(followDoor.entrancePoint.position, FollowRunSpeed);
-                if (AtDoor(followDoor)) { FollowCross(followDoor); FollowStop("out again"); SetMood(Mood.Calm); }
-            }
+
+            // in there on foot: he keeps with them
+            if (isOutside || transform.position.y >= InsideBelow) { FollowStop("outside"); return false; }
+            if (mood != Mood.Calm || stowed || fetchStep != FetchStep.None) { FollowStop("busy, mood " + mood); return false; }
+            followStep = FollowStep.Inside;
+            watching = null; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+            PlayerControllerB[] all = s.allPlayerScripts;
+            PlayerControllerB mine = withWho >= 0 && withWho < all.Length && Living(all[withWho]) ? all[withWho] : null;
+            bool goneOut = mine != null && !mine.isInsideFactory;    // DoorTick is about to send him after them: they stay the one
+            PlayerControllerB near = mine != null && !goneOut ? mine : NearestInside(transform.position);
+            near = NeedyInside(near);                        // whoever gets hurt most, if they are in there (JumpingSpiderNeedy.cs)
+            if (near == null) { FollowHold(); base.DoAIInterval(); return true; }
+            if (!goneOut) withWho = System.Array.IndexOf(all, near);
+            PlayerControllerB with = RunPick(near);
+            float d = Vector3.Distance(transform.position, with.transform.position);
+            // running together he keeps going while they do, instead of stopping and starting at his calm distance
+            if (d > (RunUrgent ? RunKeep : FollowKeep) || (RunUrgent && runWhoSpeed > 1.5f)) FollowWalk(with.transform.position, d > FollowRun ? FollowRunSpeed : WalkSpeed * 1.3f);
+            else FollowHold();
             base.DoAIInterval();
             return true;
         }
@@ -270,12 +225,15 @@ namespace SpiderCocoon
 
         private void FollowWalk(Vector3 to, float speed)
         {
-            if (agent.speed != speed) agent.speed = speed;
+            runBase = speed; runDroveAt = Time.time;
+            if (runPace < WalkSpeed) runPace = WalkSpeed;
+            agent.speed = RunUrgent ? Mathf.Max(runPace, speed) : speed;
             SetDestinationToPosition(to, false);
         }
 
         private void FollowHold()
         {
+            runBase = runPace = 0f; runDroveAt = Time.time;
             agent.speed = 0f;
             if (agent.hasPath) agent.ResetPath();
         }

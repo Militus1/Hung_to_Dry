@@ -52,9 +52,9 @@ namespace SpiderCocoon
 
         private void WardLeap(PlayerControllerB p, OrbWeaverAI o)
         {
-            o.WardOff();
             if (wardStage != 0 || Time.time < wardNextAt || rescueState != 0) return;
             wardNextAt = Time.time + Ward.Rest;
+            o.WardOff();   // once a ward, not at every look: its rest blinds it to everyone else too
             Vector3 from = transform.position, pp = p.transform.position;
             Vector3 toward = o.transform.position - pp; toward.y = 0f;
             if (toward.sqrMagnitude < 0.25f) toward = p.transform.forward;

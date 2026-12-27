@@ -24,7 +24,7 @@ namespace SpiderCocoon
         {
             if (p.isPlayerDead) return true;
             try { return Cocoon.IsCocooned(p); }
-            catch (Exception) { return false; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return false; }
         }
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)

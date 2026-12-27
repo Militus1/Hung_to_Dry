@@ -43,7 +43,7 @@ namespace SpiderCocoon
                 return;
             }
             if (!catchUpDue || Time.time < catchUpNextAsk || !CocoonNet.Ready || nm.CustomMessagingManager == null) return;
-            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            PlayerControllerB me = CatchUpLocalPlayer();
             bool loaded = me != null && me.isPlayerControlled && RoundManager.Instance != null && RoundManager.Instance.mapPropsContainer != null;
             CatchUpGate(ref loaded);
             if (!loaded) return;
@@ -55,6 +55,11 @@ namespace SpiderCocoon
             catchUpDue = false;
             catchUpAsks++;
             Plugin.Log.LogInfo(CatchUpTag + " asked the host for its cocoons (time " + catchUpAsks + ").");
+        }
+
+        private static PlayerControllerB CatchUpLocalPlayer()
+        {
+            return GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
         }
 
         // Host: a joiner has loaded and asks.
@@ -102,8 +107,7 @@ namespace SpiderCocoon
                         top = line.transform.position;
                         tree = TreePerch.TrunkOf(line, out trunk);
                     }
-                    byte flags = (byte)((s.Dormant ? CatchUpDead : 0) | (s.MaskTrap ? CatchUpMaskTrap : 0) | (s.MaskSprung ? CatchUpMaskSprung : 0)
-                        | (ground ? CatchUpGround : 0) | (s.WasSpooled ? CatchUpSpooled : 0) | (s.NoRegrab ? CatchUpNoRegrab : 0) | (tree ? CatchUpTrunk : 0) | (Webbing.IsWrapped(body) ? CatchUpWrapped : 0));
+                    byte flags = CatchUpFlags(s, body, ground, tree);
                     using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(96, Unity.Collections.Allocator.Temp))
                     {
                         w.WriteValueSafe((byte)id); w.WriteValueSafe(s.Spider.NetworkObject.NetworkObjectId);
@@ -116,9 +120,22 @@ namespace SpiderCocoon
                     }
                     sent++;
                 }
+                SpiderVenomStore.SendAllTo(client);
                 Plugin.Log.LogInfo(CatchUpTag + " told client " + client + " about " + sent + " cocoon(s), " + skipped + " not sent.");
             }
             catch (Exception e) { Plugin.Log.LogWarning(CatchUpTag + " could not tell a joiner: " + e.Message); }
+        }
+
+        private static byte CatchUpFlags(CocoonState s, DeadBodyInfo body, bool ground, bool tree)
+        {
+            return (byte)((s.Dormant ? CatchUpDead : 0)
+                | (s.MaskTrap ? CatchUpMaskTrap : 0)
+                | (s.MaskSprung ? CatchUpMaskSprung : 0)
+                | (ground ? CatchUpGround : 0)
+                | (s.WasSpooled ? CatchUpSpooled : 0)
+                | (s.NoRegrab ? CatchUpNoRegrab : 0)
+                | (tree ? CatchUpTrunk : 0)
+                | (Webbing.IsWrapped(body) ? CatchUpWrapped : 0));
         }
 
         private static IEnumerable<CocoonState> AllStates()
@@ -181,7 +198,7 @@ namespace SpiderCocoon
         private static bool CatchUpBuild(int id, ulong spiderId, Vector3 top, Vector3 spot, Vector3 trunk, float hungFor, float extra, byte flags, int maskType,
             float safetyUsed, float sinceDrop)
         {
-            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            PlayerControllerB me = CatchUpLocalPlayer();
             if (me != null && (int)me.playerClientId == id) { Plugin.Log.LogInfo(CatchUpTag + " ignored a cocoon for my own slot (" + id + ")."); return true; }
             if (Active.ContainsKey(id) || Dormants.ContainsKey(id)) { Plugin.Log.LogInfo(CatchUpTag + " player " + id + " already has a cocoon on this game."); return true; }
             PlayerControllerB victim = Net.Player(id);
@@ -240,7 +257,7 @@ namespace SpiderCocoon
                 Plugin.Log.LogInfo(CatchUpTag + " rebuilt player " + id + "'s " + (dead ? "dead" : "hanging")
                     + " cocoon at " + spot.ToString("F1") + " (hung " + hungFor.ToString("0") + " s ago).");
             }
-            catch (Exception e) { Plugin.Log.LogError(CatchUpTag + " rebuild failed for player " + id + ": " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E001] " + CatchUpTag + " rebuild failed for player " + id + ": " + e); }
             return true;
         }
     }

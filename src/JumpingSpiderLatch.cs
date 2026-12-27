@@ -32,6 +32,8 @@ namespace SpiderCocoon
 
         private static bool Outdoors(PlayerControllerB p) { return p != null && !p.isInsideFactory && !p.isInHangarShipRoom; }
 
+        private static bool InPlay(PlayerControllerB p) { return p != null && p.isPlayerControlled && !p.isPlayerDead; }
+
         private static Vector3 HeadOf(PlayerControllerB p)
         {
             if (p == GameNetworkManager.Instance.localPlayerController && p.gameplayCamera != null) return p.gameplayCamera.transform.position;
@@ -73,7 +75,10 @@ namespace SpiderCocoon
 
         private bool Ridden(PlayerControllerB p)
         {
-            foreach (JumpingSpiderAI a in All.Values) if (a != null && a != this && !a.isEnemyDead && a.victim == p && (a.mood == Mood.Ready || a.mood == Mood.Mount || a.mood == Mood.Latch)) return true;
+            foreach (JumpingSpiderAI a in All.Values)
+            {
+                if (a != null && a != this && !a.isEnemyDead && a.victim == p && (a.mood == Mood.Ready || a.mood == Mood.Mount || a.mood == Mood.Latch)) return true;
+            }
             return false;
         }
 
@@ -90,7 +95,8 @@ namespace SpiderCocoon
         // host, as a greeting ends (or someone crouches for it): perhaps hop on
         private bool MaybeLatch(PlayerControllerB p)
         {
-            if (!Plugin.JumpingSpiderLatch.Value || Time.time < latchReadyAt || !Fair(p) || TooDownToRide(p) || Ridden(p) || held.Count > 0 || UnityEngine.Random.value >= (Inviting(p) ? InviteChance : LatchChance)) return false;
+            if (!Plugin.JumpingSpiderLatch.Value || Time.time < latchReadyAt || !Fair(p) || TooDownToRide(p) || Ridden(p) || held.Count > 0) return false;
+            if (UnityEngine.Random.value >= (Inviting(p) ? InviteChance : LatchChance)) return false;
             return BeginLatch(p);
         }
 
@@ -129,18 +135,25 @@ namespace SpiderCocoon
         {
             if (agent == null || !agent.enabled || !agent.isOnNavMesh || Ridden(p) || Avoiding(p) || p.inVehicleAnimation) return false;   // not on someone sitting in a cruiser
             if (Vector3.Distance(p.transform.position, transform.position) > LeapReach + 1f || !Clear(p)) return false;
+            StartLatch(p);
+            return true;
+        }
+
+        // turn to them and crouch, ready to hop up
+        private void StartLatch(PlayerControllerB p)
+        {
+            forcedRide = false; coldRide = false;                          // (a cold climb sets it again: JumpingSpiderSnowRain.cs)
             victim = p; watching = p; looking = null; hopping = false; dislodged = false; riderOutside = p.transform.position;
             riderLast = p.transform.position; riderVel = Vector3.zero; airAt = -99f;
             invited = Inviting(p); stareAt = null; beamed = false; beamingAt = -99f;
             agent.ResetPath(); agent.speed = 0f; agent.velocity = Vector3.zero; moveTowardsDestination = false;
             SetMood(Mood.Ready);
-            return true;
         }
 
         private void ReadyUpdate()
         {
             // (a ward remount inside the facility: Fair() is false for a rider in there, which dropped him back to Calm every time - 22 Dec round 8)
-            bool ok = Fair(victim) || (Time.time < wardRemountUntil && StaysOnInside(victim));
+            bool ok = Fair(victim) || ((Time.time < wardRemountUntil || forcedRide) && StaysOnInside(victim));
             if (!ok || TooDownToRide(victim) || stunNormalizedTimer > 0f || Vector3.Distance(victim.transform.position, transform.position) > LeapReach + 2f)
             {
                 if (Time.time < wardRemountUntil) Plugin.Dbg("[BOBWARD] remount given up (fair " + ok + ", " + Vector3.Distance(victim.transform.position, transform.position).ToString("0.0") + " m).");
@@ -167,6 +180,7 @@ namespace SpiderCocoon
             {
                 latchLen = LatchSeconds * UnityEngine.Random.Range(0.5f, 1f);
                 if (invited && SpiderPet.Is(this)) latchLen *= SpiderFavourite.Player == victim ? InviteStayFavourite : InviteStay;
+                if (forcedRide) latchLen = 1000000f;
                 leanReady = false;
                 watching = null;
                 SetMood(Mood.Latch);
@@ -179,25 +193,25 @@ namespace SpiderCocoon
         {
             PlayerControllerB p = victim;
             if (Outdoors(p)) riderOutside = p.transform.position;
-            if (p != null && p.isPlayerControlled && !p.isPlayerDead && Time.deltaTime > 0f) { riderVel = Vector3.Lerp(riderVel, (p.transform.position - riderLast) / Time.deltaTime, 0.3f); riderLast = p.transform.position; }
+            if (InPlay(p) && Time.deltaTime > 0f) { riderVel = Vector3.Lerp(riderVel, (p.transform.position - riderLast) / Time.deltaTime, 0.3f); riderLast = p.transform.position; }
             // carried in or out on a head, no door crossing of its own runs: it is outside or not as its rider is (only the named one
             // stays on inside; the others get off still outside)
-            if (p != null && p.isPlayerControlled && !p.isPlayerDead && isOutside == p.isInsideFactory && (!p.isInsideFactory || StaysOnInside(p))) SetEnemyOutside(!p.isInsideFactory);
+            if (InPlay(p) && isOutside == p.isInsideFactory && (!p.isInsideFactory || StaysOnInside(p))) SetEnemyOutside(!p.isInsideFactory);
             if (rescueState != 0) { RescueRide(); return; }                    // on the head of someone he is rescuing: he holds on until they are down
-            bool air = !beamed && p != null && p.isPlayerControlled && !p.isPlayerDead && Outdoors(p) && Airborne(p);   // beamed aboard: the host's copy of them may hang off the ship
+            bool air = !beamed && InPlay(p) && Outdoors(p) && Airborne(p);   // beamed aboard: the host's copy of them may hang off the ship
             if (air) airAt = Time.time;
             // braced on a flying jetpack: if the player dies up there the game blows the jetpack up that same moment, before it can jump
             // (on the host's own player). So while flying it shrugs off a blast, and leaps clear just after (below).
             if (air && JetOn(p)) blastSafeUntil = Mathf.Max(blastSafeUntil, Time.time + 0.5f);
-            if (p != null && p.isPlayerControlled && !p.isPlayerDead) { TrackBeam(p); WatchBack(p); }   // (JumpingSpiderRiding.cs)
+            if (InPlay(p)) { TrackBeam(p); WatchBack(p); }   // (JumpingSpiderRiding.cs)
             // the named one's rider died in the facility: it stays with the body (JumpingSpiderGuard.cs)
             if (p != null && p.isPlayerDead && p == rodeInside) { StartGuard(p); return; }
             if (p != null && !p.isPlayerDead) rodeInside = StaysOnInside(p) ? p : null;
             // Flying: it holds on tight and waits till they land, unless the jetpack looks about to blow (or they died up there)
             if (p != null && p.isPlayerDead && Time.time - airAt < 0.6f) { Bail("the player died in the air"); return; }
             if (air) { string danger = JetDanger(p); if (danger != null) Bail(danger); return; }
-            if (Time.time - airAt < 0.7f && p != null && p.isPlayerControlled && !p.isPlayerDead) return;   // just landed: a moment to steady itself
-            if (p == null || !p.isPlayerControlled || p.isPlayerDead)
+            if (Time.time - airAt < 0.7f && InPlay(p)) return;   // just landed: a moment to steady itself
+            if (!InPlay(p))
             {
                 if (!(beamed && Stowaway.BackToCorner(this, riderOutside))) GetOff("the player is gone");
             }
@@ -278,7 +292,7 @@ namespace SpiderCocoon
             if (UnityEngine.Random.value < ClimbChance && TryClimb()) { Plugin.Dbg("Jumping Spider: jumps off the player into a tree."); return; }
             Vector3 to = Vector3.zero, riderMesh; bool found = false; float best = -1f;
             bool onMesh = RiderMesh(pp, out riderMesh); int joinChecks = 0;      // (a rider on no mesh: nothing to join, as before)
-            if (allAINodes != null)
+            if (allAINodes != null && allAINodes.Length > 0)
                 for (int tries = 0; tries < 60; tries++)
                 {
                     GameObject n = allAINodes[UnityEngine.Random.Range(0, allAINodes.Length)];
@@ -301,9 +315,14 @@ namespace SpiderCocoon
                 landed = !onMesh || Joined(to, riderMesh);
             }
             if (!landed) to = BesideRider(pp, riderMesh, -victim.transform.forward);
+            to = CompanyNav.OutOfRing(to);                                    // (CompanyNav.cs)
             float len = Vector3.Distance(from, to);
             StartExit(from, to, Mathf.Clamp(len / LeapSpeed, 0.6f, 1.1f), 1.8f + 0.18f * len);     // pushes off high and comes down on the spot
-            Plugin.Dbg("Jumping Spider: jumps off to " + (found ? "an AI node" : !landed ? "beside them (nowhere else joins where they stand)" : "the ground") + " " + len.ToString("0.0") + " m away.");
+            string where;
+            if (found) where = "an AI node";
+            else if (!landed) where = "beside them (nowhere else joins where they stand)";
+            else where = "the ground";
+            Plugin.Dbg("Jumping Spider: jumps off to " + where + " " + len.ToString("0.0") + " m away.");
         }
 
         // Host, while flying with a jetpack on: is the player about to crash (and the jetpack to blow up with them)? The game kills a jetpack
@@ -388,15 +407,37 @@ namespace SpiderCocoon
         {
             RescueSlow();
             Lasso.Tick();
+            SafetyLine.Tick();
+            SlackThread();   // (both JumpingSpiderSafetyLine.cs)
             SpiderMedic.Tick();
             ChuteDraw();
-            if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !(Outdoors(victim) || SpiderPet.Is(this))) { stareW = 0f; if (legs != null) legs.LatchGrip = false; return; }
+            if (legs != null) legs.ShoulderKnees = false;   // ShoulderSit says so again while it holds
+            if (mood != Mood.Latch || isEnemyDead || victim == null || victim.isPlayerDead || !(Outdoors(victim) || SpiderPet.Is(this)))
+            {
+                stareW = 0f;
+                if (legs != null) legs.LatchGrip = false;
+                SpiderManners.VisorGone(NetworkObjectId);
+                return;
+            }
             hunker = Mathf.MoveTowards(hunker, JetOn(victim) ? 1f : 0f, Time.deltaTime * 2.5f);
-            Vector3 at; Quaternion rot; Seat(victim, out at, out rot, hunker);
+            Vector3 at; Quaternion rot; Seat(victim, out at, out rot, hunker); NerveSeat(ref at, rot);
+            float tense = EdgeNerves(victim); EdgeSeat(tense, ref at, ref rot);   // a deadly edge near (JumpingSpiderSafetyLine.cs)
             Swivel(ref at, ref rot);
+            float held = SpiderPet.Is(this) ? SpiderManners.LegsHeld(NetworkObjectId, victim) : 0f;
             transform.SetPositionAndRotation(at, rot);
             if (IsOwner) serverPosition = at;
-            if (legs != null) legs.LatchGrip = stareW < 0.5f && !MedicWebs.Crawling(victim) && GripPoints(victim, legs.LatchFeet, hunker);   // swivelled: the feet hug in its own terms
+            if (legs != null) legs.LatchGrip = stareW < 0.5f && !MedicWebs.Crawling(victim) && GripPoints(victim, legs.LatchFeet, Mathf.Max(hunker, tense));   // swivelled: the feet hug in its own terms
+            if (legs != null && legs.LatchGrip)
+            {
+                if (tense > 0f && victim.gameplayCamera != null)
+                {
+                    Vector3 ahead = victim.gameplayCamera.transform.forward * (0.12f * tense);
+                    legs.LatchFeet[0] += ahead; legs.LatchFeet[4] += ahead;
+                }
+                if (held > 0f) SpiderManners.HeldFeet(NetworkObjectId, victim, legs.LatchFeet, held);
+                else if (SpiderPet.Is(this)) SpiderManners.Feet(NetworkObjectId, victim, legs.LatchFeet);   // a leg across their view, or a drum (JumpingSpiderManners.cs)
+            }
+            ShoulderSit();                                                  // Bob on a snowy moon (JumpingSpiderSnowRain.cs)
         }
 
         // Where each foot grips the player (world), taken from their own bones so the feet follow their animation: the front pair on the
@@ -426,6 +467,14 @@ namespace SpiderCocoon
                     if (n == "spine.003") g.Chest = b; else if (n == "arm.L_upper") g.ArmL = b; else if (n == "arm.R_upper") g.ArmR = b;
                 }
             return g;
+        }
+
+        // where their right shoulder's bone is (world); false without a player model to read it from
+        private static bool RightShoulder(PlayerControllerB p, out Vector3 at)
+        {
+            Transform arm = p != null && p.thisPlayerModel != null ? BonesOf(p.thisPlayerModel).ArmR : null;
+            at = arm != null ? arm.position : Vector3.zero;
+            return arm != null;
         }
 
         internal static bool GripPoints(PlayerControllerB p, Vector3[] into, float hunker = 0f)

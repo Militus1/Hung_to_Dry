@@ -38,7 +38,7 @@ namespace SpiderCocoon
                 }
                 g.timer = 0f;
             }
-            catch (Exception e) { Plugin.Dbg("Ghost Girl pause failed: " + e.Message); }
+            catch (Exception e) { CaughtLog.Once(e, "Ghost Girl pause failed"); }
         }
     }
 }

@@ -83,7 +83,8 @@ namespace SpiderCocoon
                 to.y = 0f;
                 if (Vector3.Angle(p.transform.forward, to) < 100f) continue;                     // only from behind
                 if (Physics.Linecast(HeadOf(p) + Vector3.up * 0.2f, b.transform.position + Vector3.up * 1.5f, StartOfRound.Instance.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
-                stareAt = b; stareUntil = Time.time + StareSeconds; stareLookAt = stareUntil + StareRest;
+                stareAt = b; stareUntil = Time.time + StareSeconds; stareLookAt = stareUntil + StareRest * SpiderManners.StareAgain;
+                SpiderManners.Did("watch");
                 b.SwitchToBehaviourState(1);                                                     // 1 = backing off
                 SendMood();
                 Plugin.Dbg("Jumping Spider: stares down a Bracken behind " + p.playerUsername + " (" + to.magnitude.ToString("0.0") + " m), which backs off.");
@@ -106,11 +107,37 @@ namespace SpiderCocoon
             at += Vector3.up * (StareLift * w);
         }
 
+        // hopping up on to a head, or sitting on it
+        internal bool GoingWithRider { get { return mood == Mood.Mount || mood == Mood.Latch; } }
+
         // the named one is on this player's head (every game knows: the mood and the pet are synced)
         internal static bool PetOn(PlayerControllerB p)
         {
             foreach (JumpingSpiderAI a in All.Values)
                 if (a != null && !a.isEnemyDead && ((a.mood == Mood.Latch && a.victim == p) || (a.wardRider == p && Time.time < a.wardProtectUntil)) && SpiderPet.Is(a)) return true;   // (leapt off to ward a web spider off them: still theirs to protect)
+            return false;
+        }
+    }
+
+    // A jumper on a head opens no facility door: the door is the player's to open. The game (host only) opens one for any enemy
+    // trigger that stays at it, and the rider's head carries the jumper's trigger right up to the panel.
+    [HarmonyPatch(typeof(DoorLock), nameof(DoorLock.OnTriggerStay))]
+    internal static class RidingJumperOpensNoDoorPatch
+    {
+        private static float nextLog;
+
+        private static bool Prefix(DoorLock __instance, Collider other, bool __runOriginal)
+        {
+            if (!__runOriginal) return true;
+            if (other == null || !other.CompareTag("Enemy")) return true;
+            EnemyAICollisionDetect hit = other.GetComponent<EnemyAICollisionDetect>();
+            JumpingSpiderAI jumper = hit != null ? hit.mainScript as JumpingSpiderAI : null;
+            if (jumper == null || !jumper.GoingWithRider) return true;
+            if (!__instance.isDoorOpened && !__instance.isLocked && Time.time >= nextLog)
+            {
+                nextLog = Time.time + 2f;
+                Plugin.Dbg("Jumping Spider: [HTD-RIDERDOOR] at a shut door on a head, it does not open it.");
+            }
             return false;
         }
     }

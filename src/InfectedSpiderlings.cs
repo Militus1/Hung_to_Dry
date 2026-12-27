@@ -29,7 +29,7 @@ namespace SpiderCocoon
             EnemyType found = null;
             if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid))
             {
-                try { found = FromDawn(); } catch (Exception) { }
+                try { found = FromDawn(); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             }
             if (found == null)
                 foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
@@ -94,7 +94,7 @@ namespace SpiderCocoon
                 }
                 if (n > 0) Plugin.Dbg("Infected hatchling: " + n + " mold spike(s) blunted.");
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // Host: keeps an infected hatchling on the nearest living crew member until it burns out.
@@ -105,7 +105,7 @@ namespace SpiderCocoon
             {
                 if (Time.time >= dieAt)
                 {
-                    try { s.KillEnemyOnOwnerClient(false); Plugin.Dbg("Infected hatchling: burnt out."); } catch (Exception) { }
+                    try { s.KillEnemyOnOwnerClient(false); Plugin.Dbg("Infected hatchling: burnt out."); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                     yield break;
                 }
                 try
@@ -125,7 +125,7 @@ namespace SpiderCocoon
                         if (s.currentBehaviourStateIndex != 2) s.SwitchToBehaviourState(2);
                     }
                 }
-                catch (Exception) { }
+                catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 yield return new WaitForSeconds(0.5f);
             }
         }

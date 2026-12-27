@@ -31,8 +31,6 @@ namespace SpiderCocoon
             return spots;
         }
 
-        internal static void Relay() { key = int.MinValue; }
-
         private static void Lay()
         {
             spots.Clear();

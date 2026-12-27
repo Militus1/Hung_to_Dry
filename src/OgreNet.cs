@@ -33,7 +33,6 @@ namespace SpiderCocoon
             }
         }
         internal static bool IsNetted(PlayerControllerB p) { return p != null && nets.ContainsKey((int)p.playerClientId); }
-        internal static float Progress(PlayerControllerB p) { NetState s; return p != null && nets.TryGetValue((int)p.playerClientId, out s) ? s.Progress : 0f; }
         private static PlayerControllerB Local() { return StartOfRound.Instance != null ? StartOfRound.Instance.localPlayerController : null; }
 
         private static void Log(string s) { Plugin.Log.LogInfo("[OGRENET] " + s); }
@@ -61,7 +60,11 @@ namespace SpiderCocoon
             PlayerControllerB me = Local();
             if (me != null && IsNetted(me)) Unslow(me, nets[(int)me.playerClientId]);
             nets.Clear();
+            fadeAt = -10f;
         }
+
+        // a player who left takes their net with them: the slot may be used again before the round ends
+        internal static void Left(int slot) { nets.Remove(slot); }
 
         // ---------------------------------------------------------------- sync
 
@@ -110,16 +113,21 @@ namespace SpiderCocoon
                 case Applied:
                     if (nets.ContainsKey(victim)) return;
                     s = new NetState { Since = Time.time };
-                    if (me) { tint = tintWant = TintDark; nextLook = 0f; lookLogged = false; }   // starts dim, so it never flashes
+                    if (me) { tint = tintWant = TintDark; nextLook = 0f; lookLogged = false; fadeAt = -10f; }   // starts dim, so it never flashes
                     nets[victim] = s;
                     Stats.Catch("ogre");
                     Log("player " + victim + " is netted" + (me ? " (you: mash " + Plugin.StruggleKey.Value + ")." : "."));
-                    if (me) { Slow(p, s); Ensure(); }
+                    Ensure();   // every game: the netted one, and teammates (their prompt and their tearing run on it too)
+                    if (me) Slow(p, s);
                     break;
                 case Torn:
                 case Cleared:
                     if (!nets.TryGetValue(victim, out s)) return;
-                    if (me) Unslow(p, s);
+                    if (me)
+                    {
+                        Unslow(p, s);
+                        if (!p.isPlayerDead && p.isInsideFactory) { fadeAt = Time.time; fadeTorn = kind == Torn; fadeFrom = Solid(s); }
+                    }
                     nets.Remove(victim);
                     Log("player " + victim + (kind == Torn ? " tore the net off." : " is free of the net."));
                     break;
@@ -166,7 +174,9 @@ namespace SpiderCocoon
             if (nets.TryGetValue((int)me.playerClientId, out s))
             {
                 Look(me);
-                if (me.isPlayerDead || !me.isPlayerControlled || me.isInHangarShipRoom || !me.isInsideFactory) Remove(me, false);
+                // (wrapped or grabbed by something else: that has them now, so the net comes off and stops suffocating them)
+                if (me.isPlayerDead || !me.isPlayerControlled || me.isInHangarShipRoom || !me.isInsideFactory
+                    || Cocoon.IsCocooned(me) || TrapdoorGrip.Holds((int)me.playerClientId) || SpiderRide.Grabbed(me)) Remove(me, false);
                 else
                 {
                     if (!busy && kb != null && kb[Plugin.StruggleKey.Value].wasPressedThisFrame) s.Progress += MashStep;
@@ -215,12 +225,15 @@ namespace SpiderCocoon
 
         private static bool InteractHeld(PlayerControllerB me)
         {
-            try { return me.playerActions.Movement.Interact.IsPressed(); } catch (System.Exception) { return false; }
+            try { return me.playerActions.Movement.Interact.IsPressed(); } catch (System.Exception swallowed) { CaughtLog.Once(swallowed); return false; }
         }
 
         // ---------------------------------------------------------------- the screen
 
         private static Texture2D tex;
+        private const float FadeSeconds = 0.35f;                     // the net leaving this game's screen
+        private static float fadeAt = -10f, fadeFrom;                 // when it came off, and how solid it was then
+        private static bool fadeTorn;                                 // torn: the two halves slide apart
         private static GUIStyle big, shadow;
 
         // ---- how bright the net is drawn. A screen picture is not lit by the world, so it follows what the player's camera sees. ----
@@ -305,6 +318,35 @@ namespace SpiderCocoon
             return t;
         }
 
+        private static float Solid(NetState s) { return Mathf.Clamp01((Time.time - s.Since) / 0.3f) * 0.94f; }
+
+        // The picture to put on the screen this solid; leaves GUI.color set for drawing it.
+        private static Texture2D ScreenPicture(float a)
+        {
+            if (tex == null) tex = NetPicture();
+            if (tex != null) { GUI.color = new Color(tint, tint, tint, a); return tex; }
+            // no picture yet (an ogre's first seconds): the view is just darkened, so the player is still blinded
+            GUI.color = new Color(0.03f, 0.035f, 0.045f, a);
+            return Texture2D.whiteTexture;
+        }
+
+        // The net just came off: it fades out, and a torn one parts down the middle.
+        private static void DrawLeaving(PlayerControllerB me)
+        {
+            float k = (Time.time - fadeAt) / FadeSeconds;
+            if (k >= 1f || me.isPlayerDead) return;
+            Texture2D picture = ScreenPicture(fadeFrom * (1f - k));
+            float w = Screen.width, h = Screen.height;
+            if (fadeTorn)
+            {
+                float apart = w * 0.35f * k;
+                GUI.DrawTextureWithTexCoords(new Rect(-apart, 0f, w * 0.5f, h), picture, new Rect(0f, 0f, 0.5f, 1f));
+                GUI.DrawTextureWithTexCoords(new Rect(w * 0.5f + apart, 0f, w * 0.5f, h), picture, new Rect(0.5f, 0f, 0.5f, 1f));
+            }
+            else GUI.DrawTexture(new Rect(0f, 0f, w, h), picture, ScaleMode.StretchToFill);
+            GUI.color = Color.white;
+        }
+
         internal static void Draw()
         {
             PlayerControllerB me = Local();
@@ -312,17 +354,7 @@ namespace SpiderCocoon
             NetState s;
             if (nets.TryGetValue((int)me.playerClientId, out s))
             {
-                if (tex == null) tex = NetPicture();
-                float a = Mathf.Clamp01((Time.time - s.Since) / 0.3f) * 0.94f;
-                Texture2D picture = tex;
-                Color color = new Color(tint, tint, tint, a);
-                if (picture == null)
-                {
-                    // no picture yet (an ogre's first seconds): the view is just darkened, so the player is still blinded
-                    picture = Texture2D.whiteTexture;
-                    color = new Color(0.03f, 0.035f, 0.045f, a);
-                }
-                GUI.color = color;
+                Texture2D picture = ScreenPicture(Solid(s));
                 GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), picture, ScaleMode.StretchToFill);
                 GUI.color = Color.white;
                 Text("STRUGGLE! Mash [" + Plugin.StruggleKey.Value + "]", 0.12f, new Color(0.95f, 0.92f, 0.85f));
@@ -335,6 +367,7 @@ namespace SpiderCocoon
             }
             else
             {
+                DrawLeaving(me);
                 PlayerControllerB nearby = NearbyNetted(me);
                 if (nearby != null) Text("Hold [interact] to tear the net off " + nearby.playerUsername, 0.62f, new Color(1f, 0.95f, 0.8f));
             }
@@ -353,6 +386,12 @@ namespace SpiderCocoon
             GUI.Label(new Rect(r.x + 2f, r.y + 2f, r.width, r.height), t, shadow);
             GUI.Label(r, t, big);
         }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.OnPlayerDC))]
+    internal static class OgreNetLeftPatch
+    {
+        private static void Postfix(int playerObjectNumber) { OgreNet.Left(playerObjectNumber); }
     }
 
     internal class OgreNetRunner : MonoBehaviour

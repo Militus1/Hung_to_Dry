@@ -78,7 +78,7 @@ namespace SpiderCocoon
         // the ones he keeps them from: everything he hides from (JumpingSpiderHide.cs), and what else would have them off his head
         private static bool SnatchRisk(EnemyAI e)
         {
-            return e != null && !e.isEnemyDead && (IsThreat(e) || e is BaboonBirdAI || e is SandSpiderAI || e is OgreSpiderAI);
+            return e != null && !e.isEnemyDead && (IsThreat(e) || e is BaboonBirdAI || e is SandSpiderAI || e is TarantulaAI || e is OgreSpiderAI);
         }
 
         // host, carrying on his head: true = a monster has this frame

@@ -27,9 +27,9 @@ namespace SpiderCocoon
             {
                 string modDir = System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
                 string file = System.IO.Path.Combine(modDir, "htd_plush");
-                if (!System.IO.File.Exists(file)) { Plugin.Log.LogWarning("Spider plushies: no htd_plush file next to the mod, so there are no plushies."); return false; }
+                if (!System.IO.File.Exists(file)) { Plugin.Log.LogWarning("Spider plushies: no htd_plush file next to the mod, so there are no plushies."); Problems.Report("the spider plushie"); return false; }
                 bundle = AssetBundle.LoadFromFile(file);
-                if (bundle == null) Plugin.Log.LogWarning("Spider plushies: htd_plush did not load, so there are no plushies.");
+                if (bundle == null) { Plugin.Log.LogWarning("Spider plushies: htd_plush did not load, so there are no plushies."); Problems.Report("the spider plushie"); }
             }
             catch (Exception e) { Plugin.Log.LogWarning("Spider plushies: htd_plush could not be read (" + e.Message + ")."); }
             return bundle != null;
@@ -64,7 +64,7 @@ namespace SpiderCocoon
                 OldItem = PlushieMaker.Make(true); PlushieDawn.Define(OldItem, "spider_plushie_old");
                 Plugin.Log.LogInfo("Spider plushies: registered with DawnLib (regal and old Bob).");
             }
-            catch (Exception e) { Plugin.Log.LogError("Spider plushie: could not register it: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E077] Spider plushie: could not register it: " + e); Problems.Report("the spider plushie"); }
         }
 
         // host: the nearest player within range who is holding a plushie (null = none)

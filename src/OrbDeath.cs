@@ -36,7 +36,7 @@ namespace SpiderCocoon
         {
             float t = Age;
             float y = t < fallSecs ? from.y - 0.5f * Gravity * t * t
-                    : restY + BounceHeight * Mathf.Abs(Mathf.Sin(Mathf.PI * Mathf.Clamp01((t - fallSecs) / BounceSecs)));
+                    : Mathf.Lerp(Mathf.Min(from.y, restY), restY, Mathf.SmoothStep(0f, 1f, t / TumbleExtra)) + BounceHeight * Mathf.Abs(Mathf.Sin(Mathf.PI * Mathf.Clamp01((t - fallSecs) / BounceSecs)));
             pos = new Vector3(from.x, y + lift, from.z);
             rot = Quaternion.Slerp(rot0, rot1, Mathf.SmoothStep(0f, 1f, t / Mathf.Max(0.2f, fallSecs + TumbleExtra)));
         }

@@ -188,7 +188,7 @@ namespace SpiderCocoon
                 Vector3 spot;
                 if (p != null && !p.isPlayerDead && RadarDots.SpotOf(p, out spot)) pos = spot;
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 }

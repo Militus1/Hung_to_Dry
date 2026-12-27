@@ -70,7 +70,7 @@ namespace SpiderCocoon
 
         internal static bool Busy(PlayerControllerB v) { return Find(v) != null; }
 
-        // Bitten and still staggering (not yet down): the spider that bit them is slowed by VenomSpiderSlowPercent meanwhile (TarantulaAI.Move).
+        // Bitten and still staggering (not yet down): the spider that bit them is slowed by TarantulaVenomSlowPercent meanwhile (TarantulaAI.Move).
         internal static bool Staggering(PlayerControllerB v) { Victim s = Find(v); return s != null && s.Stage == Kind.Bitten; }
         internal static bool Bitten(int id) { Victim s; return Victims.TryGetValue(id, out s) && s.Stage == Kind.Bitten; }
         // Host: the antidote. Stands them up for everyone while they are still staggering (nobody has collapsed, so there is nothing to lift).
@@ -171,7 +171,7 @@ namespace SpiderCocoon
             foreach (int id in Victims.Keys)
             {
                 try { Cocoon.VenomEnd(id); }
-                catch (Exception e) { Plugin.Log.LogError("[TARVENOM] could not clear player " + id + ": " + e); }
+                catch (Exception e) { Plugin.Log.LogError("[HTD-E086] [TARVENOM] could not clear player " + id + ": " + e); }
             }
             Victims.Clear();
         }
@@ -188,7 +188,7 @@ namespace SpiderCocoon
             if (Net.IsHost && s.Player != null)
             {
                 try { Ended?.Invoke(s.Player); }
-                catch (Exception e) { Plugin.Log.LogError("[TARVENOM] the Ended listener failed: " + e); }
+                catch (Exception e) { Plugin.Log.LogError("[HTD-E087] [TARVENOM] the Ended listener failed: " + e); }
             }
         }
 
@@ -251,13 +251,13 @@ namespace SpiderCocoon
                 case Kind.Eaten:
                     // Ended goes first, so the spider lets the body go before the game swaps it for a real corpse.
                     try { Chomped?.Invoke(p); }
-                    catch (Exception e) { Plugin.Log.LogError("[TARVENOM] the Chomped listener failed: " + e); }
+                    catch (Exception e) { Plugin.Log.LogError("[HTD-E088] [TARVENOM] the Chomped listener failed: " + e); }
                     Victims.Remove(id);
                     HungToDry.HungToDryAPI.Tarantula.Note(HungToDry.HungToDryAPI.Tarantula.Bite.Eaten, p);
                     if (Net.IsHost)
                     {
                         try { Ended?.Invoke(p); }
-                        catch (Exception e) { Plugin.Log.LogError("[TARVENOM] the Ended listener failed: " + e); }
+                        catch (Exception e) { Plugin.Log.LogError("[HTD-E089] [TARVENOM] the Ended listener failed: " + e); }
                     }
                     Cocoon.Kill(id, HeadlessBody);
                     break;
@@ -320,7 +320,7 @@ namespace SpiderCocoon
                 }
                 if (!Net.IsHost) Apply((Kind)kind, id, mouth, face);
             }
-            catch (Exception e) { Plugin.Log.LogError("[TARVENOM] message failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E090] [TARVENOM] message failed: " + e); }
         }
     }
 
@@ -342,7 +342,7 @@ namespace SpiderCocoon
             if (!IsLocal(victim)) return;
             VenomEpoch++;
             swayLogged = false;
-            try { HUDManager.Instance.DisplayStatusEffect("VENOM DETECTED!\nMOTOR FUNCTION FAILING"); } catch (Exception) { }
+            try { HUDManager.Instance.DisplayStatusEffect("VENOM DETECTED!\nMOTOR FUNCTION FAILING"); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             CocoonRunner.Run(VenomStaggerLook(victim, seconds));
         }
 

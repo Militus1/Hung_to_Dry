@@ -25,7 +25,7 @@ namespace SpiderCocoon
         private static void Prefix(PlayerControllerB __instance)
         {
             try { if (__instance.isUnderwater && Cocoon.IsCocooned(__instance)) __instance.isUnderwater = false; }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 
@@ -45,7 +45,7 @@ namespace SpiderCocoon
                     return false;
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             return true;
         }
     }
@@ -77,7 +77,7 @@ namespace SpiderCocoon
                     }
                 }
             }
-            catch (Exception e) { Plugin.Dbg("Earth Leviathan against a cocoon failed: " + e.Message); }
+            catch (Exception e) { CaughtLog.Once(e, "Earth Leviathan against a cocoon failed"); }
         }
 
         // Is the point inside the collider? ClosestPoint only works on box, sphere, capsule and convex mesh colliders; for any
@@ -129,15 +129,15 @@ namespace SpiderCocoon
                 }
                 finally { FromCocoon = false; }
             }
-            catch (Exception e) { FromCocoon = false; Plugin.Dbg("Explosion against a wrapped player failed: " + e.Message); }
+            catch (Exception e) { FromCocoon = false; CaughtLog.Once(e, "Explosion against a wrapped player failed"); }
         }
     }
 
     // The game's own wrap routine (SandSpiderAI.turnBodyIntoWeb) ends with a look at the body the spider holds. On a joiner's game
     // the "hang it up" message can arrive just before that last line, the body is no longer held, and the game logs a red
     // NullReferenceException (seen in joiners' logs from 1.8.2 to 1.16.0). The routine's flags are already set by then, so the
-    // error is only noise: swallow that one error, and if it ever came earlier in the routine, clear the "busy wrapping" flags it
-    // would have left set (a spider that is "wrapping" cannot bite).
+    // error is only noise: swallow that one error (only when the body is gone, so any other one is still logged), and clear the
+    // "busy wrapping" flags it would have left set (a spider that is "wrapping" cannot bite).
     // guardcheck: ok - only swallows the game's own harmless NullReferenceException in the wrap routine, for every spider
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.turnBodyIntoWeb))]
     internal static class WrapRoutineQuietPatch
@@ -151,9 +151,9 @@ namespace SpiderCocoon
                 {
                     if (!routine.MoveNext()) yield break;
                 }
-                catch (NullReferenceException)
+                catch (NullReferenceException) when (__instance == null || __instance.currentlyHeldBody == null)
                 {
-                    if (__instance != null && __instance.currentlyHeldBody == null) { __instance.spoolingPlayerBody = false; __instance.turnBodyIntoWebCoroutine = null; }
+                    if (__instance != null) { __instance.spoolingPlayerBody = false; __instance.turnBodyIntoWebCoroutine = null; }
                     Plugin.Dbg("The spider's wrap routine ended after its body had already been taken from it (hung up or dropped): the game's error is not logged.");
                     yield break;
                 }
@@ -173,7 +173,7 @@ namespace SpiderCocoon
             catch (Exception e)
             {
                 Plugin.Log.LogWarning("Config sync: could not set your own values aside for the save: " + e.Message);
-                try { ConfigSync.AfterSave(); } catch (Exception) { }
+                try { ConfigSync.AfterSave(); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             }
         }
 

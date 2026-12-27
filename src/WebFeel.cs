@@ -61,7 +61,7 @@ namespace SpiderCocoon
                 FeelPlayers(s, st);
                 FeelCreatures(s, st);
             }
-            catch (Exception e) { Plugin.Log.LogError("[WEBFEEL] failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E092] [WEBFEEL] failed: " + e); }
         }
 
         private static Vector3 CenterOf(SandSpiderWebTrap w)
@@ -246,7 +246,7 @@ namespace SpiderCocoon
         private static void Postfix(SandSpiderAI __instance)
         {
             try { WebFeelPatch.ApplyLook(__instance); }
-            catch (Exception e) { Plugin.Log.LogError("[WEBFEEL] look failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E093] [WEBFEEL] look failed: " + e); }
         }
     }
 }

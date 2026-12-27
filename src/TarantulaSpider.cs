@@ -76,7 +76,7 @@ namespace SpiderCocoon
                 type = t;
                 Plugin.Log.LogInfo("Tarantula: made from a copy of the bunker spider and registered (" + (Plugin.TarantulaReplacesTrapdoor.Value ? "it replaces the trapdoor spider" : "not used: TarantulaReplacesTrapdoor is off") + ").");
             }
-            catch (Exception e) { type = null; Plugin.Log.LogError("Tarantula: could not be made, trapdoor spiders stay bunker spiders: " + e); }
+            catch (Exception e) { type = null; Plugin.Log.LogError("[HTD-E084] Tarantula: could not be made, trapdoor spiders stay bunker spiders: " + e); }
         }
     }
 
@@ -114,7 +114,7 @@ namespace SpiderCocoon
                 }
                 return false;
             }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
     }
 
@@ -136,7 +136,7 @@ namespace SpiderCocoon
                 Vector3 e = s.meshContainerTargetRotation.eulerAngles;
                 if (Mathf.Abs(Mathf.DeltaAngle(e.x, 0f)) > 1f || Mathf.Abs(Mathf.DeltaAngle(e.z, 0f)) > 1f) s.meshContainerTargetRotation = Quaternion.Euler(0f, e.y, 0f);
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 
@@ -243,7 +243,7 @@ namespace SpiderCocoon
             float k = Mathf.Max(0.001f, par.lossyScale.x);
             gPos = Quaternion.Inverse(par.rotation) * ((gPush + Vector3.up * gY) * gW) / k;
             // test read-out (debug logging on): how the legs and the body are doing, every 2 s
-            if (Plugin.DebugLogging != null && Plugin.DebugLogging.Value)
+            if (Plugin.DebugLogging.Value)
             {
                 Vector3 now = s.meshContainerPosition; float step = statHas ? new Vector2(now.x - statLast.x, now.z - statLast.z).magnitude : 0f;
                 statLast = now; statHas = true; statJump = Mathf.Max(statJump, step); statPush = Mathf.Max(statPush, gPush.magnitude); statTravel += step;
@@ -274,7 +274,7 @@ namespace SpiderCocoon
         private void Sit()
         {
             TrapdoorBurrow.B b; bool sit = false;
-            try { sit = TarantulaSit.Sitting(s, out b); if (sit) sitB = b; } catch (Exception) { }
+            try { sit = TarantulaSit.Sitting(s, out b); if (sit) sitB = b; } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             if (sitB != null && sitB.Root == null) { sitB = null; sit = false; }
             sitW = Mathf.MoveTowards(sitW, sit ? 1f : 0f, Time.deltaTime * (sit ? 1.2f : 3f));
             if (sitW <= 0f || sitB == null)
@@ -297,7 +297,7 @@ namespace SpiderCocoon
         private void Follow()
         {
             bool grip = false; float depth = 0f;
-            try { grip = TrapdoorGrip.Gripping(s); depth = Trapdoor.DepthOf(s); } catch (Exception) { }
+            try { grip = TrapdoorGrip.Gripping(s); depth = Trapdoor.DepthOf(s); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             if (sitW > 0.3f && sitB != null && !grip)
             {
                 // sitting in the mouth: the two front pairs of legs rest over the rim to either side, the back pairs are drawn in
@@ -462,7 +462,7 @@ namespace SpiderCocoon
         {
             TimeOfDay t = TimeOfDay.Instance;
             if (t == null || StartOfRound.Instance == null || StartOfRound.Instance.inShipPhase) return false;
-            int hour = Plugin.TarantulaHuntHour.Value;
+            int hour = Hard.TarantulaHuntHour;
             if (hour >= 24) return false;
             return t.normalizedTimeOfDay * 60f * t.numberOfHours + 360f >= hour * 60f;
         }
@@ -822,7 +822,7 @@ namespace SpiderCocoon
                 else { r.TellAt = -1f; r.PounceAt = -1f; }
                 if (nm != null && !nm.IsServer && phase != End) Plugin.Log.LogInfo("Tarantula: (seen from here) it " + (phase == Tell ? "rears up." : "leaps " + (to - from).magnitude.ToString("0.0") + " m."));
             }
-            catch (Exception e) { Plugin.Log.LogError("Tarantula hunt message read failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E085] Tarantula hunt message read failed: " + e); }
         }
 
         // Every frame on a game that does not own this spider: turn it to face its target while it rears, carry it along the arc while it leaps.

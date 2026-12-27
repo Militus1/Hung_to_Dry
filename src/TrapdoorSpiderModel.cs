@@ -126,7 +126,7 @@ namespace SpiderCocoon
                         Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_trapdoor_skin", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
                         if (ModAssets.Exists(path) && ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) skin = t;
                     }
-                    catch (Exception) { }
+                    catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 }
                 // the skin picture carries every colour (a swatch per material), so it replaces the flat colour
                 if (skin != null) { m.SetTexture("_BaseColorMap", skin); m.SetColor("_BaseColor", Color.white); m.color = Color.white; }

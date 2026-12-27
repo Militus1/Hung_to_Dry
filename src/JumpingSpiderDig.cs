@@ -107,7 +107,7 @@ namespace SpiderCocoon
         private bool DigVictim(int slot, out CocoonState s)
         {
             return Cocoon.ActiveStates.TryGetValue(slot, out s) && s.Buried && s.Hung && s.Player != null && !s.Player.isPlayerDead
-                && Vector3.Distance(transform.position, s.DigSpot) <= SpiderDig.Hear;
+                && Vector3.Distance(transform.position, s.DigSpot) <= SpiderDig.Hear * SpiderManners.DigHear;
         }
 
         private bool DigAllowed()
@@ -126,31 +126,36 @@ namespace SpiderCocoon
             digFor = -1;
         }
 
+        // host, twice a second at most: picks the nearest victim he can get to. True = he has set off for one.
+        private bool DigLookForVictim()
+        {
+            if (Time.time < digLook) return false;
+            digLook = Time.time + 0.5f;
+            if (!DigAllowed()) return false;
+            float best = float.MaxValue;
+            foreach (int slot in Cocoon.ActiveStates.Keys)
+            {
+                CocoonState s;
+                float not;
+                if (!DigVictim(slot, out s) || (digNotBefore.TryGetValue(slot, out not) && Time.time < not)) continue;
+                float d = Vector3.Distance(transform.position, s.DigSpot);
+                if (d < best && SetDestinationToPosition(s.DigSpot, true)) { best = d; digFor = slot; }
+            }
+            if (digFor < 0) return false;
+            digDone = 0f; digSince = Time.time;
+            if (fetchStep != FetchStep.None || SpiderFetch.Carrying(this)) FetchStop("someone is buried", true);
+            TripStop("someone is buried");
+            Plugin.Dbg("[HTD-DIG] " + SpiderPet.Name + " runs to dig out player " + digFor + " (" + best.ToString("0.0") + " m).");
+            return true;
+        }
+
         // Host, every frame, before the medic: someone dragged under comes first. True = the dig has dealt with this frame.
         private bool DigUpdate()
         {
             if (digFor >= 0 && Time.time - digSeen > 1f) DigStop("he was busy");     // something higher up had him
             digSeen = Time.time;
+            if (digFor < 0 && !DigLookForVictim()) return false;
             CocoonState s;
-            if (digFor < 0)
-            {
-                if (Time.time < digLook) return false;
-                digLook = Time.time + 0.5f;
-                if (!DigAllowed()) return false;
-                float best = float.MaxValue;
-                foreach (int slot in Cocoon.ActiveStates.Keys)
-                {
-                    float not;
-                    if (!DigVictim(slot, out s) || (digNotBefore.TryGetValue(slot, out not) && Time.time < not)) continue;
-                    float d = Vector3.Distance(transform.position, s.DigSpot);
-                    if (d < best && SetDestinationToPosition(s.DigSpot, true)) { best = d; digFor = slot; }
-                }
-                if (digFor < 0) return false;
-                digDone = 0f; digSince = Time.time;
-                if (fetchStep != FetchStep.None || SpiderFetch.Carrying(this)) FetchStop("someone is buried", true);
-                TripStop("someone is buried");
-                Plugin.Dbg("[HTD-DIG] " + SpiderPet.Name + " runs to dig out player " + digFor + " (" + best.ToString("0.0") + " m).");
-            }
             if (!DigVictim(digFor, out s)) { DigStop("nothing left to dig"); return false; }
             if (!DigAllowed()) { DigStop("something else came up"); return false; }
             if (Flat(transform.position, s.DigSpot) > DigReach)
@@ -163,10 +168,11 @@ namespace SpiderCocoon
             if (to.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to), 360f * Time.deltaTime);
             if (Time.time >= digScrapeAt) { digScrapeAt = Time.time + DigScrapeEvery; SpiderDig.Scrape(this, s.DigSpot); }
             digDone += Time.deltaTime;
-            if (digDone < Mathf.Max(0.5f, Plugin.DigOutSeconds.Value) * SpiderDig.Takes) return true;
+            if (digDone < Mathf.Max(0.5f, Plugin.DigOutSeconds.Value) * SpiderDig.Takes * SpiderManners.DigTakes) return true;
             int victim = digFor;
             digFor = -1;
             digNotBefore[victim] = Time.time + 30f;     // (a Masked may burst out instead and leave them down there)
+            SpiderManners.Did("dig");
             Plugin.Log.LogInfo("[HTD-DIG] " + SpiderPet.Name + " dug out player " + victim + ".");
             CocoonNet.RequestRelease(victim, true);
             return true;

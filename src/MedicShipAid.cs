@@ -31,6 +31,7 @@ namespace SpiderCocoon
         private static bool hasKey;
         private static float held;                     // s the key has been held; below 0 = done, let go first
         private static int heldSlot = -1;              // for which player slot
+        private static int weakSlot = -1;              // whose silk the refused try was for
         private static float praiseUntil, weakUntil;
         private static string weakLine;                // why the last try was refused
         private static ulong praiseBob;
@@ -135,7 +136,7 @@ namespace SpiderCocoon
             PlayerControllerB p = hasKey && InShip(me) ? LookedAt(me) : null;
             if (p == null) { held = Mathf.Min(held, 0f); heldSlot = -1; return; }
             int slot = (int)p.playerClientId;
-            if (weakUntil > Time.time && slot == heldSlot) { tip = weakLine; return; }
+            if (weakUntil > Time.time && slot == weakSlot) { tip = weakLine; return; }
             if (!Carries(me)) { held = Mathf.Min(held, 0f); tip = "Carry a bandage roll to take off " + BobName() + "'s first aid"; return; }
             if (slot != heldSlot) { heldSlot = slot; held = Mathf.Min(held, 0f); }
             if (!KeyDown()) { held = 0f; tip = "Take off " + BobName() + "'s first aid : [Hold " + KeyName() + "]"; return; }
@@ -143,6 +144,7 @@ namespace SpiderCocoon
             held += Time.deltaTime;
             if (held < HoldSeconds) { tip = "Taking it off... " + (HoldSeconds - held).ToString("0.0"); return; }
             held = -1f;
+            weakSlot = slot; weakUntil = 0f;
             if (Net.IsHost) Asked(me, Peel, slot); else Send(Peel, (ulong)slot);
         }
 

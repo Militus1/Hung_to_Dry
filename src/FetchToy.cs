@@ -45,7 +45,7 @@ namespace SpiderCocoon
                 FetchToyDawn.Define(Item);
                 Plugin.Log.LogInfo("Fetch toy: registered with DawnLib.");
             }
-            catch (Exception e) { Plugin.Log.LogError("Fetch toy: could not register it: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E005] Fetch toy: could not register it: " + e); Problems.Report("the fetch toy"); }
         }
     }
 
@@ -190,7 +190,8 @@ namespace SpiderCocoon
             Transform cam = playerHeldBy.gameplayCamera.transform;
             Ray ray = new Ray(cam.position, cam.forward);
             RaycastHit hit;
-            Vector3 at = ray.GetPoint(Physics.Raycast(ray, out hit, FetchToy.ThrowRange, Mask, QueryTriggerInteraction.Ignore) ? hit.distance - 0.05f : FetchToy.ThrowRange);
+            float reach = Physics.Raycast(ray, out hit, FetchToy.ThrowRange, Mask, QueryTriggerInteraction.Ignore) ? hit.distance - 0.05f : FetchToy.ThrowRange;
+            Vector3 at = ray.GetPoint(reach);
             ray = new Ray(at, Vector3.down);
             return Physics.Raycast(ray, out hit, 30f, Mask, QueryTriggerInteraction.Ignore) ? hit.point + Vector3.up * 0.05f : ray.GetPoint(30f);
         }
@@ -229,7 +230,7 @@ namespace SpiderCocoon
                 if (far > FetchToy.ThrownOver && !isHeldByEnemy && Net.IsHost && holder != null)
                 {
                     thrownBy = holder;
-                    SpiderHabits.Add(holder, SpiderHabits.Fetch);
+                    SpiderHabits.Add(holder, SpiderHabits.Fetch, SpiderSchool.Rate(holder));
                     if (!FetchToy.Thrown.Contains(this)) FetchToy.Thrown.Add(this);
                     Plugin.Dbg("Fetch toy: " + holder.playerUsername + " threw it " + far.ToString("0.0") + " m.");
                 }

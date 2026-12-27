@@ -181,7 +181,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance, Vector3 startPosition, Vector3 endPosition)
         {
-            try { WebRepair.NoteMade(__instance, startPosition, endPosition); } catch (Exception) { }
+            try { WebRepair.NoteMade(__instance, startPosition, endPosition); } catch (Exception e) { CaughtLog.Once(e); }
         }
     }
 
@@ -192,7 +192,7 @@ namespace SpiderCocoon
     {
         private static void Prefix(SandSpiderAI __instance, int trapID)
         {
-            try { WebRepair.NoteCut(__instance, trapID); } catch (Exception) { }
+            try { WebRepair.NoteCut(__instance, trapID); } catch (Exception e) { CaughtLog.Once(e); }
         }
     }
 
@@ -203,7 +203,7 @@ namespace SpiderCocoon
     {
         private static void Postfix(SandSpiderAI __instance)
         {
-            try { WebRepair.Tick(__instance); } catch (Exception) { }
+            try { WebRepair.Tick(__instance); } catch (Exception e) { CaughtLog.Once(e); }
         }
     }
 }

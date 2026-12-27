@@ -61,15 +61,15 @@ namespace SpiderCocoon
         // Host, every frame, from AttackUpdate. True = hiding has dealt with this frame.
         private bool HideUpdate()
         {
+            // the one he is with runs for it: out of cover and after them
+            if ((mood == Mood.Hide || mood == Mood.Hidden) && followStep == FollowStep.Inside && runWhoSpeed > PlayerRuns)
+            {
+                if (mood == Mood.Hide) { EndHiding(false); return false; }
+                SetMood(Mood.Unhide);      // already cloaked: it fades back in, then goes
+            }
             if (mood == Mood.Hide)
             {
-                if (Time.time >= nextThreatLook)
-                {
-                    nextThreatLook = Time.time + 0.5f;
-                    EnemyAI t = NearestThreat(ThreatRange + 8f);
-                    if (t != null) threatSeenAt = Time.time;
-                    else if (Time.time - threatSeenAt >= SafeAfter) { EndHiding(false); return true; }   // gone before it got to cover
-                }
+                if (ThreatLongGone()) { EndHiding(false); return true; }   // gone before it got to cover
                 bool there = !hideSpot || Flat(transform.position, hideAt) < 1.2f;
                 if (there || Time.time - moodAt >= HideRunMost || stunNormalizedTimer > 0f)
                 {
@@ -82,13 +82,7 @@ namespace SpiderCocoon
             }
             if (mood == Mood.Hidden)
             {
-                if (Time.time >= nextThreatLook)
-                {
-                    nextThreatLook = Time.time + 0.5f;
-                    EnemyAI t = NearestThreat(ThreatRange + 8f);
-                    if (t != null) threatSeenAt = Time.time;
-                    else if (Time.time - threatSeenAt >= SafeAfter) { SetMood(Mood.Unhide); Plugin.Dbg("Jumping Spider: nothing big about any more, it comes out."); }
-                }
+                if (ThreatLongGone()) { SetMood(Mood.Unhide); Plugin.Dbg("Jumping Spider: nothing big about any more, it comes out."); }
                 return true;
             }
             if (mood == Mood.Unhide)
@@ -101,9 +95,18 @@ namespace SpiderCocoon
             if (!free || Time.time < nextThreatLook) return false;
             nextThreatLook = Time.time + 0.5f;
             EnemyAI th = NearestThreat(ThreatRange, true);
-            if (th == null || NetFirst(th)) return false;   // a charged net goes first (JumpingSpiderNet.cs)
+            if (th == null || RunsWithCrew || NetFirst(th)) return false;   // a charged net goes first (JumpingSpiderNet.cs)
             StartHiding(th);
             return true;
+        }
+
+        // Host, while running for cover or cloaked: a look about twice a second. True = none has been near for SafeAfter seconds.
+        private bool ThreatLongGone()
+        {
+            if (Time.time < nextThreatLook) return false;
+            nextThreatLook = Time.time + 0.5f;
+            if (NearestThreat(ThreatRange + 8f) != null) { threatSeenAt = Time.time; return false; }
+            return Time.time - threatSeenAt >= SafeAfter;
         }
 
         private void StartHiding(EnemyAI th)
@@ -189,6 +192,38 @@ namespace SpiderCocoon
             return d;
         }
 
+        // For QuakeUpdate and BugUpdate: the shortest clear hop to a walkable spot on the rings that is not too near the danger.
+        // bestLen stays float.MaxValue when there is none.
+        private void NearestHopSpot(Vector3 from, float[] rings, System.Func<Vector3, bool> tooNear, out Vector3 best, out float bestLen)
+        {
+            best = from; bestLen = float.MaxValue;
+            for (int r = 0; r < rings.Length; r++)
+                for (int a = 0; a < 12; a++)
+                {
+                    float ang = (a + (r % 2) * 0.5f) * 30f * Mathf.Deg2Rad;
+                    NavMeshHit h;
+                    if (!NavMesh.SamplePosition(from + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rings[r], out h, 2.5f, NavMesh.AllAreas)) continue;
+                    Vector3 d = h.position - from;
+                    if (d.y > 4f || d.y < -6f || tooNear(h.position)) continue;
+                    float len = d.magnitude;
+                    if (len >= bestLen || !ArcClear(from, h.position, HopArc(from, h.position))) continue;
+                    best = h.position; bestLen = len;
+                }
+        }
+
+        // Drop what it was doing and leap there; 'longest' caps the time in the air (seconds).
+        private void HopOutOfWay(Vector3 from, Vector3 to, float length, float longest, EnemyAI danger)
+        {
+            helping = false; pouncing = false; prey = null; dancer = null; jamBox = null; watching = null; looking = null;
+            moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+            leapFrom = from; leapTo = to;
+            leapDur = Mathf.Clamp(length / LeapSpeed, 0.45f, longest); leapArc = HopArc(leapFrom, leapTo);
+            hopping = true;
+            if (agent != null) agent.enabled = false;
+            if (FaceDangers) FaceWhileLeaping(danger.transform.position);   // it keeps its eyes on it (JumpingSpiderSideways.cs)
+            SetMood(Mood.Hop);
+        }
+
         // Host, every frame, from AttackUpdate. True = it has leapt.
         private bool QuakeUpdate()
         {
@@ -207,29 +242,11 @@ namespace SpiderCocoon
                 if ((w.inEmergingState || w.emerged) ? d < DangerRadius : d < FeelRange) { worm = w; break; }
             }
             if (worm == null) return false;
-            Vector3 from = transform.position, best = from; float bestLen = float.MaxValue;
+            Vector3 from = transform.position, best; float bestLen;
             float[] rings = { 8f, 11f, 14f, 17f };
-            for (int r = 0; r < rings.Length; r++)
-                for (int a = 0; a < 12; a++)
-                {
-                    float ang = (a + (r % 2) * 0.5f) * 30f * Mathf.Deg2Rad;
-                    NavMeshHit h;
-                    if (!NavMesh.SamplePosition(from + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rings[r], out h, 2.5f, NavMesh.AllAreas)) continue;
-                    Vector3 d = h.position - from;
-                    if (d.y > 4f || d.y < -6f || FromWorm(worm, h.position) < SafeFrom) continue;
-                    float len = d.magnitude;
-                    if (len >= bestLen || !ArcClear(from, h.position, HopArc(from, h.position))) continue;
-                    best = h.position; bestLen = len;
-                }
+            NearestHopSpot(from, rings, spot => FromWorm(worm, spot) < SafeFrom, out best, out bestLen);
             if (bestLen == float.MaxValue) return false;          // nowhere safe in reach: look again in a moment
-            helping = false; pouncing = false; prey = null; dancer = null; jamBox = null; watching = null; looking = null;
-            moveTowardsDestination = false; movingTowardsTargetPlayer = false;
-            leapFrom = from; leapTo = best;
-            leapDur = Mathf.Clamp(bestLen / LeapSpeed, 0.45f, 1.5f); leapArc = HopArc(leapFrom, leapTo);
-            hopping = true;
-            if (agent != null) agent.enabled = false;
-            if (FaceDangers) FaceWhileLeaping(worm.transform.position);   // it keeps its eyes on it (JumpingSpiderSideways.cs)
-            SetMood(Mood.Hop);
+            HopOutOfWay(from, best, bestLen, 1.5f, worm);
             quakeRest = Time.time + 1.5f;
             Plugin.Dbg("Jumping Spider: feels an earth leviathan " + (worm.inEmergingState ? "coming up" : worm.emerged ? "out" : "under the ground") + " and leaps " + bestLen.ToString("0.0") + " m clear.");
             return true;
@@ -256,30 +273,12 @@ namespace SpiderCocoon
                 if (d < bd) { bd = d; bug = h; }
             }
             if (bug == null) return false;
-            Vector3 from = transform.position, best = from; float bestLen = float.MaxValue;
+            Vector3 from = transform.position, best; float bestLen;
             float[] rings = { 5f, 7f, 9f, 11f };
-            for (int r = 0; r < rings.Length; r++)
-                for (int a = 0; a < 12; a++)
-                {
-                    float ang = (a + (r % 2) * 0.5f) * 30f * Mathf.Deg2Rad;
-                    NavMeshHit h;
-                    if (!NavMesh.SamplePosition(from + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rings[r], out h, 2.5f, NavMesh.AllAreas)) continue;
-                    Vector3 d = h.position - from;
-                    if (d.y > 4f || d.y < -6f || Flat(h.position, bug.transform.position) < BugSafe) continue;
-                    float len = d.magnitude;
-                    if (len >= bestLen || !ArcClear(from, h.position, HopArc(from, h.position))) continue;
-                    best = h.position; bestLen = len;
-                }
+            NearestHopSpot(from, rings, spot => Flat(spot, bug.transform.position) < BugSafe, out best, out bestLen);
             bugRest = Time.time + 2f;
             if (bestLen == float.MaxValue) return false;          // nowhere clear to hop to: look again in a moment
-            helping = false; pouncing = false; prey = null; dancer = null; jamBox = null; watching = null; looking = null;
-            moveTowardsDestination = false; movingTowardsTargetPlayer = false;
-            leapFrom = from; leapTo = best;
-            leapDur = Mathf.Clamp(bestLen / LeapSpeed, 0.45f, 1.2f); leapArc = HopArc(leapFrom, leapTo);
-            hopping = true;
-            if (agent != null) agent.enabled = false;
-            if (FaceDangers) FaceWhileLeaping(bug.transform.position);   // it keeps its eyes on it (JumpingSpiderSideways.cs)
-            SetMood(Mood.Hop);
+            HopOutOfWay(from, best, bestLen, 1.2f, bug);
             Plugin.Dbg("Jumping Spider: a hoarding bug " + bd.ToString("0.0") + " m away, it hops " + bestLen.ToString("0.0") + " m out of its way.");
             return true;
         }
@@ -287,10 +286,12 @@ namespace SpiderCocoon
         // Every game, from LateUpdate: the fade.
         private void HideDraw()
         {
-            float shown = mood == Mood.Hidden || mood == Mood.Lurk ? 1f - Mathf.Clamp01((Time.time - moodAt) / Mathf.Max(0.05f, Stowaway.CloakOut))
-                        : mood == Mood.Unhide ? Mathf.Clamp01((Time.time - moodAt) / Mathf.Max(0.05f, Stowaway.CloakIn)) : 1f;
+            float shown = 1f;
+            if (mood == Mood.Hidden || mood == Mood.Lurk) shown = 1f - Mathf.Clamp01((Time.time - moodAt) / Mathf.Max(0.05f, Stowaway.CloakOut));
+            else if (mood == Mood.Unhide) shown = Mathf.Clamp01((Time.time - moodAt) / Mathf.Max(0.05f, Stowaway.CloakIn));
             if (isEnemyDead) shown = 1f;
-            if (life != null) life.Duck = !isEnemyDead && (mood == Mood.Hidden || mood == Mood.Unhide || (mood == Mood.Guard && GuardIsHiding)) ? 0.1f : 0f;   // keeps low while hidden
+            bool nerves = NerveLow;                                       // (JumpingSpiderNerves.cs)
+            if (life != null) life.Duck = !isEnemyDead && (nerves || mood == Mood.Hidden || mood == Mood.Unhide || (mood == Mood.Guard && GuardIsHiding)) ? 0.1f : 0f;   // keeps low while hidden
             if (shown >= 1f && hideShown >= 1f) return;
             if (hideSkin == null && model != null) hideSkin = model.GetComponentInChildren<SkinnedMeshRenderer>();
             if (hideSkin == null) return;
@@ -320,7 +321,7 @@ namespace SpiderCocoon
             string key = null;
             if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid))
             {
-                try { key = DawnKey(t); } catch (System.Exception) { key = null; }
+                try { key = DawnKey(t); } catch (System.Exception swallowed) { CaughtLog.Once(swallowed); key = null; }
             }
             if (key == null) return false; // DawnLib has not named it (yet): ask again next time
             r = false;

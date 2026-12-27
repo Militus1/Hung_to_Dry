@@ -46,6 +46,8 @@ namespace SpiderCocoon
         private SkinnedMeshRenderer skin;
         private float began;
         private bool placed;
+        private float lastK;
+        private const float TipOver = 0.3f;   // s: it rolls over on to its back instead of being there at once
 
         // The stiff pose (nothing else moves it): the model is set down so that its lowest point is 1 cm above the floor, and only ever lifted after that.
         // A ragdoll sets itself down (JumpingSpiderRagdoll), so nothing is watched for it.
@@ -61,6 +63,10 @@ namespace SpiderCocoon
         private void LateUpdate()
         {
             if (skin == null || Time.time - began >= WatchSecs) { Destroy(this); return; }
+            float k = Mathf.Clamp01((Time.time - began) / TipOver);
+            transform.localRotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(0f, 0f, 180f), k * k);
+            if (lastK < 1f) placed = false;   // (turning, or just done: set it down afresh, the last turn too)
+            lastK = k;
             float gap; Vector3 at; int vi;
             if (!JumperFloor.Gap(skin, transform, out gap, out at, out vi)) return;
             if (!placed || gap < Margin)

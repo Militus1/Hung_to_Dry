@@ -238,6 +238,7 @@ namespace SpiderCocoon
         // wall; with nothing in reach it runs off.
         private bool GoHigh(PlayerControllerB from)
         {
+            if (NerveHolds) return false;                                     // (CompanyNav.cs: no jumps of his own while the counter stirs)
             if (agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
             if (mood != Mood.Calm) SetMood(Mood.Calm);
             watching = null; looking = null; helping = false; highWatch = true; highUntil = Time.time + HighWatch; highClearFor = 0f;

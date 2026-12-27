@@ -16,6 +16,7 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using GameNetcodeStuff;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace SpiderCocoon
 {
@@ -96,7 +97,7 @@ namespace SpiderCocoon
                 if (sor == null || sor.ClientPlayerList == null || !sor.ClientPlayerList.TryGetValue(sender, out idx) || idx != id) return;
                 Shake(id);
             }
-            catch (Exception e) { Plugin.Log.LogError("[COCOONLURE] message failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E004] [COCOONLURE] message failed: " + e); }
         }
 
         internal static void Shake(int id)
@@ -141,8 +142,8 @@ namespace SpiderCocoon
             RaycastHit down;
             Vector3 floor = hip;
             if (Physics.Raycast(hip, Vector3.down, out down, 30f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) floor = down.point;
-            UnityEngine.AI.NavMeshHit hit;
-            p = UnityEngine.AI.NavMesh.SamplePosition(floor, out hit, 6f, UnityEngine.AI.NavMesh.AllAreas) ? hit.position : floor;
+            NavMeshHit hit;
+            p = NavMesh.SamplePosition(floor, out hit, 6f, NavMesh.AllAreas) ? hit.position : floor;
             return true;
         }
 

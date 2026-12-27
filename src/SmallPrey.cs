@@ -385,7 +385,7 @@ namespace SpiderCocoon
             try { SmallPrey.Frame(__instance); }
             catch (System.Exception e)
             {
-                if (!told) { told = true; Plugin.Log.LogError("SmallPrey: " + e); }
+                if (!told) { told = true; Plugin.Log.LogError("[HTD-E080] SmallPrey: " + e); }
             }
         }
     }
@@ -418,7 +418,7 @@ namespace SpiderCocoon
             try { return !SmallPrey.Interval(__instance); }
             catch (System.Exception e)
             {
-                Plugin.Log.LogError("SmallPrey: " + e);
+                Plugin.Log.LogError("[HTD-E081] SmallPrey: " + e);
                 return true;
             }
         }

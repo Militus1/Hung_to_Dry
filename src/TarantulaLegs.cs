@@ -37,7 +37,7 @@ namespace SpiderCocoon
                                                                    // (Militus, 13 Dec 2026: "when the tarantula is stationary the front legs dont need to wave about, only when its patrolling")
         private bool Probing(Leg l)
         {
-            return FrontFeel && l.Front && AirW <= 0.05f && TellW <= 0.05f && FlickW <= 0.05f && StrikeW <= 0.05f && FollowW <= 0.05f && LatchW <= 0.05f && PerchW <= 0.05f && DanceW <= 0.05f && !Waving(l);
+            return FrontFeel && l.Front && AirW <= 0.05f && TellW <= 0.05f && FlickW <= 0.05f && StrikeW <= 0.05f && ShadeW <= 0.05f && !(NipW > 0.05f && l.Left == NipLeft) && FollowW <= 0.05f && LatchW <= 0.05f && PerchW <= 0.05f && DanceW <= 0.05f && !Waving(l);
         }
         private void Probe(Leg l, Vector3 up, float scale, Vector3 vel, float dt)
         {
@@ -47,7 +47,7 @@ namespace SpiderCocoon
             at.x *= Mathf.Lerp(1f, ProbeSide * (1f + 0.18f * Mathf.Sin(two * p)), probeW) * Mathf.Min(1f, Stance);      // sweeping a little from side to side
             at.z *= Mathf.Lerp(1f, ProbeAhead * (1f + 0.05f * Mathf.Cos(two * p)), probeW);
             Vector3 want = model.TransformPoint(at);
-            int mask = (StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0) | LegGround.TreeLayerMask;
+            int mask = RoomMask() | LegGround.TreeLayerMask;
             RaycastHit h;
             // the ground under the tip: what it reaches down to, and what it is held clear above
             Vector3 ground = want;
@@ -95,6 +95,7 @@ namespace SpiderCocoon
         internal bool GroundRay;                    // set by TarantulaAI: each foot finds the ground under its spot by one ray straight down (not the terrain feel)
         internal static float FootOut = 0.35f;      // how far outwards the foot piece leans from straight down (0: plumb)
         private const float MaxYaw = 40f;           // how far a hip swings from its resting direction
+        internal static float PoseEase = 0.2f;      // seconds for a foot to ease from where it was into a pose (a raised feeler at rear-up)
 
         private sealed class Leg
         {
@@ -123,7 +124,10 @@ namespace SpiderCocoon
             public readonly Quaternion[] Asked = new Quaternion[4];// the pose each joint was last asked for (the [TAIFLIP] one-frame jump check)
             public bool Eased;                                     // Was and Asked hold a real pose (false: the next pose is taken at once)
             public float DbgYaw, DbgSide, DbgUp, DbgD, DbgFoot;    // what the last pose was worked out from, for the [TAIFLIP] read-out
+            public bool Posed; public Vector3 PoseOff; public float PoseT;   // held by a pose: how far off its resting spot it was as it went in, and how much of the ease is done
             public string Label { get { return (Left ? "L" : "R") + N; } }   // as the test logs name it: L1..L4, R1..R4
+            public int Index { get { return (Left ? 0 : 4) + N - 1; } }          // left legs I-IV are 0-3, then the right ones
+            public Vector3 Spot { get { return T >= 0f ? To : Foot; } }          // where it stands, or is about to land
         }
 
         private readonly Transform model;
@@ -164,12 +168,20 @@ namespace SpiderCocoon
         internal float JointSpeed;
         internal float JointEase;      // how quickly a joint closes on its pose under the limit (per second; 0 = at once)
         internal System.Action Planted;      // a foot has just come down from a step that moved it
-        private bool Quick { get { return KickW > 0.01f || DrumW > 0.01f || FlickW > 0.01f || TellW > 0.01f || AirW > 0.01f || StrikeW > 0.01f || RearUp > 0.01f || LatchW > 0.01f || PerchW > 0.01f; } }
+        private bool Quick { get { return KickW > 0.01f || DrumW > 0.01f || FlickW > 0.01f || TellW > 0.01f || AirW > 0.01f || StrikeW > 0.01f || ShadeW > 0.01f || NipW > 0.01f || RearUp > 0.01f || LatchW > 0.01f || PerchW > 0.01f; } }
         internal float FollowW; internal Vector3[] FollowFeet = new Vector3[8];   // the tarantula: each foot put where the bunker spider's leg would be (world; left legs 0-3), so the trapdoor's leg moves carry over
         internal float SadW;                                      // set by SpiderLife: sad, the front legs drawn in under it
         internal float DrumW, DrumT;                              // drumming before a charge: the front legs tap the ground in turn
         private const float DrumRate = 5f, DrumHigh = 0.28f;      // taps a second for each leg; how high the foot lifts (model units)
         internal float KickW, KickT;                              // kicking bristles off its abdomen: the back pair scrapes
+        internal float ShadeW, NipW; internal bool NipLeft;   // NipW: that front leg yanked up (JumperTarantulaNip.cs)
+        internal bool FrontFeet(out Vector3 left, out Vector3 right)
+        {
+            left = right = Vector3.zero; int found = 0;
+            foreach (Leg l in legs) if (l.Front) { if (l.Left) left = l.Foot; else right = l.Foot; found++; }
+            return found == 2;
+        }
+        internal static Vector3 ShadeTip = new Vector3(-0.12f, 0.60f, 0.84f), ShadeLay = new Vector3(-0.8f, 0.25f, 0.1f);   // front feet over its eyes (right leg; model units, mirrored by side)
         internal float TellW, AirW;                               // rearing up before a leap, and in the air
         internal float FlickW, FlickT;                            // the flick (TarantulaAI.Flick.cs): how far into it, and seconds since it began
         internal static float FrontY0 = 1.30f, FrontY1 = 1.42f;   // reared front pair's hold height (1.62 / 1.78 until 15 Dec 2026). Live: 'set SpiderCocoon.TarantulaLegs.FrontY1 1.78'
@@ -245,7 +257,7 @@ namespace SpiderCocoon
             // Feet far from the others in height (past an edge, down a drop: tester 13 Dec saw landings up to 3 m below) are not ground the body
             // stands on: they are left out, as the ground lean leaves out a sample past an edge. The middle height of the feet is the reference.
             var ys = new List<float>();
-            foreach (Leg l in legs) { if (!l.Has || !l.OnGround || Waving(l) || Probing(l)) continue; ys.Add(((l.T >= 0f ? l.To : l.Foot) - at).y); }
+            foreach (Leg l in legs) { if (Supports(l)) ys.Add((l.Spot - at).y); }
             if (ys.Count < 5) return false;
             ys.Sort(); float med = groundY.HasValue ? groundY.Value - at.y : ys[ys.Count / 2], span = FeetSpan * model.lossyScale.x;
             // With the ground under the body known (a plane from the samples under and around it), a foot counts only if it is on THAT surface:
@@ -258,13 +270,13 @@ namespace SpiderCocoon
                 return Mathf.Abs(f.y - med) > span;
             }
             int n = 0; float my = 0f, mx = 0f, mz = 0f;
-            foreach (Leg l in legs) { if (!l.Has || !l.OnGround || Waving(l) || Probing(l)) continue; Vector3 f = (l.T >= 0f ? l.To : l.Foot) - at; if (OffPlane(f)) continue; n++; my += f.y; mx += Vector3.Dot(f, right); mz += Vector3.Dot(f, fwd); }
+            foreach (Leg l in legs) { if (!Supports(l)) continue; Vector3 f = l.Spot - at; if (OffPlane(f)) continue; n++; my += f.y; mx += Vector3.Dot(f, right); mz += Vector3.Dot(f, fwd); }
             if (n < 5) return false;   // (only feet on ground they found count: a foot left at its usual spot moves with the body and would lift it by its own bootstraps)
             my /= n; mx /= n; mz /= n;
             float sxx = 0f, szz = 0f, sxy = 0f, szy = 0f;
             foreach (Leg l in legs)
             {
-                if (!l.Has || !l.OnGround || Waving(l) || Probing(l)) continue; Vector3 f = (l.T >= 0f ? l.To : l.Foot) - at;
+                if (!Supports(l)) continue; Vector3 f = l.Spot - at;
                 if (OffPlane(f)) continue;
                 float x = Vector3.Dot(f, right) - mx, z = Vector3.Dot(f, fwd) - mz, y = f.y - my;
                 sxx += x * x; szz += z * z; sxy += x * y; szy += z * y;
@@ -274,6 +286,9 @@ namespace SpiderCocoon
             height = my - riseRight * mx - riseAhead * mz;
             return true;
         }
+
+        // a foot the body can be carried on: one standing (or landing) on ground it found, not held up
+        private bool Supports(Leg l) { return l.Has && l.OnGround && !Waving(l) && !Probing(l); }
 
         // Test read-out: the hips' swing, averaged over the eight legs (degrees from one end to the other) and the fastest; then cleared.
         internal string HipReport()
@@ -287,8 +302,19 @@ namespace SpiderCocoon
         internal string FeetDump(Vector3 at)
         {
             var sb = new System.Text.StringBuilder();
-            foreach (Leg l in legs) sb.Append(" " + l.Label + "=" + ((l.T >= 0f ? l.To : l.Foot).y - at.y).ToString("0.00") + (l.OnGround ? "g" : "-") + l.Src + "@" + (l.T >= 0f ? l.To : l.Foot).y.ToString("0.00"));
+            foreach (Leg l in legs) sb.Append(" " + l.Label + "=" + (l.Spot.y - at.y).ToString("0.00") + (l.OnGround ? "g" : "-") + l.Src + "@" + l.Spot.y.ToString("0.00"));
             return sb.ToString();
+        }
+
+        private static int RoomMask() { return StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0; }
+
+        private static Vector3 JustAbove(Vector3 point, Vector3 up, float scale) { return point + up * (0.03f * scale); }
+
+        // from a step above the spot, down as far as the leg could ever reach (trees left out)
+        private static bool LongRay(Vector3 p, Vector3 up, float scale, out RaycastHit hit)
+        {
+            int mask = RoomMask() & ~LegGround.TreeLayerMask;
+            return Physics.Raycast(p + up * (0.45f * scale), -up, out hit, 1.65f * scale, mask, QueryTriggerInteraction.Ignore);
         }
 
         private Vector3 OnGround(Vector3 p, Vector3 up, float scale, Leg l = null)
@@ -298,17 +324,16 @@ namespace SpiderCocoon
             {
                 if (l != null) l.Src = 'F';
                 Vector3 own = Carrier.InverseTransformPoint(p); own.y = FlatFloor.Value;
-                return Carrier.TransformPoint(own) + up * (0.03f * scale);
+                return JustAbove(Carrier.TransformPoint(own), up, scale);
             }
             if (GroundRay && !TerrainFeel)
             {
-                // from a step above the spot, down as far as the leg could ever reach: the foot comes down onto the ground however high the body is carried
+                // the long ray: the foot comes down onto the ground however high the body is carried
                 RaycastHit gh;
-                int gm = (StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0) & ~LegGround.TreeLayerMask;
-                if (Physics.Raycast(p + up * (0.45f * scale), -up, out gh, 1.65f * scale, gm, QueryTriggerInteraction.Ignore)) { if (l != null) l.OnGround = true; return gh.point + up * (0.03f * scale); }
-                return p + up * (0.03f * scale);
+                if (LongRay(p, up, scale, out gh)) { if (l != null) l.OnGround = true; return JustAbove(gh.point, up, scale); }
+                return JustAbove(p, up, scale);
             }
-            if (!TerrainFeel) return p + up * (0.03f * scale);
+            if (!TerrainFeel) return JustAbove(p, up, scale);
             // each leg feels for the ground on its own: walls in the way, low roofs, drops (LegGround)
             if (l != null && l.Coxa != null)
             {
@@ -319,8 +344,7 @@ namespace SpiderCocoon
                     // down (Militus, 13 Dec: "the feet need to come down until they touch the ground no matter how high the body lifts up").
                     // The long ray from above the spot, down as far as the leg could ever reach, finds it.
                     RaycastHit gh;
-                    int gm = (StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0) & ~LegGround.TreeLayerMask;
-                    if (Physics.Raycast(p + up * (0.45f * scale), -up, out gh, 1.65f * scale, gm, QueryTriggerInteraction.Ignore) && Vector3.Dot(gh.normal, up) >= LegGround.BankWalkable) { l.OnGround = true; l.Src = 'L'; return gh.point + up * (0.03f * scale); }
+                    if (LongRay(p, up, scale, out gh) && Vector3.Dot(gh.normal, up) >= LegGround.BankWalkable) { l.OnGround = true; l.Src = 'L'; return JustAbove(gh.point, up, scale); }
                 }
                 // A foot placed by the look-down above can be UNDER a surface when the body has sunk below it (the ramp's slab, a deck): its ray
                 // starts under the slab and finds the floor beneath. The test log of 13 Dec showed all eight feet level at 0.4 to 0.9 m below the ground
@@ -329,7 +353,7 @@ namespace SpiderCocoon
                 if (GroundRay && BodyGround.HasValue)
                 {
                     RaycastHit th = default(RaycastHit);
-                    int tm = (StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0) & ~LegGround.TreeLayerMask;
+                    int tm = RoomMask() & ~LegGround.TreeLayerMask;
                     float top = Mathf.Max(p.y + 0.45f * scale, BodyGround.Value + 0.9f * scale), bottom = p.y - 1.2f * scale;
                     bool tHit = top > bottom && Physics.Raycast(new Vector3(p.x, top, p.z), -up, out th, top - bottom, tm, QueryTriggerInteraction.Ignore);
                     if (StepLog && Time.time >= underLogAt && BodyGround.Value - g.y > 0.15f * scale)
@@ -338,13 +362,12 @@ namespace SpiderCocoon
                         Plugin.Log.LogInfo("[TAIUNDER] foot placed by " + l.Src + " at y " + g.y.ToString("0.00") + " body ground " + BodyGround.Value.ToString("0.00") + "; ray from above: top " + top.ToString("0.00") + " bottom " + bottom.ToString("0.00") + " hit " + tHit + (tHit ? " at y " + th.point.y.ToString("0.00") + " normal.y " + th.normal.y.ToString("0.00") + " on " + th.collider.name + " layer " + th.collider.gameObject.layer : "") + "; needs rise > " + (0.15f * scale).ToString("0.00"));
                     }
                     if (tHit
-                        && Vector3.Dot(th.normal, up) >= LegGround.BankWalkable && th.point.y > g.y + 0.15f * scale) { l.OnGround = true; l.Src = 'T'; return th.point + up * (0.03f * scale); }
+                        && Vector3.Dot(th.normal, up) >= LegGround.BankWalkable && th.point.y > g.y + 0.15f * scale) { l.OnGround = true; l.Src = 'T'; return JustAbove(th.point, up, scale); }
                 }
                 return g;
             }
             RaycastHit h;
-            int mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0;
-            if (Physics.Raycast(p + up * (1.1f * scale), -up, out h, 2.6f * scale, mask, QueryTriggerInteraction.Ignore)) return h.point + up * (0.03f * scale);
+            if (Physics.Raycast(p + up * (1.1f * scale), -up, out h, 2.6f * scale, RoomMask(), QueryTriggerInteraction.Ignore)) return JustAbove(h.point, up, scale);
             return p;
         }
 
@@ -353,16 +376,7 @@ namespace SpiderCocoon
         {
             if (model == null || legs.Count == 0) return;
             float dt = Time.deltaTime; if (dt <= 0f) return;
-            if (Carrier != null)
-            {
-                if (riding)
-                {
-                    Matrix4x4 moved = Carrier.localToWorldMatrix * carried.inverse;
-                    lastPos = moved.MultiplyPoint3x4(lastPos);
-                    foreach (Leg l in legs) { l.Foot = moved.MultiplyPoint3x4(l.Foot); l.From = moved.MultiplyPoint3x4(l.From); l.To = moved.MultiplyPoint3x4(l.To); }
-                }
-                carried = Carrier.localToWorldMatrix; riding = true;
-            }
+            if (Carrier != null) RideCarrier();
             float scale = model.lossyScale.x; Vector3 up = Vector3.up;
             Vector3 pos = model.position;
             Vector3 vel = started ? (pos - lastPos) / dt : Vector3.zero;
@@ -388,6 +402,50 @@ namespace SpiderCocoon
             foreach (Leg l in legs) if (l.T >= 0f) { if (l.Set == 0) busy0 = true; else busy1 = true; }
             { int air = 0; foreach (Leg l in legs) if (l.T >= 0f) air++; if (air > Stat.MaxAir) Stat.MaxAir = air; }
 
+            Leg worst = AimFeet(pos, vel, turn, moving, jumped, swing, up, scale);
+            // the set that holds the furthest-behind foot steps next, as a set, unless the other set is still in the air
+            // (a foot left more than twice as far behind steps whatever happens, so no leg is ever stretched out)
+            if (moving)
+            {
+                if (GaitWave && !jumped)
+                {
+                    if (GaitNeighbour) StepNeighbours(pos, vel, turn, up, scale, swing);
+                    else StepWave(up, scale, swing);
+                }
+                else if (!GaitWave && !busy0 && !busy1 && !jumped) StepNextSet(up, scale, swing);
+            }
+            else if (worst != null && !(worst.Set == 0 ? busy1 : busy0)) StepStanding(worst.Set, up, scale, swing);
+            StepEmergencies(up, scale, swing);
+
+            if (Greeting > 0.6f && !moving && Time.time >= nextFidget) Fidget(up, scale);
+            foreach (Leg l in legs)
+            {
+                // a waving front leg is off the ground: keep its planted spot under it for when it comes down
+                if (Probing(l)) { l.Posed = false; Probe(l, up, scale, vel, dt); Bend(l); continue; }
+                if (HeldByPose(l)) FollowPose(l, up, scale, dt);
+                else l.Posed = false;
+                if (l.T >= 0f) AdvanceStep(l, up, scale, dt);
+                Bend(l);
+            }
+        }
+
+        private static Vector3 Level(Vector3 v) { v.y = 0f; return v; }   // the part of it along the ground
+
+        // What it rides on has moved since the last frame (the ship): take the feet along.
+        private void RideCarrier()
+        {
+            if (riding)
+            {
+                Matrix4x4 moved = Carrier.localToWorldMatrix * carried.inverse;
+                lastPos = moved.MultiplyPoint3x4(lastPos);
+                foreach (Leg l in legs) { l.Foot = moved.MultiplyPoint3x4(l.Foot); l.From = moved.MultiplyPoint3x4(l.From); l.To = moved.MultiplyPoint3x4(l.To); }
+            }
+            carried = Carrier.localToWorldMatrix; riding = true;
+        }
+
+        // Works out where each foot would like to be now, and returns the planted one furthest past StepAt from there (null if none is).
+        private Leg AimFeet(Vector3 pos, Vector3 vel, float turn, bool moving, bool jumped, float swing, Vector3 up, float scale)
+        {
             // where each foot would like to be now (not yet on the ground), a little ahead of the movement and the turn
             Leg worst = null; float worstBy = 0f;
             foreach (Leg l in legs)
@@ -396,7 +454,10 @@ namespace SpiderCocoon
                 Vector3 rest = model.TransformPoint(toeAt - Vector3.up * StandHigh);
                 Vector3 arm = rest - pos;
                 // in the air: where its resting spot will be when it lands, and half a stance further; planted: judged from a little ahead
-                float ahead = !moving ? StepTime * Lead : (l.T >= 0f ? (1f - Mathf.Clamp01(l.T)) * l.Dur + 0.5f * l.Dur : 1.5f * swing) * StrideReach;
+                float ahead;
+                if (!moving) ahead = StepTime * Lead;
+                else if (l.T >= 0f) ahead = ((1f - Mathf.Clamp01(l.T)) * l.Dur + 0.5f * l.Dur) * StrideReach;
+                else ahead = 1.5f * swing * StrideReach;
                 Vector3 home = pos + Quaternion.AngleAxis(Mathf.Clamp(turn * ahead, -25f, 25f), up) * arm + vel * ahead;
                 // Follow the leader (Militus, 13 Dec: "if each foot moves to where the one before it was, i think that would fix the walking gait
                 // appearance"): walking straight, a foot aims for where the leg in front of it on its side stood before that leg's latest step,
@@ -406,111 +467,135 @@ namespace SpiderCocoon
                     Leg lead = SideLeg(l.Left, l.N - 1);
                     if (lead != null && lead.Stepped)
                     {
-                        Vector3 gap = lead.From - home; gap.y = 0f;
+                        Vector3 gap = Level(lead.From - home);
                         if (gap.magnitude < TrackMax * scale) home = Vector3.Lerp(home, new Vector3(lead.From.x, home.y, lead.From.z), TrackBlend);
                     }
                 }
                 l.LastHome = home; l.Here = rest;
-                if (jumped || !l.Has) { l.Foot = OnGround(rest, up, scale, l); l.T = -1f; l.Has = true; l.Eased = false; continue; }
+                if (jumped || !l.Has) { l.Foot = OnGround(rest, up, scale, l); l.T = -1f; l.Has = true; l.Eased = false; l.Posed = false; continue; }
                 if (l.T >= 0f || Probing(l)) continue;
-                Vector3 off = rest - l.Foot; off.y = 0f;
+                Vector3 off = Level(rest - l.Foot);
                 float by = off.magnitude / (StepAt * scale);
                 if (by > worstBy && by > 1f) { worstBy = by; worst = l; }
             }
-            // the set that holds the furthest-behind foot steps next, as a set, unless the other set is still in the air
-            // (a foot left more than twice as far behind steps whatever happens, so no leg is ever stretched out)
-            if (moving)
+            return worst;
+        }
+
+        private void StepNeighbours(Vector3 pos, Vector3 vel, float turn, Vector3 up, float scale, float swing)
+        {
+            // the legs that want a step, the one furthest behind first (the other project's queue modes go in the order the need arose; a
+            // fixed front-to-back order would let the front legs take every free moment and starve the rear ones)
+            var want = new List<Leg>();
+            foreach (Leg l in legs)
             {
-                if (GaitWave && !jumped)
+                if (l.T >= 0f || Time.time < l.NextTry || Probing(l)) continue;
+                Vector3 off = Level(l.LastHome - l.Foot);
+                // the other projects' trigger: the leg can no longer reach (IK error over a tolerance): here, the foot is further than
+                // ReachStep of the leg's reach from its hip
+                float reachNow = (l.L1 + l.L2) * model.lossyScale.x, used = ReachStep > 0f ? (model.TransformPoint(l.Hip) - l.Foot).magnitude / (reachNow * ReachStep) : 0f;
+                float prio = Mathf.Max(off.magnitude / (MinStep * scale), used);
+                if (StepBehind > 0f)
                 {
-                    if (GaitNeighbour)
-                    {
-                        // the legs that want a step, the one furthest behind first (the other project's queue modes go in the order the need arose; a
-                        // fixed front-to-back order would let the front legs take every free moment and starve the rear ones)
-                        var want = new List<Leg>();
-                        foreach (Leg l in legs)
-                        {
-                            if (l.T >= 0f || Time.time < l.NextTry || Probing(l)) continue;
-                            Vector3 off = l.LastHome - l.Foot; off.y = 0f;
-                            // the other projects' trigger: the leg can no longer reach (IK error over a tolerance): here, the foot is further than
-                            // ReachStep of the leg's reach from its hip
-                            float reachNow = (l.L1 + l.L2) * model.lossyScale.x, used = ReachStep > 0f ? (model.TransformPoint(l.Hip) - l.Foot).magnitude / (reachNow * ReachStep) : 0f;
-                            float prio = Mathf.Max(off.magnitude / (MinStep * scale), used);
-                            if (StepBehind > 0f)
-                            {
-                                // behind: how far the foot trails its resting spot along the way that spot is moving (walking and turning
-                                // together); or it has got too far off in any direction
-                                Vector3 way = vel + Vector3.Cross(up * (turn * Mathf.Deg2Rad), l.Here - pos); way.y = 0f;
-                                Vector3 gap = l.Here - l.Foot; gap.y = 0f;
-                                float behind = way.sqrMagnitude > 0.0001f ? Vector3.Dot(gap, way.normalized) : 0f;
-                                prio = Mathf.Max(Mathf.Max(behind / (StepBehind * scale), gap.magnitude / (StepBehind * 1.8f * scale)), used);
-                            }
-                            if (prio > 1f) { l.WantLag = prio; want.Add(l); }
-                        }
-                        want.Sort((x, y) => y.WantLag.CompareTo(x.WantLag));
-                        foreach (Leg l in want) { if (!NeighbourReady(l)) { Stat.Gated++; continue; } Begin(l, up, scale, swing); }
-                    }
-                    else
-                        foreach (Leg l in legs)
-                        {
-                            if (l.T >= 0f || Time.time < l.NextTry || Probing(l)) continue;
-                            Vector3 off = l.LastHome - l.Foot; off.y = 0f;
-                            if (off.magnitude <= MinStep * scale) continue;
-                            if (!WaveReady(l)) { Stat.Gated++; continue; }
-                            Begin(l, up, scale, swing);
-                        }
+                    // behind: how far the foot trails its resting spot along the way that spot is moving (walking and turning
+                    // together); or it has got too far off in any direction
+                    Vector3 way = Level(vel + Vector3.Cross(up * (turn * Mathf.Deg2Rad), l.Here - pos));
+                    Vector3 gap = Level(l.Here - l.Foot);
+                    float behind = way.sqrMagnitude > 0.0001f ? Vector3.Dot(gap, way.normalized) : 0f;
+                    prio = Mathf.Max(Mathf.Max(behind / (StepBehind * scale), gap.magnitude / (StepBehind * 1.8f * scale)), used);
                 }
-                else if (!GaitWave && !busy0 && !busy1 && !jumped)
-                {
-                    lastSet ^= 1;
-                    foreach (Leg l in legs)
-                        if (l.Set == lastSet && !Probing(l)) { Vector3 off = l.LastHome - l.Foot; off.y = 0f; if (off.magnitude > MinStep * scale) Begin(l, up, scale, swing); }
-                }
+                if (prio > 1f) { l.WantLag = prio; want.Add(l); }
             }
-            else if (worst != null && !(worst.Set == 0 ? busy1 : busy0))
+            want.Sort((x, y) => y.WantLag.CompareTo(x.WantLag));
+            foreach (Leg l in want) { if (!NeighbourReady(l)) { Stat.Gated++; continue; } Begin(l, up, scale, swing); }
+        }
+
+        private void StepWave(Vector3 up, float scale, float swing)
+        {
+            foreach (Leg l in legs)
             {
-                lastSet = worst.Set;
-                foreach (Leg l in legs)
-                {
-                    if (l.Set != worst.Set || l.T >= 0f || Probing(l)) continue;
-                    Vector3 off = l.LastHome - l.Foot; off.y = 0f;
-                    if (off.magnitude > StepAt * scale * 0.45f) Begin(l, up, scale, swing);
-                }
+                if (l.T >= 0f || Time.time < l.NextTry || Probing(l)) continue;
+                Vector3 off = Level(l.LastHome - l.Foot);
+                if (off.magnitude <= MinStep * scale) continue;
+                if (!WaveReady(l)) { Stat.Gated++; continue; }
+                Begin(l, up, scale, swing);
             }
+        }
+
+        // walking, the old two sets
+        private void StepNextSet(Vector3 up, float scale, float swing)
+        {
+            lastSet ^= 1;
+            foreach (Leg l in legs)
+            {
+                if (l.Set != lastSet || Probing(l)) continue;
+                Vector3 off = Level(l.LastHome - l.Foot);
+                if (off.magnitude > MinStep * scale) Begin(l, up, scale, swing);
+            }
+        }
+
+        // standing: the whole set of the foot furthest behind
+        private void StepStanding(int set, Vector3 up, float scale, float swing)
+        {
+            lastSet = set;
+            foreach (Leg l in legs)
+            {
+                if (l.Set != set || l.T >= 0f || Probing(l)) continue;
+                Vector3 off = Level(l.LastHome - l.Foot);
+                if (off.magnitude > StepAt * scale * 0.45f) Begin(l, up, scale, swing);
+            }
+        }
+
+        private void StepEmergencies(Vector3 up, float scale, float swing)
+        {
             foreach (Leg l in legs)
             {
                 if (l.T >= 0f || Probing(l)) continue;
-                Vector3 off = l.Here - l.Foot; off.y = 0f;
+                Vector3 off = Level(l.Here - l.Foot);
                 { float lag = off.magnitude; if (lag > Stat.Lag) { Stat.Lag = lag; Stat.LagLeg = l.Label; } }
                 if (off.magnitude > StepAt * scale * EmergencyAt) { Stat.Emerg++; Begin(l, up, scale, swing); }
             }
+        }
 
-            if (Greeting > 0.6f && !moving && Time.time >= nextFidget)
+        // greeting: a leg picked at random shifts its foot a little
+        private void Fidget(Vector3 up, float scale)
+        {
+            float live = Mathf.Clamp(SpiderLife.Liveliness, 0.1f, 2f);
+            nextFidget = Time.time + UnityEngine.Random.Range(0.28f, 0.7f) / live;
+            Leg f = legs[UnityEngine.Random.Range(0, legs.Count)];
+            if (!Waving(f) && !Probing(f) && f.T < 0f)
             {
-                float live = Mathf.Clamp(SpiderLife.Liveliness, 0.1f, 2f);
-                nextFidget = Time.time + UnityEngine.Random.Range(0.28f, 0.7f) / live;
-                Leg f = legs[UnityEngine.Random.Range(0, legs.Count)];
-                if (!Waving(f) && !Probing(f) && f.T < 0f)
-                {
-                    Vector3 off = model.rotation * new Vector3(UnityEngine.Random.Range(-0.1f, 0.1f), 0f, UnityEngine.Random.Range(-0.1f, 0.1f)) * scale;
-                    f.LastHome = f.Here + off; Begin(f, up, scale, 0.17f);
-                }
+                Vector3 off = model.rotation * new Vector3(UnityEngine.Random.Range(-0.1f, 0.1f), 0f, UnityEngine.Random.Range(-0.1f, 0.1f)) * scale;
+                f.LastHome = f.Here + off; Begin(f, up, scale, 0.17f);
             }
-            foreach (Leg l in legs)
-            {
-                // a waving front leg is off the ground: keep its planted spot under it for when it comes down
-                if (Probing(l)) { Probe(l, up, scale, vel, dt); Bend(l); continue; }
-                if ((Waving(l) && Wave > 0.05f) || (l.Front && (DrumW > 0.05f || FlickW > 0.05f || TellW > 0.05f || StrikeW > 0.05f || (l.Left ? FeelL : FeelR) > 0.05f)) || Rear2(l) || (l.N == 4 && KickW > 0.05f) || AirW > 0.05f || LatchW > 0.05f || FollowW > 0.05f || PerchW > 0.05f || (DanceW > 0.05f && (l.Front || (DanceKind == SpiderDancing.Jam && l.N == 3)))) { l.Foot = OnGround(l.Here, up, scale); l.T = -1f; }
-                if (l.T >= 0f)
-                {
-                    l.T += dt / l.Dur;
-                    float k = Mathf.Clamp01(l.T);
-                    if (!l.Held) l.To = new Vector3(l.LastHome.x, l.To.y, l.LastHome.z);     // keep aiming at where it will be needed
-                    l.Foot = Vector3.Lerp(l.From, l.To, SoftEase ? k * k * k * (k * (6f * k - 15f) + 10f) : k * k * (3f - 2f * k)) + up * (Mathf.Sin(k * Mathf.PI) * (StepHigh * scale + l.Over));
-                    if (l.T >= 1f) { l.Foot = l.To; l.T = -1f; if (Planted != null && (l.To - l.From).magnitude > 0.25f * scale) Planted(); }   // (a small shuffle makes no sound)
-                }
-                Bend(l);
-            }
+        }
+
+        // something other than walking has hold of this leg
+        private bool HeldByPose(Leg l)
+        {
+            if (Waving(l) && Wave > 0.05f) return true;
+            if (l.Front && (DrumW > 0.05f || FlickW > 0.05f || TellW > 0.05f || StrikeW > 0.05f || ShadeW > 0.05f || (NipW > 0.05f && l.Left == NipLeft) || (l.Left ? FeelL : FeelR) > 0.05f)) return true;
+            if (Rear2(l) || (l.N == 4 && KickW > 0.05f)) return true;
+            if (AirW > 0.05f || LatchW > 0.05f || FollowW > 0.05f || PerchW > 0.05f) return true;
+            return DanceW > 0.05f && (l.Front || (DanceKind == SpiderDancing.Jam && l.N == 3));
+        }
+
+        // A posed leg's resting spot is followed at once (no lag walking); only how far off that it was as the pose took over is eased
+        // away, so a raised feeler does not jump to the floor in one frame.
+        private void FollowPose(Leg l, Vector3 up, float scale, float dt)
+        {
+            Vector3 at = OnGround(l.Here, up, scale);
+            if (!l.Posed) { l.Posed = true; l.PoseOff = l.Foot - at; l.PoseT = 0f; }
+            l.PoseT = Mathf.Min(1f, l.PoseT + dt / Mathf.Max(PoseEase, 0.01f));
+            l.Foot = at + l.PoseOff * (1f - Mathf.SmoothStep(0f, 1f, l.PoseT)); l.T = -1f;
+        }
+
+        private void AdvanceStep(Leg l, Vector3 up, float scale, float dt)
+        {
+            l.T += dt / l.Dur;
+            float k = Mathf.Clamp01(l.T);
+            if (!l.Held) l.To = new Vector3(l.LastHome.x, l.To.y, l.LastHome.z);     // keep aiming at where it will be needed
+            l.Foot = Vector3.Lerp(l.From, l.To, SoftEase ? k * k * k * (k * (6f * k - 15f) + 10f) : k * k * (3f - 2f * k)) + up * (Mathf.Sin(k * Mathf.PI) * (StepHigh * scale + l.Over));
+            if (l.T >= 1f) { l.Foot = l.To; l.T = -1f; if (Planted != null && (l.To - l.From).magnitude > 0.25f * scale) Planted(); }   // (a small shuffle makes no sound)
         }
 
         private Leg SideLeg(bool left, int n) { foreach (Leg q in legs) if (q.Left == left && q.N == n) return q; return null; }
@@ -548,7 +633,7 @@ namespace SpiderCocoon
 
         private void Begin(Leg l, Vector3 up, float scale, float swing)
         {
-            if (Time.time < l.NextTry) return;
+            if (Time.time < l.NextTry || l.Posed) return;
             Vector3 aim = l.LastHome;
             Vector3 to = OnGround(aim, up, scale, l);
             Stat.Tried++; if (LegGround.LastBraced) Stat.Braced++;
@@ -573,7 +658,7 @@ namespace SpiderCocoon
                     // test: why a step is refused. The aim (where the foot should go), where the ground rules put it ('to'), and where the foot is.
                     l.HeldLogAt = Time.time + 1f;
                     Vector3 hip = l.Coxa != null ? l.Coxa.position : model.TransformPoint(l.Hip); float reach = (l.L1 + l.L2) * model.lossyScale.x;
-                    RaycastHit ah; bool aimHit = Physics.Raycast(aim + up * (0.3f * scale), -up, out ah, 1.0f * scale, StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : ~0, QueryTriggerInteraction.Ignore);
+                    RaycastHit ah; bool aimHit = Physics.Raycast(aim + up * (0.3f * scale), -up, out ah, 1.0f * scale, RoomMask(), QueryTriggerInteraction.Ignore);
                     Plugin.Log.LogInfo("[TAIAIM] " + l.Label + " ray down at the aim (0.3 m up, 1.0 m down): " + (aimHit ? "ground at y " + ah.point.y.ToString("0.00") + " normal.up " + Vector3.Dot(ah.normal, up).ToString("0.00") + " " + ah.collider.name : "NO GROUND") + "; foot y " + l.Foot.y.ToString("0.00"));
                     Plugin.Log.LogInfo("[TAIHELD] " + l.Label + " refused: foot " + l.Foot.ToString("F2") + " aim " + aim.ToString("F2") + " (" + Vector3.Distance(aim, l.Foot).ToString("0.00") + " m from the foot) rest " + l.Here.ToString("F2") + " to " + to.ToString("F2") + " (" + (to - l.Foot).magnitude.ToString("0.00") + " m from the foot); rule " + l.Src + " onGround=" + l.OnGround + " braced=" + LegGround.LastBraced + " hip " + hip.ToString("F2") + ", hip to aim " + Vector3.Distance(hip, aim).ToString("0.00") + " m, hip to foot " + Vector3.Distance(hip, l.Foot).ToString("0.00") + " m, leg reach " + reach.ToString("0.00") + " m, T " + l.T.ToString("0.00") + " held=" + l.Held);
                 }
@@ -589,7 +674,7 @@ namespace SpiderCocoon
             }
             if (l.BeganAt > 0f && Time.time - l.BeganAt < 2f && speedNow > 0.5f)
             {
-                Vector3 mv = l.To - l.From; mv.y = 0f;
+                Vector3 mv = Level(l.To - l.From);
                 Stat.TravelSum += mv.magnitude; Stat.CycleSum += Time.time - l.BeganAt; Stat.SwingSum += l.Dur; Stat.SpeedSum += speedNow; Stat.CycleN++;
             }
             l.BeganAt = Time.time;
@@ -597,6 +682,66 @@ namespace SpiderCocoon
             Vector3 moved = l.To - aim; moved -= up * Vector3.Dot(moved, up); l.Held = moved.magnitude > 0.05f * scale;
             l.Over = !TerrainFeel || (FlatFloor.HasValue && Carrier != null) ? 0f : LegGround.Over(l.From, l.To, up, scale, StepHigh * scale, false);   // lifted over any rise on the way
             if (StepLog) Plugin.Log.LogInfo("[TAILEGS] step leg " + l.Label + " aimed " + Vector3.Dot(aim - model.position, up).ToString("0.00") + " landed " + Vector3.Dot(to - model.position, up).ToString("0.00") + " m above base, moved aside " + moved.magnitude.ToString("0.00") + " m, onGround=" + l.OnGround + " wall=" + LegGround.LastBraced + " over=" + l.Over.ToString("0.00") + " travel=" + (l.To - l.From).magnitude.ToString("0.00") + " t=" + Time.time.ToString("0.00") + " speed=" + speedNow.ToString("0.00") + " footFromRest=" + Vector3.ProjectOnPlane(l.Here - l.From, up).magnitude.ToString("0.00"));
+        }
+
+        private float RearEase() { return RearUp * RearUp * (3f - 2f * RearUp); }
+
+        // one value for each pair of legs, front to back
+        private static float ByPair(int n, float first, float second, float third, float fourth)
+        {
+            switch (n)
+            {
+                case 1: return first;
+                case 2: return second;
+                case 3: return third;
+                default: return fourth;
+            }
+        }
+
+        // in the air: front legs reaching ahead to grab, the middle pairs out to the sides, the back pair trailing from the push
+        private Vector3 AirHold(Leg l)
+        {
+            float x = ByPair(l.N, 0.60f, 1.02f, 1.06f, 0.52f);
+            float y = ByPair(l.N, 0.78f, 0.58f, 0.52f, 0.34f);
+            float z = ByPair(l.N, 1.50f, 0.72f, -0.48f, -1.22f);
+            // sideways (JumpingSpiderSideways.cs): the legs on the side it goes reach out that way to grab, the others push in under it,
+            // fanned front to back as when it stands
+            float across = Mathf.Abs(AirDir.x);
+            if (across > 0.05f)
+            {
+                bool lead = Mathf.Sign(l.Toe.x) == Mathf.Sign(AirDir.x);
+                float sx = lead ? 1.30f : 0.50f, sy = lead ? 0.66f : 0.36f;
+                float sz = ByPair(l.N, 0.95f, 0.38f, -0.30f, -0.85f);
+                x = Mathf.Lerp(x, sx, across); y = Mathf.Lerp(y, sy, across); z = Mathf.Lerp(z, sz, across);
+            }
+            return new Vector3(Mathf.Sign(l.Toe.x) * x, y, z);
+        }
+
+        // riding: hugging, feet down on the shoulders and upper back, fanned out front to back as when it stands
+        private Vector3 LatchHold(Leg l)
+        {
+            if (LatchGrip) return model.InverseTransformPoint(LatchFeet[l.Index]);   // on the player's own body
+            float x = ByPair(l.N, 0.56f, 0.62f, 0.60f, 0.42f);
+            float y = ByPair(l.N, -0.18f, -0.24f, -0.20f, -0.12f);
+            float z = ByPair(l.N, 0.62f, 0.36f, -0.12f, -0.46f);
+            return new Vector3(Mathf.Sign(l.Toe.x) * x, y, z);
+        }
+
+        private Vector3 PerchGrip(Leg l)
+        {
+            if (TrunkRadius > 5f)
+            {
+                // flat on a wall or ceiling: splayed wide and low, the front pair reaching ahead and the back pair behind, as a
+                // jumping spider sits on a window
+                float reachOut = ByPair(l.N, 1.05f, 1.15f, 1.15f, 1.08f);
+                float ahead = ByPair(l.N, 0.12f, 0.04f, -0.03f, -0.1f);
+                return new Vector3(l.Toe.x * reachOut, WallFootY, l.Toe.z * 1.05f + ahead);
+            }
+            // on a trunk: each foot on the bark, following the trunk round (not found by a ray: the collider is not where the bark is drawn)
+            float r = Mathf.Max(0.3f, TrunkRadius / Mathf.Max(0.01f, model.lossyScale.x));
+            float x = l.Toe.x * 0.9f, side = Mathf.Min(Mathf.Abs(x), r * 0.94f);
+            float drop = r - Mathf.Sqrt(r * r - side * side);
+            return new Vector3(x, 0.02f - Mathf.Min(drop, 0.6f), l.Toe.z * 0.95f);
         }
 
         private void Bend(Leg l)
@@ -639,35 +784,18 @@ namespace SpiderCocoon
                 float q = 1f + 0.5f * RearUp;   // (was 1 + 2 x RearUp: Militus, 18 Dec 2026, "legs are a bit too shakey")
                 // (against a jumping spider, RearUp: higher still, straight up in the leg's own line from its hip, with no twist at any
                 // joint. Militus, 7 Dec 2026)
-                float e = RearUp * RearUp * (3f - 2f * RearUp);
+                float e = RearEase();
                 Vector3 high = new Vector3(Mathf.Sign(l.Toe.x) * (Mathf.Lerp(0.70f, 0.73f, e) + 0.02f * q * Mathf.Sin(Time.time * 43f + l.Toe.x * 9f)), Mathf.Lerp(FrontY0, FrontY1, e) + 0.03f * q * Mathf.Sin(Time.time * 51f), Mathf.Lerp(0.92f, 1.03f, e));
                 foot = Vector3.Lerp(foot, high, TellW);
             }
             if (Rear2(l))
             {
                 // (15 Dec 2026, Militus: threat pose legs too high, brought down ~20%: front Y 1.62/1.78 -> 1.30/1.42, second pair Y 1.55 -> 1.25) reared right up at a jumping spider: the second pair comes up as well, wider than the first, quivering with it
-                float e = RearUp * RearUp * (3f - 2f * RearUp);
+                float e = RearEase();
                 Vector3 high = new Vector3(Mathf.Sign(l.Toe.x) * (Rear2X + 0.02f * Mathf.Sin(Time.time * 41f + l.Toe.x * 7f)), Rear2Y + 0.03f * Mathf.Sin(Time.time * 49f + 1.3f), Rear2Z);
                 foot = Vector3.Lerp(foot, high, TellW * e);
             }
-            if (AirW > 0f)
-            {
-                // in the air: front legs reaching ahead to grab, the middle pairs out to the sides, the back pair trailing from the push
-                float x = l.N == 1 ? 0.60f : l.N == 2 ? 1.02f : l.N == 3 ? 1.06f : 0.52f;
-                float y = l.N == 1 ? 0.78f : l.N == 2 ? 0.58f : l.N == 3 ? 0.52f : 0.34f;
-                float z = l.N == 1 ? 1.50f : l.N == 2 ? 0.72f : l.N == 3 ? -0.48f : -1.22f;
-                // sideways (JumpingSpiderSideways.cs): the legs on the side it goes reach out that way to grab, the others push in under it,
-                // fanned front to back as when it stands
-                float across = Mathf.Abs(AirDir.x);
-                if (across > 0.05f)
-                {
-                    bool lead = Mathf.Sign(l.Toe.x) == Mathf.Sign(AirDir.x);
-                    float sx = lead ? 1.30f : 0.50f, sy = lead ? 0.66f : 0.36f;
-                    float sz = l.N == 1 ? 0.95f : l.N == 2 ? 0.38f : l.N == 3 ? -0.30f : -0.85f;
-                    x = Mathf.Lerp(x, sx, across); y = Mathf.Lerp(y, sy, across); z = Mathf.Lerp(z, sz, across);
-                }
-                foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * x, y, z), AirW);
-            }
+            if (AirW > 0f) foot = Vector3.Lerp(foot, AirHold(l), AirW);
             float flickCurl = 0f;
             if (l.Front && FlickW > 0f)
             {
@@ -687,44 +815,14 @@ namespace SpiderCocoon
                 foot = Vector3.Lerp(foot, Vector3.Lerp(new Vector3(sx * 0.62f, 1.85f, 1.00f), new Vector3(sx * 0.48f, 0.02f, 1.62f), StrikeK), StrikeW);
             }
             if (SadW > 0f && l.Front) foot = Vector3.Lerp(foot, new Vector3(l.Toe.x * 0.45f, foot.y, l.Toe.z * 0.6f), SadW);
-            if (LatchW > 0f)
-            {
-                // riding: hugging, feet down on the shoulders and upper back, fanned out front to back as when it stands
-                float x = l.N == 1 ? 0.56f : l.N == 2 ? 0.62f : l.N == 3 ? 0.60f : 0.42f;
-                float y = l.N == 1 ? -0.18f : l.N == 2 ? -0.24f : l.N == 3 ? -0.20f : -0.12f;
-                float z = l.N == 1 ? 0.62f : l.N == 2 ? 0.36f : l.N == 3 ? -0.12f : -0.46f;
-                Vector3 hug = new Vector3(Mathf.Sign(l.Toe.x) * x, y, z);
-                if (LatchGrip) hug = model.InverseTransformPoint(LatchFeet[(l.Left ? 0 : 4) + l.N - 1]);   // on the player's own body
-                foot = Vector3.Lerp(foot, hug, LatchW);
-            }
-            if (FollowW > 0f) foot = Vector3.Lerp(foot, model.InverseTransformPoint(FollowFeet[(l.Left ? 0 : 4) + l.N - 1]), FollowW);
-            if (PerchW > 0f)
-            {
-                // on a trunk: each foot on the bark, following the trunk round (not found by a ray: the collider is not where the bark is drawn)
-                Vector3 grip;
-                if (TrunkRadius > 5f)
-                {
-                    // flat on a wall or ceiling: splayed wide and low, the front pair reaching ahead and the back pair behind, as a
-                    // jumping spider sits on a window
-                    float reachOut = l.N == 1 ? 1.05f : l.N == 4 ? 1.08f : 1.15f;
-                    float ahead = l.N == 1 ? 0.12f : l.N == 2 ? 0.04f : l.N == 3 ? -0.03f : -0.1f;
-                    grip = new Vector3(l.Toe.x * reachOut, WallFootY, l.Toe.z * 1.05f + ahead);
-                }
-                else
-                {
-                    // on a trunk: each foot on the bark, following the trunk round (not found by a ray: the collider is not where the bark is drawn)
-                    float r = Mathf.Max(0.3f, TrunkRadius / Mathf.Max(0.01f, model.lossyScale.x));
-                    float x = l.Toe.x * 0.9f, side = Mathf.Min(Mathf.Abs(x), r * 0.94f);
-                    float drop = r - Mathf.Sqrt(r * r - side * side);
-                    grip = new Vector3(x, 0.02f - Mathf.Min(drop, 0.6f), l.Toe.z * 0.95f);
-                }
-                foot = Vector3.Lerp(foot, grip, PerchW);
-            }
+            if (LatchW > 0f) foot = Vector3.Lerp(foot, LatchHold(l), LatchW);
+            if (FollowW > 0f) foot = Vector3.Lerp(foot, model.InverseTransformPoint(FollowFeet[l.Index]), FollowW);
+            if (PerchW > 0f) foot = Vector3.Lerp(foot, PerchGrip(l), PerchW);
             float feeler = l.Front ? (l.Left ? FeelL : FeelR) : 0f;
             // it has met something: the leg comes up high and out ahead, off it (the reference clip)
             if (feeler > 0f) foot = Vector3.Lerp(foot, new Vector3(Mathf.Sign(l.Toe.x) * 0.90f, 0.50f, 1.40f), feeler * feeler * (3f - 2f * feeler));
             // hip: swing sideways towards the foot
-            Vector3 a = l.Toe - l.Hip; a.y = 0f; Vector3 b = foot - l.Hip; b.y = 0f;
+            Vector3 a = Level(l.Toe - l.Hip), b = Level(foot - l.Hip);
             float swing = l.Front ? Mathf.Lerp(MaxYaw, 75f, FlickW) : MaxYaw;      // (the flick brings the front hips right in)
             float yaw = Mathf.Clamp(Vector3.SignedAngle(a, b, Vector3.up), -swing, swing);
             // test read-out: how far and how fast each hip swings ([TAILEGS])
@@ -737,15 +835,25 @@ namespace SpiderCocoon
             // the ankle would be out of their reach the foot piece is straightened towards the line of the leg until it is not; a leg
             // held up (waving, rearing, in the air) is straight to its tip.
             Vector3 tip = foot; bool three = l.Tarsus != null; float fdUp = 0f;
+            // eyes covered (TarantulaAI.Shade.cs): each front foot laid across its own side of the face
+            float shaded = l.Front ? ShadeW : 0f, shadeSide = Mathf.Sign(l.Toe.x);
+            if (shaded > 0f) foot = Vector3.Lerp(foot, new Vector3(shadeSide * ShadeTip.x, ShadeTip.y, ShadeTip.z), shaded);
+            float yanked = l.Front && l.Left == NipLeft ? NipW : 0f;
+            if (yanked > 0f) foot = Vector3.Lerp(foot, new Vector3(shadeSide * 0.75f, 1.0f, 0.95f), yanked);
             if (three)
             {
                 Vector3 line = foot - s; float ld = line.magnitude; if (ld < 0.001f) return; line /= ld;
                 Vector3 flat = new Vector3(line.x, 0f, line.z); if (flat.sqrMagnitude < 0.0001f) flat = new Vector3(Mathf.Sign(l.Toe.x), 0f, 0f); flat.Normalize();
                 Vector3 fd = (Vector3.down + flat * FootOut).normalized;
-                float held = Mathf.Max(Mathf.Max(danceUp, Mathf.Max(LatchW, feeler)), Mathf.Max(Waving(l) ? Wave : 0f, Mathf.Max(AirW, l.Front ? TellW : Rear2(l) ? TellW * RearUp : 0f)));
+                float rearing = 0f;
+                if (l.Front) rearing = TellW;
+                else if (Rear2(l)) rearing = TellW * RearUp;
+                float held = Mathf.Max(Mathf.Max(danceUp, Mathf.Max(LatchW, feeler)), Mathf.Max(Waving(l) ? Wave : 0f, Mathf.Max(AirW, rearing)));
                 if (l.Front) held = Mathf.Max(held, FlickW);
                 fd = Vector3.Slerp(fd, line, Mathf.Clamp01(held * 1.6f));
                 if (flickCurl > 0f) fd = Vector3.Slerp(fd, new Vector3(-Mathf.Sign(l.Toe.x) * 0.2f, -0.55f, -0.8f).normalized, flickCurl * 0.8f);      // the tip hooks back in
+                if (shaded > 0f) fd = Vector3.Slerp(fd, new Vector3(shadeSide * ShadeLay.x, ShadeLay.y, ShadeLay.z).normalized, shaded);
+                if (yanked > 0f) fd = Vector3.Slerp(fd, line, yanked);
                 // Straightened only as far as it takes, found by halving: in fixed steps of 0.4 the foot piece and the shin jumped
                 // 50 degrees in one frame each time the ankle crossed the limit (Militus, 14 Dec 2026: "they are still snapping").
                 float most = l.L1 + l.L2 - 0.002f;
@@ -765,7 +873,7 @@ namespace SpiderCocoon
             Vector3 to = foot - s;
             // The ankle is kept a little out from the hip on the leg's own side: right over or under it, the line to it swings right
             // round for a hair's movement and the knee flips (14 Dec 2026 log: 93 and 180 degrees in one frame).
-            Vector3 out1 = hip * (l.Toe - l.Hip); out1.y = 0f; out1.Normalize();
+            Vector3 out1 = Level(hip * (l.Toe - l.Hip)); out1.Normalize();
             float along = Vector3.Dot(to, out1), least = 0.3f * (l.L1 + l.L2);
             if (along < least) to += out1 * (least * Mathf.Exp(along / least - 1f) - along);
             float d = to.magnitude; if (d < 0.001f) return;
@@ -785,6 +893,8 @@ namespace SpiderCocoon
             Vector3 pole = Vector3.up;
             float raised = Mathf.Max(Mathf.Max(danceUp, feeler), Mathf.Max(Waving(l) ? Wave : 0f, l.Front ? Mathf.Max(TellW * (1f - RearUp), Mathf.Max(AirW, StrikeW * (1f - StrikeK))) : 0f));   // (RearUp: the knee stays in the leg's own upright plane, no twist)
             if (raised > 0f) pole = Vector3.Slerp(Vector3.up, new Vector3(Mathf.Sign(l.Toe.x), 0.05f, l.N == 3 ? -0.35f : 0.35f).normalized, Mathf.Clamp01(raised * 1.6f));
+            if (shaded > 0f) pole = Vector3.Slerp(pole, new Vector3(shadeSide, 0.6f, -0.2f).normalized, shaded);
+            if (yanked > 0f) pole = Vector3.Slerp(pole, new Vector3(shadeSide, 0.3f, 0.35f).normalized, yanked);
             if (LatchW > 0f) pole = Vector3.Slerp(pole, new Vector3(Mathf.Sign(l.Toe.x), 1f, 0f).normalized, 0.5f * LatchW);   // riding: knees arched up and out round the head
             Vector3 axis = Vector3.Cross(dir, pole); if (axis.sqrMagnitude < 0.0001f) axis = Vector3.Cross(dir, Vector3.forward);
             axis.Normalize();
@@ -840,14 +950,14 @@ namespace SpiderCocoon
         // In its burrow: foot i (left legs I-IV, then right) drawn in round the body, at the body's own ground level (model space).
         internal Vector3 Tucked(int i)
         {
-            foreach (Leg l in legs) if ((l.Left ? 0 : 4) + l.N - 1 == i) return new Vector3(l.Toe.x * 0.55f, l.Toe.y + 0.15f, l.Toe.z * 0.6f);
+            foreach (Leg l in legs) if (l.Index == i) return new Vector3(l.Toe.x * 0.55f, l.Toe.y + 0.15f, l.Toe.z * 0.6f);
             return Vector3.zero;
         }
 
         // Where a foot is held when the legs are drawn in (TarantulaAI, dying): its usual spot pulled in sideways and lengthways (1 = not at all) and raised.
         internal Vector3 Curled(int i, float side, float along, float up)
         {
-            foreach (Leg l in legs) if ((l.Left ? 0 : 4) + l.N - 1 == i) return new Vector3(l.Toe.x * side, l.Toe.y + up, l.Toe.z * along);
+            foreach (Leg l in legs) if (l.Index == i) return new Vector3(l.Toe.x * side, l.Toe.y + up, l.Toe.z * along);
             return Vector3.zero;
         }
 

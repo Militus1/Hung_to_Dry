@@ -108,7 +108,7 @@ namespace SpiderCocoon
                     if (coverUntil.Remove(key)) n++;
                     coverLeft.Remove(key); MedicVisuals.Drop(key);
                 }
-            for (int part = 0; part < Parts; part++) { stumpTries.Remove(Key(slot, part, MedicWebs.Stump)); stumpTries.Remove(Key(slot, part, MedicWebs.Dress)); }
+            ForgetStumps(slot);
             held.Remove(slot); restUntil.Remove(slot); seen.Remove(slot); refused.Remove(slot); MedicStraps.Forget(slot); MedicShipAid.Forget(slot);      // and nothing else of theirs waits for whoever has that slot next
             if (n > 0) Plugin.Dbg("[HTD-MEDIC] " + (Net.IsHost ? "host" : "this game") + " forgets " + n + " cover(s) of player slot " + slot + " (" + why + ").");
         }
@@ -144,6 +144,11 @@ namespace SpiderCocoon
         {
             int key = Key(slot, part, kind);
             coverUntil.Remove(key); coverLeft.Remove(key);
+        }
+
+        private static void TakeWebCovers(int slot, int part)
+        {
+            for (byte kind = MedicWebs.Gauze; kind <= MedicWebs.Tourniquet; kind++) { Uncover(slot, part, kind); MedicVisuals.Drop(Key(slot, part, kind)); }
         }
 
         internal static bool Covered(int slot, int part, byte kind)
@@ -267,7 +272,7 @@ namespace SpiderCocoon
                 var jump = IngamePlayerSettings.Instance.playerInput.actions.FindAction("Jump");
                 if (jump != null && jump.WasPressedThisFrame() && !me.isTypingChat && !me.inTerminalMenu && !me.quickMenuManager.isMenuOpen) { SendNo(me); return; }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             if (!meCrawling)      // on their feet: nothing pulls them, they are told to follow (JumpingSpiderMedic MedicLead)
             {
                 if (Time.time >= nextCarryTip && HUDManager.Instance != null)
@@ -295,7 +300,8 @@ namespace SpiderCocoon
             RaycastHit hit;
             if (!Physics.Raycast(from + dir * PullAhead + Vector3.up * 0.5f, Vector3.down, out hit, 0.5f + PullDrop, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
             float flood = inside ? float.NaN : StowWeather.WaterY();      // the flood is outdoors only; the facility lies far below its level
-            return !((!float.IsNaN(flood) && flood - hit.point.y > PullWater) || WildWater.Wet(hit.point, PullWater));
+            bool flooded = !float.IsNaN(flood) && flood - hit.point.y > PullWater;
+            return !flooded && !WildWater.Wet(hit.point, PullWater);
         }
 
         // the local player's own game: a wound opened since under a cover that is still on is under it too
@@ -399,8 +405,10 @@ namespace SpiderCocoon
         {
             if (kind == MedicWebs.Tourniquet) stumpTries.Remove(Key((int)p.playerClientId, part, MedicWebs.Dress));    // a new tourniquet: its bandage counts afresh
             if (kind == MedicWebs.Stump || kind == MedicWebs.Dress) { int key = Key((int)p.playerClientId, part, kind), tries; stumpTries.TryGetValue(key, out tries); stumpTries[key] = tries + 1; }
-            float seconds = kind == MedicWebs.Gauze ? GauzeSeconds.Value : kind == MedicWebs.Bandage ? BandageSeconds.Value : TourniquetSeconds.Value;
-            float left = kind == MedicWebs.Gauze ? GauzeLeft.Value : kind == MedicWebs.Bandage ? BandageLeft.Value : 0f;
+            float seconds, left;
+            if (kind == MedicWebs.Gauze) { seconds = GauzeSeconds.Value; left = GauzeLeft.Value; }
+            else if (kind == MedicWebs.Bandage) { seconds = BandageSeconds.Value; left = BandageLeft.Value; }
+            else { seconds = TourniquetSeconds.Value; left = 0f; }
             int step = SpiderSchool.AidStep;                  // the early web pieces work less well
             if (step == 1 && kind == MedicWebs.Gauze) { left = PlainLeft; seconds = PlainSeconds; }
             if (step == 2 && kind == MedicWebs.Bandage) left = WrapLeft;
@@ -443,15 +451,16 @@ namespace SpiderCocoon
                 // pieces on that limb are over: there is no limb for them to sit on.
                 MedicShipAid.Stumped(slot);
                 int wrapped = p == GameNetworkManager.Instance.localPlayerController ? MedicWebs.DressStump(p, part) : -1;
-                for (byte k = MedicWebs.Gauze; k <= MedicWebs.Tourniquet; k++) { coverUntil.Remove(Key(slot, part, k)); coverLeft.Remove(Key(slot, part, k)); MedicVisuals.Drop(Key(slot, part, k)); }
+                TakeWebCovers(slot, part);
                 Plugin.Log.LogInfo("[HTD-MEDIC] stump wrap on " + p.playerUsername + " part " + part + (wrapped < 0 ? " (their own game marks it treated)." : ": " + wrapped + " stump(s) marked treated in Injury Overhaul."));
                 return;
             }
             if (kind == MedicWebs.Dress)
             {
                 // a real bandage: web covers on that limb are over, one silk bandage stays
-                for (byte k = MedicWebs.Gauze; k <= MedicWebs.Tourniquet; k++) { Uncover(slot, part, k); MedicVisuals.Drop(Key(slot, part, k)); }
+                TakeWebCovers(slot, part);
                 MedicStraps.Dressed(p, part);
+                SpiderManners.Did("medic");
                 Plugin.Dbg("[HTD-STRAP] real bandage on " + p.playerUsername + " part " + part + ".");
                 return;
             }
@@ -467,7 +476,14 @@ namespace SpiderCocoon
             coverUntil[Key(slot, part, kind)] = Time.time + seconds; coverLeft[Key(slot, part, kind)] = left;
             int n = MedicWebs.Apply(p, part, kind, seconds, left);
             MedicVisuals.Show(p, part, kind, seconds);
-            Plugin.Dbg("[HTD-MEDIC] " + (kind == MedicWebs.Gauze ? "gauze" : kind == MedicWebs.Bandage ? "bandage" : "tourniquet") + " on " + p.playerUsername + " part " + part + " for " + seconds.ToString("0") + " s (" + n + " wounds here, bleeding left x" + left.ToString("0.00") + ").");
+            Plugin.Dbg("[HTD-MEDIC] " + CoverWord(kind) + " on " + p.playerUsername + " part " + part + " for " + seconds.ToString("0") + " s (" + n + " wounds here, bleeding left x" + left.ToString("0.00") + ").");
+        }
+
+        private static string CoverWord(byte kind)
+        {
+            if (kind == MedicWebs.Gauze) return "gauze";
+            if (kind == MedicWebs.Bandage) return "bandage";
+            return "tourniquet";
         }
 
         // host: tell every game what a spider is doing for whom (stage, the part it looks at or works on, the drag pace)
@@ -603,7 +619,6 @@ namespace SpiderCocoon
         private bool medicNoWay; private Vector3 medicNoWayAt = Vector3.one * -9999f;   // the way on crosses a link they cannot be dragged over (and where, said once)
         private int medicFails; private UnityEngine.AI.NavMeshPath medicRoute;
 
-        internal bool Tending { get { return medicFor != null; } }
         private float medicWardSince, medicWardSeenAt = -99f;                // host: when this wait on a rider's head began, and when it was last seen
         private float medicWardLogAt;                                       // host: next time the "stays on" line may be logged
         internal string MedicState() { return "stage " + medicStage + ", for " + (medicFor != null ? medicFor.playerUsername : "nobody") + ", part " + medicPart + ", pace " + medicPace.ToString("0.0") + ", mood " + mood; }
@@ -642,8 +657,13 @@ namespace SpiderCocoon
             if (medicStage != s) Plugin.Dbg("[HTD-MEDIC] stage " + medicStage + " -> " + s + " (" + (medicFor != null ? medicFor.playerUsername : "nobody") + ").");
             medicStage = s; medicAt = Time.time; hasGoal = false; medicHolding = false; medicLeading = false;
             if (s == MedicApproach) { medicNear = medicNearRoute = float.MaxValue; medicStill = 0f; medicAfar = false; nextMedicRoute = 0f; }   // (from a distance: only after a fresh stall)
-            if (s == MedicCarry) { medicAfar = false; medicWasAfar = false; medicApart = false; }
-            if (s == MedicCarry) { medicHeld = false; medicTheirs = 0f; medicPaceAt = 0f; medicNoWay = false; medicCalled = false; medicBest = float.MaxValue; medicBestAt = Time.time; medicDropAt = -99f; boardAt = -99f; nextMedicRoute = 0f; }   // each new hold: he calls for help again, and progress is counted afresh
+            if (s == MedicCarry)
+            {
+                // each new hold: he calls for help again, and progress is counted afresh
+                medicAfar = false; medicWasAfar = false; medicApart = false;
+                medicHeld = false; medicTheirs = 0f; medicPaceAt = 0f; medicNoWay = false; medicCalled = false;
+                medicBest = float.MaxValue; medicBestAt = Time.time; medicDropAt = -99f; boardAt = -99f; nextMedicRoute = 0f;
+            }
             MedicSend();
         }
 
@@ -681,7 +701,6 @@ namespace SpiderCocoon
             return SpiderMedic.Enabled && SpiderPet.Is(this) && !isEnemyDead && !stowed && !Guarding && s != null && s.shipHasLanded && !s.shipIsLeaving;
         }
 
-        // host: is that player someone he would tend now (hurt, on their own, not resting from him)?
         // host: is there somewhere worth taking them? (someone on their feet is not led to the entrance only to be left there)
         private static bool MedicCarries(PlayerControllerB p, SpiderMedic.Report r)
         {
@@ -689,6 +708,7 @@ namespace SpiderCocoon
             return r.Crawling || (r.NeedsCarry && (SpiderMedic.DoorOut.Value || !p.isInsideFactory));
         }
 
+        // host: is that player someone he would tend now (hurt, on their own, not resting from him)?
         private bool MedicNeeds(PlayerControllerB p, out SpiderMedic.Report r)
         {
             r = null;
@@ -799,7 +819,9 @@ namespace SpiderCocoon
                 else GetOff("someone is hurt");
             }
             FollowStop("someone is hurt");                                // (JumpingSpiderFollowIn.cs)
-            medicFought = false; medicClipped = false; medicFor = p; medicBusySince = Time.time; medicFails = 0; medicNoWay = false; medicAfar = false; medicWasAfar = false; medicApart = false; medicCalled = false; watching = null; medicPace = 0f; medicAboard = false;
+            medicFought = false; medicClipped = false; medicFor = p; medicBusySince = Time.time; medicFails = 0;
+            medicNoWay = false; medicAfar = false; medicWasAfar = false; medicApart = false; medicCalled = false;
+            watching = null; medicPace = 0f; medicAboard = false;
             MedicStage(MedicApproach);
         }
 
@@ -994,81 +1016,102 @@ namespace SpiderCocoon
             Vector3 at = p.transform.position;
             float d = Vector3.Distance(transform.position, at);
             if (p.isInsideFactory == isOutside && Time.time - medicCrossedAt > 4f) { MedicToDoor(); return true; }     // they are on the other side of a door
-            int part; byte kind;
             switch (medicStage)
             {
-                case MedicApproach:
-                {
-                    if (MedicWith(at, d)) { MedicStage(MedicObserve); break; }
-                    // no nearer for a while (time busy elsewhere is not counted, and a patient who moves starts it again)
-                    float dt = Mathf.Min(Time.time - medicTickAt, 0.5f); medicTickAt = Time.time;
-                    if (Time.time >= nextMedicRoute) { nextMedicRoute = Time.time + 0.5f; medicLeft = RouteLeft(transform.position, at); }
-                    if (Vector3.Distance(at, medicNearFor) > 3f) { medicNear = medicNearRoute = float.MaxValue; medicNearFor = at; medicWasAfar = false; }
-                    bool nearer = d < medicNear - MedicProgress, shorter = medicLeft < medicNearRoute - MedicProgress;   // straight, or by the walking way (a way round leads off first)
-                    if (nearer) medicNear = d;
-                    if (shorter) medicNearRoute = medicLeft;
-                    medicStill = nearer || shorter ? 0f : medicStill + dt;
-                    // (the line was broken for a moment while he worked from here: on again half a second after it clears, not after a fresh stall)
-                    if (medicStill > (medicWasAfar ? 0.5f : MedicStall) && !agent.isOnOffMeshLink && MedicClear(transform.position, at, MedicFar))
-                    {
-                        Plugin.Dbg("[HTD-MEDIC] approach stalled " + d.ToString("0.0") + " m from " + p.playerUsername + " (height " + (at.y - transform.position.y).ToString("0.0") + " m): he works on them from where he stands.");
-                        medicAfar = medicWasAfar = true; MedicStage(MedicObserve);
-                    }
-                    else if (medicStill > MedicStallEnd) MedicEnd("could not get any nearer than " + d.ToString("0.0") + " m for " + MedicStallEnd.ToString("0") + " s", MedicStallAgain);
-                    else if (Time.time - medicAt > MedicGiveUp) MedicEnd("could not get to them", SpiderMedic.Cooldown.Value);
-                    else GoTo(at, FollowRunSpeed);
-                    break;
-                }
-                case MedicObserve:
-                {
-                    if ((d > MedicLost || medicAfar) && !MedicWith(at, d)) { MedicStage(MedicApproach); break; }
-                    float look = Mathf.Max(0.2f, SpiderFavourite.Player == p ? SpiderMedic.ObserveFavourite.Value : SpiderMedic.Observe.Value);
-                    if (SpiderMedic.Next(p, r, out part, out kind) && kind == MedicWebs.Stump) look = Mathf.Min(look, SpiderMedic.StumpLook);   // an open stump: only a glance first
-                    for (int i = 2; i < SpiderMedic.Parts; i++) if (MedicWebs.OpenStump(p, i)) { SpiderSchool.SawLostLimb(); break; }
-                    float t = (Time.time - medicAt) / look;
-                    if (t >= 1f) { MedicStage(MedicTreat); break; }
-                    // each bleeding part in turn
-                    int n = 0; for (int i = 0; i < SpiderMedic.Parts; i++) if (r.Bleed[i] > 0.001f) n++;
-                    int want = Mathf.Min(n - 1, (int)(t * n)), seenPart = n > 0 ? medicPart : 1;
-                    for (int i = 0, k = 0; i < SpiderMedic.Parts && n > 0; i++) if (r.Bleed[i] > 0.001f && k++ == want) seenPart = i;
-                    if (seenPart != medicPart) { medicPart = (byte)seenPart; MedicSend(); Plugin.Dbg("[HTD-MEDIC] looks at part " + seenPart + "."); }
-                    break;
-                }
-                case MedicTreat:
-                    if ((d > MedicLost || medicAfar) && !MedicWith(at, d)) { MedicStage(MedicApproach); break; }
-                    if (Time.time - medicAt < 0.8f) break;                         // time for a fresh report after the last cover
-                    if (SpiderMedic.Next(p, r, out part, out kind)) { medicPart = (byte)part; medicKind = kind; MedicStage(MedicWeave); }
-                    else if (r.NeedsCarry && SpiderSchool.Knows(SpiderSchool.Carry) && d >= MedicReach + 0.2f && (medicAfar || Mathf.Abs(at.y - transform.position.y) >= MedicReach))
-                    { medicApart = true; medicNoWay = false; MedicGuard(at, "he cannot get beside them to carry them"); }   // treated from a distance: no carry he cannot do
-                    else if (SpiderSchool.Untaught(r) && !MedicCarries(p, r)) MedicGuard(at, "he has not learnt how to help with that yet");
-                    else if (!MedicCarries(p, r)) MedicEnd("the bleeding is seen to", SpiderMedic.Cooldown.Value);
-                    else if (SpiderMedic.SaidNo(p)) MedicHeedNo(at, r.Crawling);   // a fresh cover does not undo their no
-                    else if (medicFails >= MedicCarryTries) MedicGuard(at, "carrying has failed too often");
-                    else if (medicNoWay && Vector3.Distance(at, medicGuardAt) <= 3f) MedicGuard(medicGuardAt, "still no way on from here");
-                    else MedicStage(MedicCarry);
-                    break;
-                case MedicWeave:
-                    if ((d > MedicLost || medicAfar) && !MedicWith(at, d)) { MedicStage(MedicApproach); break; }
-                    if (Time.time - medicAt < Mathf.Max(0.2f, SpiderMedic.Weave.Value) * (medicKind == MedicWebs.Stump ? SpiderMedic.StumpWeaves : 1f)) break;
-                    SpiderMedic.Cover(p, medicPart, medicKind);
-                    MedicStage(MedicTreat);
-                    break;
-                case MedicCarry:
-                    MedicCarrying(p, r, at, d);
-                    break;
-                case MedicGuarding:
-                    if ((!r.NeedsCarry && !SpiderSchool.Untaught(r)) || (!r.Crawling && !medicAboard && SpiderMedic.SaidNo(p))) { MedicEnd("nothing more to do for them", SpiderMedic.Cooldown.Value); break; }
-                    if (r.Crawling && !p.isInHangarShipRoom) medicAboard = false;   // down again outside: carried as any crawler
-                    if (medicAboard && !r.Crawling && !p.isInHangarShipRoom) { SpiderMedic.Refuse(p); MedicEnd("they left the ship", SpiderMedic.Cooldown.Value); break; }
-                    if (SpiderMedic.Next(p, r, out part, out kind)) { MedicStage(MedicWith(at, d) ? MedicTreat : MedicApproach); break; }
-                    if (medicApart && d < MedicReach + 0.2f) { medicApart = false; medicGuardAt = at; medicAt = Time.time - MedicRetryCarry; }   // he has got to them after all: carry
-                    if (SpiderMedic.SaidNo(p) || medicAboard) medicGuardAt = at;   // refused, or in the ship: he only keeps them company
-                    else if (!medicApart && r.NeedsCarry && SpiderSchool.Knows(SpiderSchool.Carry) && medicFails < MedicCarryTries && (Vector3.Distance(at, medicGuardAt) > 3f || (!medicNoWay && Time.time - medicAt > MedicRetryCarry))) { MedicStage(MedicCarry); break; }   // (no way on: only once they have moved)
-                    if (medicApart || d > MedicReach + 0.5f || agent.isOnOffMeshLink) GoTo(at, CornerSpeed); else hasGoal = false;   // (never left standing part way over a link)
-                    if (Time.time >= nextMedicHiss && ThreatNear(at)) { nextMedicHiss = Time.time + MedicHissEvery; guardHiss++; SendMood(); Plugin.Dbg("[HTD-MEDIC] hisses at something close."); }
-                    break;
+                case MedicApproach: MedicApproaching(p, at, d); break;
+                case MedicObserve: MedicObserving(p, r, at, d); break;
+                case MedicTreat: MedicTreating(p, r, at, d); break;
+                case MedicWeave: MedicWeaving(p, at, d); break;
+                case MedicCarry: MedicCarrying(p, r, at, d); break;
+                case MedicGuarding: MedicKeepGuard(p, r, at, d); break;
             }
             return true;
+        }
+
+        private bool MedicOutOfReach(Vector3 at, float d)
+        {
+            return (d > MedicLost || medicAfar) && !MedicWith(at, d);
+        }
+
+        // host: on his way to them
+        private void MedicApproaching(PlayerControllerB p, Vector3 at, float d)
+        {
+            if (MedicWith(at, d)) { MedicStage(MedicObserve); return; }
+            // no nearer for a while (time busy elsewhere is not counted, and a patient who moves starts it again)
+            float dt = Mathf.Min(Time.time - medicTickAt, 0.5f); medicTickAt = Time.time;
+            if (Time.time >= nextMedicRoute) { nextMedicRoute = Time.time + 0.5f; medicLeft = RouteLeft(transform.position, at); }
+            if (Vector3.Distance(at, medicNearFor) > 3f) { medicNear = medicNearRoute = float.MaxValue; medicNearFor = at; medicWasAfar = false; }
+            bool nearer = d < medicNear - MedicProgress, shorter = medicLeft < medicNearRoute - MedicProgress;   // straight, or by the walking way (a way round leads off first)
+            if (nearer) medicNear = d;
+            if (shorter) medicNearRoute = medicLeft;
+            medicStill = nearer || shorter ? 0f : medicStill + dt;
+            // (the line was broken for a moment while he worked from here: on again half a second after it clears, not after a fresh stall)
+            if (medicStill > (medicWasAfar ? 0.5f : MedicStall) && !agent.isOnOffMeshLink && MedicClear(transform.position, at, MedicFar))
+            {
+                Plugin.Dbg("[HTD-MEDIC] approach stalled " + d.ToString("0.0") + " m from " + p.playerUsername + " (height " + (at.y - transform.position.y).ToString("0.0") + " m): he works on them from where he stands.");
+                medicAfar = medicWasAfar = true; MedicStage(MedicObserve);
+            }
+            else if (medicStill > MedicStallEnd) MedicEnd("could not get any nearer than " + d.ToString("0.0") + " m for " + MedicStallEnd.ToString("0") + " s", MedicStallAgain);
+            else if (Time.time - medicAt > MedicGiveUp) MedicEnd("could not get to them", SpiderMedic.Cooldown.Value);
+            else GoTo(at, FollowRunSpeed);
+        }
+
+        // host: looking them over
+        private void MedicObserving(PlayerControllerB p, SpiderMedic.Report r, Vector3 at, float d)
+        {
+            if (MedicOutOfReach(at, d)) { MedicStage(MedicApproach); return; }
+            int part; byte kind;
+            float look = Mathf.Max(0.2f, SpiderFavourite.Player == p ? SpiderMedic.ObserveFavourite.Value : SpiderMedic.Observe.Value);
+            if (SpiderMedic.Next(p, r, out part, out kind) && kind == MedicWebs.Stump) look = Mathf.Min(look, SpiderMedic.StumpLook);   // an open stump: only a glance first
+            for (int i = 2; i < SpiderMedic.Parts; i++) if (MedicWebs.OpenStump(p, i)) { SpiderSchool.SawLostLimb(); break; }
+            float t = (Time.time - medicAt) / look;
+            if (t >= 1f) { MedicStage(MedicTreat); return; }
+            // each bleeding part in turn
+            int n = 0; for (int i = 0; i < SpiderMedic.Parts; i++) if (r.Bleed[i] > 0.001f) n++;
+            int want = Mathf.Min(n - 1, (int)(t * n)), seenPart = n > 0 ? medicPart : 1;
+            for (int i = 0, k = 0; i < SpiderMedic.Parts && n > 0; i++) if (r.Bleed[i] > 0.001f && k++ == want) seenPart = i;
+            if (seenPart != medicPart) { medicPart = (byte)seenPart; MedicSend(); Plugin.Dbg("[HTD-MEDIC] looks at part " + seenPart + "."); }
+        }
+
+        // host: what comes next for them: another cover, the carry, guard, or done
+        private void MedicTreating(PlayerControllerB p, SpiderMedic.Report r, Vector3 at, float d)
+        {
+            if (MedicOutOfReach(at, d)) { MedicStage(MedicApproach); return; }
+            if (Time.time - medicAt < 0.8f) return;                        // time for a fresh report after the last cover
+            int part; byte kind;
+            if (SpiderMedic.Next(p, r, out part, out kind)) { medicPart = (byte)part; medicKind = kind; MedicStage(MedicWeave); }
+            else if (r.NeedsCarry && SpiderSchool.Knows(SpiderSchool.Carry) && d >= MedicReach + 0.2f && (medicAfar || Mathf.Abs(at.y - transform.position.y) >= MedicReach))
+            { medicApart = true; medicNoWay = false; MedicGuard(at, "he cannot get beside them to carry them"); }   // treated from a distance: no carry he cannot do
+            else if (SpiderSchool.Untaught(r) && !MedicCarries(p, r)) MedicGuard(at, "he has not learnt how to help with that yet");
+            else if (!MedicCarries(p, r)) MedicEnd("the bleeding is seen to", SpiderMedic.Cooldown.Value);
+            else if (SpiderMedic.SaidNo(p)) MedicHeedNo(at, r.Crawling);   // a fresh cover does not undo their no
+            else if (medicFails >= MedicCarryTries) MedicGuard(at, "carrying has failed too often");
+            else if (medicNoWay && Vector3.Distance(at, medicGuardAt) <= 3f) MedicGuard(medicGuardAt, "still no way on from here");
+            else MedicStage(MedicCarry);
+        }
+
+        // host: weaving one cover
+        private void MedicWeaving(PlayerControllerB p, Vector3 at, float d)
+        {
+            if (MedicOutOfReach(at, d)) { MedicStage(MedicApproach); return; }
+            if (Time.time - medicAt < Mathf.Max(0.2f, SpiderMedic.Weave.Value) * (medicKind == MedicWebs.Stump ? SpiderMedic.StumpWeaves : 1f) * SpiderManners.WeaveTakes) return;
+            SpiderMedic.Cover(p, medicPart, medicKind);
+            MedicStage(MedicTreat);
+        }
+
+        // host: on guard beside them
+        private void MedicKeepGuard(PlayerControllerB p, SpiderMedic.Report r, Vector3 at, float d)
+        {
+            if ((!r.NeedsCarry && !SpiderSchool.Untaught(r)) || (!r.Crawling && !medicAboard && SpiderMedic.SaidNo(p))) { MedicEnd("nothing more to do for them", SpiderMedic.Cooldown.Value); return; }
+            if (r.Crawling && !p.isInHangarShipRoom) medicAboard = false;   // down again outside: carried as any crawler
+            if (medicAboard && !r.Crawling && !p.isInHangarShipRoom) { SpiderMedic.Refuse(p); MedicEnd("they left the ship", SpiderMedic.Cooldown.Value); return; }
+            int part; byte kind;
+            if (SpiderMedic.Next(p, r, out part, out kind)) { MedicStage(MedicWith(at, d) ? MedicTreat : MedicApproach); return; }
+            if (medicApart && d < MedicReach + 0.2f) { medicApart = false; medicGuardAt = at; medicAt = Time.time - MedicRetryCarry; }   // he has got to them after all: carry
+            if (SpiderMedic.SaidNo(p) || medicAboard) medicGuardAt = at;   // refused, or in the ship: he only keeps them company
+            else if (!medicApart && r.NeedsCarry && SpiderSchool.Knows(SpiderSchool.Carry) && medicFails < MedicCarryTries && (Vector3.Distance(at, medicGuardAt) > 3f || (!medicNoWay && Time.time - medicAt > MedicRetryCarry))) { MedicStage(MedicCarry); return; }   // (no way on: only once they have moved)
+            if (medicApart || d > MedicReach + 0.5f || agent.isOnOffMeshLink) GoTo(at, CornerSpeed); else hasGoal = false;   // (never left standing part way over a link)
+            if (Time.time >= nextMedicHiss && ThreatNear(at)) { nextMedicHiss = Time.time + MedicHissEvery; guardHiss++; SendMood(); Plugin.Dbg("[HTD-MEDIC] hisses at something close."); }
         }
 
         private static bool ThreatNear(Vector3 at)
@@ -1078,7 +1121,6 @@ namespace SpiderCocoon
             return false;
         }
 
-        // host: taking them: a crawler is dragged, someone on their feet is led (MedicLead). Inside to the main entrance and through it; outside to the ship.
         // for the carry log line: why he is or is not walking (23 Dec: he once stood 8 s after a leap, cause not known)
         private string MedicWalkState()
         {
@@ -1087,6 +1129,7 @@ namespace SpiderCocoon
             return s + ", path " + (agent.pathPending ? "pending" : agent.hasPath ? agent.pathStatus.ToString() : "none") + " to " + agent.destination.ToString("F1") + ", speed " + agent.speed.ToString("0.0") + ", moving " + agent.velocity.magnitude.ToString("0.0") + ", stopped " + agent.isStopped + "]";
         }
 
+        // host: taking them: a crawler is dragged, someone on their feet is led (MedicLead). Inside to the main entrance and through it; outside to the ship.
         private void MedicCarrying(PlayerControllerB p, SpiderMedic.Report r, Vector3 at, float d)
         {
             int part; byte kind;
@@ -1104,7 +1147,12 @@ namespace SpiderCocoon
                 if (holding && Vector3.Distance(load, goal) < EntranceClose)
                 {
                     EntranceTeleport door = SpiderMedic.DoorOut.Value ? MedicMainDoor(false) : null;
-                    if (door != null && MedicCross(door)) { SpiderMedic.SendCross(p, door.entranceId, true); hasGoal = false; medicHolding = false; medicBest = float.MaxValue; medicDropAt = -99f; medicFails = 0; return; }
+                    if (door != null && MedicCross(door))
+                    {
+                        SpiderMedic.SendCross(p, door.entranceId, true);
+                        hasGoal = false; medicHolding = false; medicBest = float.MaxValue; medicDropAt = -99f; medicFails = 0;
+                        return;
+                    }
                     MedicGuard(at, "at the main entrance"); return;
                 }
                 pace = SpiderMedic.CarryInside.Value;
@@ -1113,7 +1161,13 @@ namespace SpiderCocoon
             {
                 // to where the way to the ship goes aboard, and down just outside it: a crawler dragged on up into the ship is pulled
                 // under its floor instead (round 10), and from there they can crawl aboard themselves
-                if (medicDropAt < 0f || medicDropWalker == r.Crawling) { medicDropWalker = !r.Crawling; medicDropAt = Time.time; medicDrop = ShipSetDown(medicDropWalker, out medicDropWhy); medicBest = float.MaxValue; Plugin.Dbg("[HTD-MEDIC] set-down spot " + medicDrop.ToString("F1") + " (" + medicDropWhy + ")."); }
+                if (medicDropAt < 0f || medicDropWalker == r.Crawling)
+                {
+                    medicDropWalker = !r.Crawling; medicDropAt = Time.time;
+                    medicDrop = ShipSetDown(medicDropWalker, out medicDropWhy);
+                    medicBest = float.MaxValue;
+                    Plugin.Dbg("[HTD-MEDIC] set-down spot " + medicDrop.ToString("F1") + " (" + medicDropWhy + ").");
+                }
                 goal = medicDrop;
                 if (p.isInHangarShipRoom)
                 {
@@ -1128,8 +1182,8 @@ namespace SpiderCocoon
                 }
                 else
                 {
-                if (medicDropWhy == NoWayToShip) { MedicFailed(at, NoWayToShip); return; }                // nowhere to take them: stay with them, do not call that a set-down
-                if (medicDropWhy != IntoShip && Flat(load, goal) < MedicSetDown && Mathf.Abs(load.y - goal.y) < 2f) { MedicEnd("set them down by the ship", SpiderMedic.Cooldown.Value); return; }
+                    if (medicDropWhy == NoWayToShip) { MedicFailed(at, NoWayToShip); return; }                // nowhere to take them: stay with them, do not call that a set-down
+                    if (medicDropWhy != IntoShip && Flat(load, goal) < MedicSetDown && Mathf.Abs(load.y - goal.y) < 2f) { MedicEnd("set them down by the ship", SpiderMedic.Cooldown.Value); return; }
                 }
                 if (r.Crawling && !medicCalled && SpiderMedic.Helpers.Value) CallHelpers();
                 pace = Mathf.Min(Mathf.Max(SpiderMedic.CarryOutside.Value, SpiderMedic.CarryMax.Value), SpiderMedic.CarryOutside.Value + SpiderMedic.HelperBoost.Value * HelpersHolding());
@@ -1183,10 +1237,7 @@ namespace SpiderCocoon
             }
             if (now >= nextMedicRoute) { nextMedicRoute = now + 0.5f; medicLeft = RouteLeft(at, goal); medicMyLeft = RouteLeft(transform.position, goal); }
             bool inFront = medicLeft > medicMyLeft;
-            if (inFront && medicHeld && d > MedicWalkedOff && now - medicCrossedAt > 4f)
-            {
-                SpiderMedic.Refuse(p); MedicEnd("they walked off", SpiderMedic.Cooldown.Value); return;
-            }
+            if (inFront && medicHeld && d > MedicWalkedOff && now - medicCrossedAt > 4f) { MedicTheyWalkedOff(p); return; }
             medicHeld |= d < MedicLeadGap + 1f;
             if (!medicHeld)
             {
@@ -1194,7 +1245,7 @@ namespace SpiderCocoon
                 // meanwhile takes themselves further from the ship has still said no, and is not chased
                 if (medicRejoinAt != medicAt) { medicRejoinAt = medicAt; medicRejoinLeft = medicLeft; medicBestAt = now; Plugin.Dbg("[HTD-MEDIC] lead: goes back to them, " + d.ToString("0.0") + " m off."); }
                 medicRejoinLeft = Mathf.Min(medicRejoinLeft, medicLeft);
-                if (medicLeft > medicRejoinLeft + MedicWalkedOff) { SpiderMedic.Refuse(p); MedicEnd("they walked off", SpiderMedic.Cooldown.Value); return; }
+                if (medicLeft > medicRejoinLeft + MedicWalkedOff) { MedicTheyWalkedOff(p); return; }
                 medicLeading = false; GoTo(at, Mathf.Min(d, MedicLeadFastest));
                 if (now - medicBestAt > MedicNoProgress) MedicFailed(at, "he cannot get back to them");
                 return;
@@ -1220,6 +1271,13 @@ namespace SpiderCocoon
             }
             if (now >= nextMedicLog) { nextMedicLog = now + 5f; Plugin.Dbg("[HTD-MEDIC] lead: patient " + at.ToString("F1") + " at " + medicTheirs.ToString("0.0") + " m/s, " + SpiderPet.Name + " " + transform.position.ToString("F1") + " " + d.ToString("0.0") + " m from them, goal " + goal.ToString("F1") + ", " + medicMyLeft.ToString("0.0") + " m to go."); }
             if (now - medicBestAt > MedicNoProgress) MedicFailed(at, "he is getting no nearer");
+        }
+
+        // host: someone he is leading has walked away: that is a no
+        private void MedicTheyWalkedOff(PlayerControllerB p)
+        {
+            SpiderMedic.Refuse(p);
+            MedicEnd("they walked off", SpiderMedic.Cooldown.Value);
         }
 
         // host: where to put a dragged player down at the ship: out in the open, short of it, on a way a player walks. Round 10 showed
@@ -1268,7 +1326,11 @@ namespace SpiderCocoon
                 Vector3 spot = on.position, side = ship.ClosestPoint(new Vector3(spot.x, ship.center.y, spot.z));
                 // the way may run along the hull: the spot must also be clear of its side in a straight line
                 if (Flat(spot, side) < (aboard || !reached ? 1f : MedicStandOff * 0.5f) || Covered(spot) || (!walker && Shrouds.Near(spot))) continue;   // (a walker is led there all the same)
-                why = (aboard ? "on the way a walker takes aboard" : reached ? "no walking way onto the ship's floor, so in the open near it" : "the way does not reach the ship, so as far as it goes")
+                string how;
+                if (aboard) how = "on the way a walker takes aboard";
+                else if (reached) how = "no walking way onto the ship's floor, so in the open near it";
+                else how = "the way does not reach the ship, so as far as it goes";
+                why = how
                     + ": " + far[i].ToString("0.0") + " m on, " + (end - far[i]).ToString("0.0") + " m short of the ship";
                 return spot;
             }

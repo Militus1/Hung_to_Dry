@@ -60,7 +60,7 @@ namespace SpiderCocoon
             spot = at;
             var burrows = new List<Vector3>();
             TrapdoorBurrow.Spots(burrows);
-            foreach (TrapdoorSpiderAI t in UnityEngine.Object.FindObjectsOfType<TrapdoorSpiderAI>()) burrows.Add(t.Home);
+            foreach (TrapdoorSpiderAI t in UnityEngine.Object.FindObjectsOfType<TrapdoorSpiderAI>()) t.AddLids(burrows);
             foreach (TarantulaAI t in UnityEngine.Object.FindObjectsOfType<TarantulaAI>()) burrows.Add(t.Home);
             foreach (Vector3 b in burrows)
                 if (Close(at, b, BurrowNear)) { spot = b; what = "burrow"; return true; }

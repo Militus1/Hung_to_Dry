@@ -45,7 +45,7 @@ namespace SpiderCocoon
         private static void Postfix(SandSpiderAI __instance)
         {
             try { SpiderMap.Note(__instance); }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 }

@@ -4,7 +4,7 @@ In this mod a bunker spider doesn't kill you straight away. It wraps you in silk
 
 ## What happens when you get bitten
 
-The venom takes a few seconds. You stumble, your screen goes funny and you can hear your heart going. Then you drop and the spider wraps you up. You can still look around from inside the cocoon, but you can't move, and you can see how long you've got.
+The venom takes a few seconds. You stumble, your screen goes funny and you can hear your heart going. Then you drop and the spider wraps you up. If you've got company, it may just bite you instead. You can still look around from inside the cocoon, but you can't move, and you can see how long you've got.
 
 Someone needs to stand by the cocoon and hold E to cut you down. A knife is quicker. Once you're free, monsters leave you alone for a few seconds. If nobody makes it in time you die, and your body stays up there until someone cuts it down.
 
@@ -20,7 +20,7 @@ On some moons the burrows hold a trapdoor spider instead. It waits under a hinge
 
 ## The orb weaver
 
-In the tall rooms inside, a spider sits in the middle of a huge web. Walk into the web and it comes for you, wraps you in silk and hangs you up.
+In the big rooms inside, a spider sits in the middle of a huge web. Walk into the web and it comes for you, wraps you in silk and hangs you up.
 
 ## The ogre-faced spider
 
@@ -47,6 +47,7 @@ If a client is on a different version from the host, the client and the host bot
 - Other spider mods, such as SpiderPositionFix, work alongside this mod. Their spider changes are adjusted so wrapping, hanging and the special spiders still behave.
 - [LunarConfig](https://thunderstore.io/c/lethal-company/p/Crafty/LunarConfig/) works with it. If you change the jumping spider's spawn weight on a moon (from 30) or its Max Count (from 3) there, your number is used, and a changed weight also skips the daily spawn chance.
 - Please don't use it with LethalBots. The two don't work together.
+- With NavMeshInCompanyRedux installed, I've seen spiders indoors lose their way.
 
 ## What you need
 
@@ -105,4 +106,4 @@ Got a question, a suggestion, or a good Bob story? Join the [GitHub Discussions]
 
 ## Credits
 
-Made by Militus, with AI assistance (Claude) for the code. Designed and tested by hand.
+Made by Militus, with AI assistance (Claude) for the code, models, textures and art. Designed and tested by hand.

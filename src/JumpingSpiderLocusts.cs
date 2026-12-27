@@ -48,7 +48,7 @@ namespace SpiderCocoon
 
         private bool SpotSwarm()
         {
-            if (Time.time < nextSwarmLook || Time.time < locustAt) return false;
+            if (Time.time < nextSwarmLook || Time.time < locustAt || LightGameOn) return false;
             nextSwarmLook = Time.time + 1f;
             if (!isOutside || !SpiderPet.Is(this) || Recalled || Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f) return false;
             foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)

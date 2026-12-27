@@ -175,7 +175,7 @@ namespace HungToDry
                 foreach (Func<Vector3, bool> zone in zones)
                 {
                     try { if (zone(at)) return true; }
-                    catch (Exception) { }
+                    catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 }
                 return false;
             }

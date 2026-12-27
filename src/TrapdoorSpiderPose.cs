@@ -171,7 +171,8 @@ namespace SpiderCocoon
         internal void Apply(Transform body, Vector3 hole, Quaternion face, float rise, float riseOut, float grip, Vector3 prey, float dead, float[] groundUnder, float wrapAt)
         {
             // wrapAt: seconds into the wrap, below 0 when not wrapping. The pairs ease into the holds and out again.
-            float wrap = wrapAt < 0f ? 0f : Ease(wrapAt / 0.3f) * Ease((SpoolBake.Length - wrapAt) / 0.3f);
+            // (dying mid-wrap, wrapAt stands still and the hold fades out as it slumps)
+            float wrap = wrapAt < 0f ? 0f : Ease(wrapAt / 0.3f) * Ease((SpoolBake.Length - wrapAt) / 0.3f) * (1f - dead);
             PlaceBody(rise);
             if (dead > 0f)
             {

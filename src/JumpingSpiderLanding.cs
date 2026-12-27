@@ -101,7 +101,7 @@ namespace SpiderCocoon
                 Plugin.Dbg("Jumping Spider: " + (car ? "the cruiser" : "the drop ship") + " will come down at " + at.ToString("F1") + " (clear beyond " + r.ToString("0.0") + " m).");
                 return true;
             }
-            catch (Exception e) { Plugin.Dbg("Jumping Spider: the drop ship's landing spot could not be read: " + e.Message); return false; }
+            catch (Exception e) { CaughtLog.Once(e, "Jumping Spider: the drop ship's landing spot could not be read"); return false; }
         }
     }
 }

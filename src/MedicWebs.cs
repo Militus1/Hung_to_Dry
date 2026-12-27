@@ -97,7 +97,7 @@ namespace SpiderCocoon
                 if (c.gauzeUntil > now) __result *= c.gauzeLeft;
                 if (c.bandageUntil > now) __result *= c.bandageLeft;
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         private static IEnumerable Wounds(PlayerControllerB p, out object body)
@@ -134,7 +134,7 @@ namespace SpiderCocoon
         {
             if (!Ready) return false;
             try { object inj; object body = BodyOf(p, out inj); return body != null && Weak(body); }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         private static bool Weak(object body)
@@ -181,7 +181,7 @@ namespace SpiderCocoon
                 Array limbs = body != null ? bodyLimbs.GetValue(body) as Array : null;
                 return limbs != null && part >= 0 && part < limbs.Length && limbs.GetValue(part).ToString() == "Gone";
             }
-            catch (Exception) { return false; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return false; }
         }
 
         // any game: has that part a stump nobody has bandaged yet? (A real bandage on it is left alone.)
@@ -250,15 +250,24 @@ namespace SpiderCocoon
         }
 
         // whether Injury Overhaul has this player crawling (every game can tell, for any player)
+        // Asked every frame for someone he rides, so the answer is kept for CrawlKeep seconds.
+        private const float CrawlKeep = 0.25f;
+        private static readonly Dictionary<int, KeyValuePair<float, bool>> crawls = new Dictionary<int, KeyValuePair<float, bool>>();
         internal static bool Crawling(PlayerControllerB p)
         {
             if (!Ready || p == null) return false;
+            int key = (int)p.playerClientId;
+            KeyValuePair<float, bool> kept;
+            if (crawls.TryGetValue(key, out kept) && Time.time < kept.Key && Time.time >= kept.Key - CrawlKeep) return kept.Value;
+            bool crawling = false;
             try
             {
                 object body; Wounds(p, out body);
-                return body != null && (bool)bodyCrawling.GetValue(body, null);
+                crawling = body != null && (bool)bodyCrawling.GetValue(body, null);
             }
-            catch (Exception e) { Plugin.Dbg("[HTD-MEDIC] Crawling failed: " + e.Message); return false; }
+            catch (Exception e) { Plugin.Dbg("[HTD-MEDIC] Crawling failed: " + e.Message); }
+            crawls[key] = new KeyValuePair<float, bool>(Time.time + CrawlKeep, crawling);
+            return crawling;
         }
 
         // the worse of the two bleeds inside, chest and head: 0 none, 1 slow (closes by itself), 2 steady, 3 heavy (both only heal

@@ -72,7 +72,7 @@ namespace SpiderCocoon
                 Plugin.Dbg("[HTD-BLEED] the tarantula has stopped bleeding in its burrow at " + tarantula.enemyHP + " health.");
                 Tell(tarantula);   // every game keeps its own copy of the wounds, for the drips
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // closes every wound on this game; true if there was one
@@ -140,7 +140,7 @@ namespace SpiderCocoon
                     Plugin.Dbg("[HTD-BLEED] no wound for " + e.enemyType.enemyName + ".");
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // parameter names are Injury Overhaul's own (Beasts.Drained(ulong id, int n)): health has just been taken from that monster
@@ -152,7 +152,7 @@ namespace SpiderCocoon
                 TarantulaAI tarantula = no.GetComponent<TarantulaAI>();
                 if (tarantula != null) tarantula.BledDown();
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 }

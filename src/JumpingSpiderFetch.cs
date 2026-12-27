@@ -23,7 +23,8 @@ namespace SpiderCocoon
         internal static int Treats;
         internal static int Pats;                      // times petted for scrap it brought back (host; saved with Treats)
         private const int KeepRewards = 3;             // this many treats and pets together: it remembers the lesson for good
-        private static int Rewards { get { return (TreatsTeach == null || TreatsTeach.Value ? Treats : 0) + (PraiseRemembers == null || PraiseRemembers.Value ? Pats : 0); } }
+        private static bool PraiseCounts { get { return PraiseRemembers == null || PraiseRemembers.Value; } }
+        private static int Rewards { get { return (TreatsTeach == null || TreatsTeach.Value ? Treats : 0) + (PraiseCounts ? Pats : 0); } }
         private static readonly int[] StepAt = { 0, 1, 3, 6, 10 };
         private static readonly float[] StepWatch = { 1f, 2f / 3f, 1f / 3f, 1f / 6f, 0f };
         private static readonly int[] StepExtra = { 0, 0, 0, 1, 2 };
@@ -107,7 +108,15 @@ namespace SpiderCocoon
         internal static void Recall() { Learned = Need; saidLearned = 99; }
 
         // the overnight memory in the save: 1 = petted today, 2 = petted yesterday; 0 = none
-        internal static int Overnight { get { return PraiseRemembers != null && !PraiseRemembers.Value ? 0 : Remembers ? 1 : held ? 2 : 0; } }
+        internal static int Overnight
+        {
+            get
+            {
+                if (!PraiseCounts) return 0;
+                if (Remembers) return 1;
+                return held ? 2 : 0;
+            }
+        }
         internal static void RecallOvernight(int v)
         {
             if (v != 1 && v != 2) return;
@@ -164,10 +173,10 @@ namespace SpiderCocoon
             else if (!orbitDone)
             {
                 orbitDone = true;
-                bool keep = (Remembers && (PraiseRemembers == null || PraiseRemembers.Value)) || KeepsLesson;
+                bool keep = (Remembers && PraiseCounts) || KeepsLesson;
                 if (Learned > 0f || Delivered > 0 || Tried.Count > 0 || Extra > 0)
                     Plugin.Dbg(keep ? "Jumping Spider: back in orbit; the named spider remembers the lesson." : "Jumping Spider: back in orbit; the named spider forgets what it learned today.");
-                held = Remembers && (PraiseRemembers == null || PraiseRemembers.Value);
+                held = Remembers && PraiseCounts;
                 Learned = keep ? Need : 0f; saidLearned = keep ? 99 : 0;
                 Delivered = 0; Extra = 0; Remembers = false; Tried.Clear(); NotYet.Clear();
             }
@@ -248,7 +257,7 @@ namespace SpiderCocoon
             Vector3 floor = Floor(at);
             Drop(floor);
             Send(0, id, 0, floor);
-            if (!(g is FetchToyItem) && StartOfRound.Instance.shipInnerRoomBounds != null && StartOfRound.Instance.shipInnerRoomBounds.bounds.Contains(floor))
+            if (!(g is FetchToyItem) && !SpiderGift.OwnBody(g) && StartOfRound.Instance.shipInnerRoomBounds != null && StartOfRound.Instance.shipInnerRoomBounds.bounds.Contains(floor))
             {
                 Delivered++;
                 Stats.Count("bob_fetch");
@@ -278,6 +287,7 @@ namespace SpiderCocoon
         {
             if (Item != null && Item != g) Drop(Item.transform.position);
             Item = g; itemId = g.NetworkObjectId; carrierId = carrier;
+            if (carrier != AtProp && SpiderGift.OwnBody(g)) SpiderGift.PutBy(g);   // (a body from his mouth is no gift to give back; every game. Not at the prop: that is a gift being eaten, which can be broken off)
             g.parentObject = null;
             g.isHeldByEnemy = true;
             g.grabbable = false;
@@ -308,7 +318,7 @@ namespace SpiderCocoon
             Vector3 target = floor + Vector3.up * g.itemProperties.verticalOffset;
             g.startFallingPosition = p != null ? p.InverseTransformPoint(g.transform.position) : g.transform.position;
             g.targetFloorPosition = p != null ? p.InverseTransformPoint(target) : target;
-            try { g.DiscardItemFromEnemy(); } catch (Exception) { }
+            try { g.DiscardItemFromEnemy(); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // every game, after the spider (or the stowaway figure) has been drawn: in its mouth
@@ -365,10 +375,7 @@ namespace SpiderCocoon
                     GrabbableObject g = Net.Find<GrabbableObject>(item);
                     if (g != null) Hold(g, carrier);
                 }
-                else
-                {
-                    if (Item != null && (itemId == item || item == 0)) Drop(item != 0 ? at : Item.transform.position);
-                }
+                else if (Item != null && (itemId == item || item == 0)) Drop(item != 0 ? at : Item.transform.position);
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider fetch message failed: " + e.Message); }
         }
@@ -382,15 +389,21 @@ namespace SpiderCocoon
             Pats++;
             Plugin.Dbg("[HTD-FETCH] petted for scrap: pets " + Pats + ", treats " + Treats + ", " + Rewards + "/" + KeepRewards + " to remember for good.");
             if (had < KeepRewards && Rewards >= KeepRewards) SayKept();
-            Plugin.Dbg("Jumping Spider: " + who + " petted " + SpiderPet.Name + " for fetching; it may fetch " + Extra + " more time(s) today" + (PraiseRemembers == null || PraiseRemembers.Value ? " and will remember the lesson." : "."));
+            Plugin.Dbg("Jumping Spider: " + who + " petted " + SpiderPet.Name + " for fetching; it may fetch " + Extra + " more time(s) today" + (PraiseCounts ? " and will remember the lesson." : "."));
         }
 
         internal static void Reset() { Extra = 0; Remembers = false; held = false; orbitDone = true; Item = null; itemId = 0; carrierId = 0; Learned = 0f; Delivered = 0; saidLearned = 0; Tried.Clear(); NotYet.Clear(); }
 
         internal static string Report()
         {
+            string item = "none";
+            if (Item != null)
+            {
+                string carrier = carrierId == AtProp ? "figure" : carrierId.ToString();
+                item = Item.itemProperties.itemName + " at " + Item.transform.position.ToString("F2") + " carrier=" + carrier;
+            }
             return "treats=" + Treats + " learned=" + Learned.ToString("F1") + "/" + Need.ToString("0") + " delivered=" + Delivered + "/" + DayLimit + "+" + Extra + " remembers=" + Remembers
-                + " item=" + (Item != null ? Item.itemProperties.itemName + " at " + Item.transform.position.ToString("F2") + " carrier=" + (carrierId == AtProp ? "figure" : carrierId.ToString()) : "none")
+                + " item=" + item
                 + " tried=" + Tried.Count + " collected=" + (RoundManager.Instance != null ? RoundManager.Instance.scrapCollectedInLevel : -1);
         }
     }
@@ -403,14 +416,13 @@ namespace SpiderCocoon
 
     public partial class JumpingSpiderAI
     {
-        private enum FetchStep : byte { None, ToItem, Pick, Home }
+        private enum FetchStep : byte { None, ToItem, Pick, Home, Show }
         private FetchStep fetchStep;
         private GrabbableObject fetchItem;
         private float fetchSince, fetchLook, learnAt, toyLook;
         private PlayerControllerB fetchFor;         // fetching a thrown toy: whom to bring it to (null: scrap, taken home)
 
         internal Transform MouthBone() { return Jaw(); }
-        internal string FetchState() { return fetchStep + (fetchItem != null ? " " + fetchItem.itemProperties.itemName : ""); }
 
         // Host: hit: it lets go of what it was fetching
         private void FetchHit() { if (fetchStep != FetchStep.None || SpiderFetch.Carrying(this)) FetchStop("hit", true); }
@@ -419,13 +431,20 @@ namespace SpiderCocoon
         private void FetchGuard()
         {
             if (fetchStep == FetchStep.None && !SpiderFetch.Carrying(this)) return;
-            if (isEnemyDead || stowed || mood != Mood.Calm || stunNormalizedTimer > 0f) FetchStop(isEnemyDead ? "dead" : stowed ? "aboard" : mood.ToString(), true);
+            if (isEnemyDead || stowed || mood != Mood.Calm || stunNormalizedTimer > 0f)
+            {
+                string why;
+                if (isEnemyDead) why = "dead";
+                else if (stowed) why = "aboard";
+                else why = mood.ToString();
+                FetchStop(why, true);
+            }
         }
 
         private void FetchStop(string why, bool drop)
         {
             if (fetchStep != FetchStep.None) Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " stops fetching (" + why + ").");
-            fetchStep = FetchStep.None; fetchItem = null; fetchFor = null;
+            fetchStep = FetchStep.None; fetchItem = null; fetchFor = null; catchRun = false;
             fetchLook = Time.time + 10f;
             nextHop = Time.time + UnityEngine.Random.Range(HopEveryMin, HopEveryMax);
             if (drop) SpiderFetch.LetGo(this, why);
@@ -444,19 +463,24 @@ namespace SpiderCocoon
                     if (p != null)
                     {
                         if (SpiderFetch.StillLearning) { studying = p; studyUntil = Time.time + 0.9f; }      // still learning: it stops to study them
-                        SpiderFetch.Watched(0.5f);
+                        SpiderFetch.Watched(0.5f * SpiderSchool.Rate(p));
                     }
                 }
-                if (mood != Mood.Calm) return false;
+                if (mood != Mood.Calm || tooCold) return false;              // (too cold: no toy, no scrap; JumpingSpiderSnowRain.cs)
+                catchRun = false;
                 if (!ToyStart())
                 {
-                    if (Time.time < fetchLook) return false;
+                    if (Time.time < fetchLook || LightGameOn) return false;      // (the toy, thrown to him, still comes first)
                     fetchLook = Time.time + 2f;
                     if (!FetchStart()) return false;
                 }
             }
+            // a catch can wait: someone drowning comes first
+            if (catchRun && Lasso.Drowning.Count > 0) { FetchStop("someone is drowning", true); return false; }
             switch (fetchStep)
             {
+                case FetchStep.Show:
+                    return ShowUpdate();
                 case FetchStep.ToItem:
                     if (!FetchFree()) { FetchStop("somebody else has it", false); return false; }
                     if (Flat(transform.position, fetchItem.transform.position) < SpiderFetch.PickReach && Mathf.Abs(fetchItem.transform.position.y - transform.position.y) < 1.5f)
@@ -480,7 +504,7 @@ namespace SpiderCocoon
                     Vector3 home = Stowaway.HomeSpot();
                     if (home != Vector3.zero && Flat(transform.position, home) < SpiderPet.BoardRange && Mathf.Abs(home.y - transform.position.y) < 2f && Stowaway.Visit(this))
                     {
-                        fetchStep = FetchStep.None; fetchItem = null;
+                        fetchStep = FetchStep.None; fetchItem = null; catchRun = false;
                         return true;
                     }
                     if (Time.time - fetchSince > SpiderFetch.HomeGiveUp) { FetchStop("could not get in", true); return false; }
@@ -494,7 +518,8 @@ namespace SpiderCocoon
         {
             if (fetchStep == FetchStep.None || !SpiderPet.Is(this) || mood != Mood.Calm) return false;
             watching = null; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
-            if (fetchStep == FetchStep.Pick) { agent.speed = 0f; if (agent.hasPath) agent.ResetPath(); }
+            if (fetchStep == FetchStep.Show) { watching = fetchFor; FollowHold(); }
+            else if (fetchStep == FetchStep.Pick) { agent.speed = 0f; if (agent.hasPath) agent.ResetPath(); }
             else
             {
                 Vector3 to;
@@ -519,6 +544,7 @@ namespace SpiderCocoon
                 if (p == null || !p.isPlayerControlled || p.isPlayerDead || p.isInsideFactory || SpiderGrudge.Against(p)) continue;
                 GrabbableObject held = p.currentlyHeldObjectServer;
                 if (held == null || held.itemProperties == null || !held.itemProperties.isScrap) continue;
+                if (SpiderSchool.Rate(p) > 1) return p;     // the one whose head it is on: it is looking at what they carry
                 Vector3 head = p.gameplayCamera != null ? p.gameplayCamera.transform.position : p.transform.position + Vector3.up * 1.6f;
                 float d = Vector3.Distance(eye, head);
                 if (d > bd) continue;
@@ -595,7 +621,11 @@ namespace SpiderCocoon
         private bool FetchFree()
         {
             if (fetchFor == null) return SpiderFetch.Free(fetchItem);
-            GrabbableObject g = fetchItem;
+            return ToyLying(fetchItem);
+        }
+
+        private static bool ToyLying(GrabbableObject g)
+        {
             return g != null && g.NetworkObject != null && g.NetworkObject.IsSpawned && g.grabbable && !g.isHeld && !g.isPocketed && !g.isHeldByEnemy
                 && !g.isInShipRoom && !g.isInElevator && g != SpiderFetch.Item && g.fallTime >= 1f;
         }
@@ -605,6 +635,7 @@ namespace SpiderCocoon
         {
             if (Time.time < toyLook || FetchToy.Thrown.Count == 0) return false;
             toyLook = Time.time + 0.25f;
+            if (WarmthFirst()) return false;                                // too cold to play: warmth first (JumpingSpiderSnowRain.cs)
             StartOfRound s = StartOfRound.Instance;
             if (s == null || s.shipIsLeaving || Recalled || stowed || StowWeather.Seeks(this) || agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
             foreach (FetchToyItem toy in FetchToy.Thrown)
@@ -627,10 +658,12 @@ namespace SpiderCocoon
         private bool ToyReturn()
         {
             PlayerControllerB p = fetchFor;
+            if (catchRun && (p == null || !CanBeShown(p))) { fetchFor = null; fetchSince = Time.time; return true; }   // gone: home instead
             if (p == null || !p.isPlayerControlled || p.isPlayerDead) { FetchStop("the thrower is gone", true); return false; }
             Vector3 at = transform.position, feet = p.transform.position;
             if (Flat(at, feet) < SpiderFetch.ToyGive && Mathf.Abs(feet.y - at.y) < 1.5f)
             {
+                if (catchRun) { ShowCatch(); return true; }
                 Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " brought the toy back to " + p.playerUsername + ".");
                 SpiderFetch.DropHere(at);
                 FetchStop("delivered", false);

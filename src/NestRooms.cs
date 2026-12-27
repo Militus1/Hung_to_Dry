@@ -264,7 +264,7 @@ namespace SpiderCocoon
         private static void Postfix(SandSpiderAI __instance)
         {
             try { NestRooms.CheckHome(__instance); }
-            catch (System.Exception e) { Plugin.Log.LogError("NestRoomsHomePatch failed: " + e); }
+            catch (System.Exception e) { Plugin.Log.LogError("[HTD-E010] NestRoomsHomePatch failed: " + e); }
         }
     }
 }

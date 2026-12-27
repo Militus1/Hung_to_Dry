@@ -21,7 +21,7 @@ namespace SpiderCocoon
         private const int MostKept = 32;
         private const string SaveKey = "hurt:";
 
-        private sealed class Seen { internal int Health; internal bool Caught; internal float Next; }
+        private sealed class Seen { internal int Health; internal bool Caught; internal float Next; internal int Rate = 1; }
         private static readonly Dictionary<int, Seen> last = new Dictionary<int, Seen>();               // by player slot, while alive
         private static readonly Dictionary<string, int> tally = new Dictionary<string, int>();         // by SpiderFavourite.KeyOf
         private static float nextLook;
@@ -45,10 +45,11 @@ namespace SpiderCocoon
                     continue;
                 }
                 bool caught = Caught(p);
-                if (!known) { last[i] = new Seen { Health = p.health, Caught = caught }; continue; }
+                if (!known) { last[i] = new Seen { Health = p.health, Caught = caught, Rate = SpiderSchool.Rate(p) }; continue; }
                 if (caught && !was.Caught) Count(p, was, "was caught");
                 else if (was.Health - p.health >= HurtLeast) Count(p, was, "was hurt");
                 was.Health = p.health; was.Caught = caught;
+                was.Rate = SpiderSchool.Rate(p);    // for next time: what hurts them may knock him off their head before we look
             }
         }
 
@@ -64,9 +65,10 @@ namespace SpiderCocoon
             string k = SpiderFavourite.KeyOf(p);
             int n; tally.TryGetValue(k, out n);
             if (n == 0 && tally.Count >= MostKept) return;
-            tally[k] = ++n;
+            n += was.Rate;
+            tally[k] = n;
             Plugin.Dbg("[HTD-NEEDY] " + p.playerUsername + " " + how + ": " + n + " time(s).");
-            SpiderSchool.Saw(Lesson);
+            SpiderSchool.Saw(Lesson, was.Rate);
         }
 
         // host: the living crew member it happens to most, once it has learnt to tell; null = nobody stands out yet

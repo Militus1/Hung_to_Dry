@@ -61,6 +61,7 @@ namespace SpiderCocoon
         private void Hold(EnemyAI f, float time)
         {
             foreach (Held h in held) if (h.Prey == f) return;
+            MouthFall was = f.GetComponent<MouthFall>(); if (was != null) UnityEngine.Object.Destroy(was);   // caught again on its way down
             held.Add(new Held { Prey = f, Until = Time.time + time });
         }
 
@@ -128,8 +129,26 @@ namespace SpiderCocoon
             Transform s = f.transform;
             Vector3 over = Middle(f) + Vector3.up * 0.5f; RaycastHit hit;
             Vector3 down = Physics.Raycast(over, Vector3.down, out hit, 40f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore) ? hit.point : new Vector3(over.x, transform.position.y, over.z);
-            s.rotation = Quaternion.Euler(0f, s.eulerAngles.y, 0f);
-            Shift(f, down + Vector3.up * 0.05f - Middle(f));
+            MouthFall fall = f.gameObject.AddComponent<MouthFall>();
+            fall.Prey = f; fall.From = Middle(f); fall.To = down + Vector3.up * 0.05f;
+        }
+
+        // Falls from the mouth to the ground over a few frames, turning level as it goes. On the prey, so it lands even if the spider is gone.
+        private sealed class MouthFall : MonoBehaviour
+        {
+            internal EnemyAI Prey; internal Vector3 From, To;
+            private float began; private Quaternion turned;
+            private void Start() { began = Time.time; turned = transform.rotation; }
+            private void LateUpdate()
+            {
+                if (Prey == null) { Destroy(this); return; }
+                float drop = Mathf.Max(0.05f, From.y - To.y);
+                float k = Mathf.Clamp01((Time.time - began) / Mathf.Clamp(Mathf.Sqrt(2f * drop / 9.8f), 0.1f, 0.8f));
+                Prey.transform.rotation = Quaternion.Slerp(turned, Quaternion.Euler(0f, turned.eulerAngles.y, 0f), k);
+                Vector3 at = Vector3.Lerp(From, To, k); at.y = Mathf.Lerp(From.y, To.y, k * k);
+                Shift(Prey, at - Middle(Prey));
+                if (k >= 1f) Destroy(this);
+            }
         }
 
     }

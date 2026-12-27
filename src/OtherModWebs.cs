@@ -69,7 +69,7 @@ namespace SpiderCocoon
             foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
             {
                 Type t = null;
-                try { t = a.GetType(name, false); } catch (Exception) { }
+                try { t = a.GetType(name, false); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 if (t != null) return t;
             }
             return null;

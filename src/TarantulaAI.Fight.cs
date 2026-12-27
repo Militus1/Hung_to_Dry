@@ -42,6 +42,7 @@ namespace SpiderCocoon
         // Owner, every frame, instead of its own walking. True = the fight has it.
         private bool FightMove(float dt)
         {
+            SpiderFight.NipOverdue(this);
             if (!FightHasIt) return false;
             SpiderFight.Bout b = SpiderFight.Of(this);
             if (Time.time - b.Ticked > 1f) { SpiderFight.End(b, "the jumper stopped fighting"); return false; }

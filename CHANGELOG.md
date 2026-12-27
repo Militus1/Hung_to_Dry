@@ -1,5 +1,188 @@
 # Changelog
 
+## 1.25.0
+
+- **Bunker spiders** size up your crew before they bite: on your own you get venom, with company they may just hurt you.
+- **The orb weaver** has a new way of catching you, and follows you if you walk under its web. Get out of there quickly.
+- **Bob**, the named jumping spider, keeps up with you inside the facility and comes back to the ship when you sound the horn. He takes naps and gets up to mischief.
+- **Bob** gets cold in the snow. If you get the warning, help him warm up.
+- **Bob** has a friend who tags along.
+- **Trapdoor spider:** it can have several lids, and its burrow is much harder to spot.
+- **Fixes and smoother movement** for the spiders and rescues.
+- **Hard mode** (off by default): a harder game, switched on with `HardMode`.
+- **Problem messages:** the mod now tells you when part of it is not working. Setting: `ShowProblemMessages` (on by default).
+
+**Check before you play**
+
+- **New defaults:** `VenomReachMeters` is 40 (was 15), `VenomSpiderSlowPercent` is 20 (was 50) and `BurrowMinDistanceMeters` is 25 (was 15). If you had the old venom values, they are moved once.
+
+<details>
+<summary>⚠ Spoilers: full details</summary>
+
+<details>
+<summary>Venom and bites</summary>
+
+- A bunker spider now picks its bite by how many living, unwrapped crew are near it: venom for a player on their own, a coin toss with two, only damage bites with three or more. Setting: `VenomByCrew` (on by default), set by the host. The distance and the chances have their own settings.
+- If it venoms one of you with a friend nearby, it goes for the friend with damage bites, then comes back to wrap the first.
+- A spider comes for a collapsed, poisoned player from up to 40 m of walking (was 15), and a biting bunker spider slows by 20% (was 50%).
+- The Tarantula Wolf Spider has its own slowdown after a bite, `TarantulaVenomSlowPercent` (50, the same as before).
+
+</details>
+
+<details>
+<summary>Orb weaver</summary>
+
+- It now closes its legs round you and yanks you straight up to its web, in place of the tug of war.
+- Its drop follows someone walking under the web. Sprint, or get out from under it.
+- Where no room is tall enough for a web, as in mansions, webs now hang in lower rooms, at least 4 m up.
+
+</details>
+
+<details>
+<summary>Bob, warmth and the cold</summary>
+
+- With his den or hammock finished, Bob drags a loose apparatus beside it and warms himself by it, sometimes curled up against it. Setting: `PetDragsApparatus` (on by default).
+- In snow Bob can get too cold. The crew is warned and he heads for the ship or indoors. If he can't make it he curls up until someone picks him up (E). A hairdryer or the apparatus warms him, and a thrown toy only wins while he is just a little cold. Part of `JumpingSpiderWeatherMoods` (on by default).
+- His friend shivers in the cold too and curls up beside him.
+- While Bob is sulking he may web a piece of scrap to the ship floor. Hold interact to tear it free. Part of `JumpingSpiderMischief`.
+
+</details>
+
+<details>
+<summary>Other mods and play stats</summary>
+
+- With CeilingLurkers installed, its monsters leave wrapped (and just-freed) players alone.
+- With Diversity installed, its Walker and Watcher leave wrapped players alone.
+- If you chose to send anonymous play stats, a few new orb weaver counts are sent, and summaries the receiver refused before are sent once more.
+
+</details>
+
+<details>
+<summary>Venom build-up (off by default)</summary>
+
+- New setting `VenomBuildUp`: a bunker spider starts full, and its bite poisons and wraps you. Then its fangs are dry for a while and its bite only hurts, for 30 damage. See also `VenomSpentBiteDamage`, `VenomRefillSeconds` and `VenomStartPercent`.
+
+</details>
+
+<details>
+<summary>Hard mode (off by default)</summary>
+
+- New setting `HardMode`, set by the host: bunker spiders run out of venom, and while one's fangs are dry its bite does 90, the game's own spider damage. It does not change your other settings.
+- In Hard mode a hung victim also dies after 30 seconds, cutting someone down by hand takes 8, a rescued player is safe for only 5, the Tarantula Wolf Spider hunts from 3 PM, and a spider comes for a poisoned player from any distance.
+
+</details>
+
+<details>
+<summary>Tarantula Wolf Spider</summary>
+
+- Shine a torch in its face and it flinches and covers its eyes.
+- Each hit while it is carrying someone loosens its hold.
+- Someone it is holding struggles harder when a crewmate is close.
+- It waits under the ship's railing for its eyes to adjust to the lights before boarding.
+
+</details>
+
+<details>
+<summary>Bob and wild jumping spiders</summary>
+
+- Bob comes running back to the ship when you sound the horn, unless he is riding a head or curled up with cold. Setting: `PetAnswersShipHorn` (on by default).
+- Bob sometimes brings a catch home, or leaves one at his favourite's feet. Setting: `JumpingSpiderBringsCatches` (on by default; off with SellBodiesFixed installed).
+- Bob can be mischievous, and pets, treats and telling him off change how he behaves. Setting: `JumpingSpiderMischief` (on by default).
+- Bob naps on the bunk bed, under the desk in his den, or on top of the cupboard.
+- Bob's friend is a female jumping spider, a little bigger than him, on moons and aboard the ship. Setting: `CompanionJumper` (on by default).
+- Trapdoor spiders can travel underground between lids (`TrapdoorSpiderLids`), can't be scanned while inside, and dig beside the ways you actually walk, in new places each landing (`TrapdoorRouteSpots`, on by default).
+- When the player Bob is with goes through the main entrance or a fire exit, he goes too, both ways, whatever he was up to. Only helping someone in danger, hauling a body up out of a pit or guarding it, the ship's horn or running home to the ship comes first. He stays in with a guarded body even after the rest of the crew has left; sound the horn to call him out, and if the ship takes off he slips out and catches it. If he falls too far behind, he catches up through the door. Setting: `PetFollowsIntoFacility` (on by default).
+- When you point at Bob, he steps to one side and raises a front leg out to your finger, so it no longer crosses his face, and his foot now meets your fingertip.
+- Bob no longer throws his line to someone who is only wading. He waits until your head has been under water for about 3 seconds.
+- Bob no longer leaves you to drown on his line when you go under right beside him.
+- Bob now finds dry ground when you go under in deep water, such as March's ponds, and throws from the bank.
+- If something solid stops Bob from pulling you out of the water, he walks round with his line still out and pulls from another side.
+- When you carry Bob aboard with time left in the day, he goes out again soon after you do, instead of staying in until the next moon. From 6 PM he stays in.
+- Bob no longer opens facility doors while he is sitting on your head.
+- Bob can save you from a death pit: riding your head, he leaps to the ledge and hauls you up on a silk line, then needs a long rest. Carry too much and the line snaps. Settings: `JumpingSpiderSafetyLine` (on by default), `SafetyLineMaxLb`.
+- Bob weaves stronger safety lines with practice: three strands at first, up to five. Pit saves teach him the most.
+- Bob can bring a dead crewmate's body up out of a facility pit on a silk line, and then stays with it. New setting `JumpingSpiderPitHoist` (on by default).
+- Bob no longer gets stuck in the facility when a storm, meteor shower or tornado starts outside. He runs for the ship once he is out.
+- Bob comes down off the ship's roof in a meteor shower or tornado, and stays off it until it has passed.
+- Bob no longer freezes on his way back with something for his den when there is no way to walk home. He leaps back to ground he can walk home from.
+- While Bob rides on your head, he may put a leg across your view, hold his legs there or drum on your helmet. Look quickly left and right a few times and he moves them. He stops as soon as a monster comes close.
+- Bob watches the ship's radar while the crew is out, and takes it hard when a crewmate dies on screen. Setting: `PetWatchesRadar` (on by default).
+- Bob chases torch and laser pointer spots: stand still near him and move the spot about, and he stalks it and pounces. Setting: `PetChasesLight` (on by default).
+- Indoors, Bob stops and stares toward a monster nobody has in view yet, and gets low if it is close. Setting: `PetListens` (on by default).
+- On snowy moons Bob shivers, huddles and climbs onto your shoulders. In the rain he stops for a drink from a droplet. Setting: `JumpingSpiderWeatherMoods` (on by default).
+- Bob's friend keeps close to him but has a mind of her own. While he potters about she wanders off for a bit, and when she follows him somewhere she leaps the gaps herself. If she is killed, another turns up on the next moon.
+- Bob now goes for a tarantula's front legs when he fights it.
+- While Bob sits on your head you can now pet him: press P (you can rebind it in the controls settings).
+- Bob learns faster from what you do, and what happens to you, while he is riding on your head. Setting: `PetRidingLearnRate` (2 by default).
+- The feelers (palps) of Bob and the other jumping spiders stay full size while they ride a head. Only the player being ridden has them hidden, so they stay out of the view.
+- Jumping spiders no longer hop on to a player who is down and crawling (with Injury Overhaul), and get off if the player they are riding goes down.
+- When Bob stays on a crawling player to keep a web spider away from them, he now sits on their back instead of their head, with his abdomen held level.
+- Bob now sees the Tarantula Wolf Spider as a danger while he carries a hurt player: he waits for it to go or leaps around it.
+- Bob no longer throws his net at coil-heads. Only players can hold them back.
+- An orb weaver that Bob has warded off once goes back to hunting the rest of the crew, instead of resting for as long as he is near.
+- If Bob can't get through a door he follows you to, he stays where he is and tries again, instead of losing track of whether he is inside.
+- If the player Bob rides is wrapped or goes down inside the facility, he hops off beside them instead of ending up outside. He then keeps with the crew.
+- Bob's silk line no longer stays on your screen when he is called away while pulling someone out of the water.
+- When the ship leaves, Bob hops or walks back to his corner instead of being there in an instant.
+- Bob now notices who runs into the ship while he is aboard.
+- When one player is too weak to have Bob's first aid taken off, you are no longer refused for the next player as well.
+
+</details>
+
+<details>
+<summary>Fixes</summary>
+
+**Spider fixes**
+
+- The mod's spiders (tarantula, trapdoor, orb weaver, ogre-faced, jumping spiders and Bob) now shake while a zap gun or stun grenade has them stunned, like the bunker spider does.
+- The trapdoor spider's lids now avoid ground that drops away under them, which left a gap that gave the burrow away.
+- Trapdoor and tarantula burrows, and the trapdoor spider's extra lids, are kept 25 m or more apart, so you no longer find several in one glance. A moon with little room gets fewer.
+- A bunker spider carrying a player no longer gets stuck at a small step, or on the way to the wall it wants to hang them on.
+- A stunned bunker spider now stays put until the stun wears off, and no longer grabs a venomed player from several metres away.
+- Spiders that wait see-through keep fading properly after you leave a round and start another.
+- At night, a torch in the Tarantula Wolf Spider's eyes now makes it let go of a player it is carrying aboard the ship too, and its eyes shine in torchlight.
+- A dead Tarantula Wolf Spider no longer ends up on top of a rock or ledge above it.
+- Hitting or stunning the ogre-faced spider while it climbs back up now stops its net from catching anyone.
+- The ogre-faced spider now gives a warning before it drops: a quiet creak, and its net shivers.
+- The ogre-faced spider's net comes off when another spider grabs or wraps the player in it, and a player who leaves while netted can be netted again when they come back.
+- Teammates now always see the prompt to tear the ogre-faced spider's net off someone.
+- Orb weaver webs are no longer missing when you land on the same moon with the same layout twice in a row.
+- A bunker spider no longer stands for ever holding the body of a player who died some other way while it was chasing them.
+- Orb weavers and stalking spiders no longer grab a player another spider is already wrestling with.
+- A stalking spider no longer pulls at or grabs someone sitting in a Company Cruiser.
+- A player killed by something else while wrapped, then revived mid-round by another mod, can move and look again.
+
+**Smoother movement**
+
+- Bunker and tree spiders no longer flicker between see-through and solid. One killed upside down rolls over as it falls, a broken web line goes slack and drops, and a wrapped body eases into and out of its spin.
+- Tarantula Wolf Spider: it slides to a stop when it rears up from a run, strikes with its front legs as it bites, draws its victim to its mouth, jerks when hit and sags when stunned. A leap that is cut short comes down over a moment, and it sinks to the ground when it dies.
+- Trapdoor spider: smoother legs and lid when it drags you under, is hit or dies, and its legs hold you properly when it catches you from far out.
+- Orb weaver: its body and legs no longer snap between poses. It curls up when it is hit and grips its silk line as it climbs and drops.
+- Orb weaver: stunned or knocked off its web, it now drops on its line, lands on its belly and draws its legs up round itself, instead of floating with all its feet pulled to one point.
+- Orb weaver webs now have silk-wrapped bundles of different sizes hanging in and around them. Just for looks.
+- Ogre-faced spider: it speeds up and slows down as it crawls, faces the way it is going, and reacts when hit or stunned. Its net fades or tears apart instead of vanishing.
+- Jumping spiders: smoother turns and leaps off a wall. They flinch when hit, draw their legs in when stunned, roll over when they die, and Bob uses his front feet when he gives first aid. Prey that falls from their jaws drops to the ground.
+
+**Bestiary**
+
+- The spiders' bestiary entries now hint at how to deal with them instead of telling you.
+
+**Other fixes**
+
+- A player who is teleported away from a spider's tug of war is now free.
+- The antidote now also works if the spider that bit you has died, and that spider's venom no longer ends your cocoon a few seconds after you are wrapped.
+- A wrapped player whose death the game refuses now always gets their camera back and is freed.
+- A player just freed from a cocoon can hold a coil-head still by looking at it, even while monsters still ignore them.
+- Error lines in the log now start with a code such as `[HTD-E019]`. If you chose to send anonymous play stats, that code is sent too, and so is the place in the mod's code and the type of any error the mod caught by itself. The error text is never sent.
+
+**Testing keys**
+
+- With `EnableDebugSpawnKey` on, Numpad0 makes Bob, the named jumping spider, hop on to your head, and off again. Setting: `DebugBobRideKey`.
+
+</details>
+
+</details>
+
 ## 1.24.0
 
 - **Bob** follows you into the facility, pulls drowning players out of the water, and learns by watching you.

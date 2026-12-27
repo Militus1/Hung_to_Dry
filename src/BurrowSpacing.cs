@@ -5,15 +5,16 @@ namespace SpiderCocoon
 {
     // One spacing rule for every outdoor burrow: the old trapdoor spider (a bunker spider), the tarantula and the real
     // trapdoor spider. A new burrow keeps BurrowMinDistanceMeters from all the others; when no spot can, the roomiest one
-    // that is still Floor metres away is used.
+    // that is still Floor metres away is used. Floor is wide so that two lids are not seen together (Militus, 26 Dec 2026);
+    // a moon with too little room gets fewer lids or burrows.
     internal static class BurrowSpacing
     {
-        internal const float Floor = 8f;
+        internal const float Floor = 25f;
         internal static float Wanted { get { return Mathf.Max(Floor, Plugin.BurrowMinDistanceMeters.Value); } }
 
         // Flat distance from this point to the nearest burrow (dug or being walked to) of any spider but `self`.
         // `extra`: spots taken a moment ago by spiders that are not in the lists yet.
-        internal static float Nearest(Vector3 p, SandSpiderAI self = null, List<Vector3> extra = null)
+        internal static float Nearest(Vector3 p, SandSpiderAI self = null, List<Vector3> extra = null, TrapdoorSpiderAI skip = null)
         {
             float best = float.MaxValue;
             foreach (Trapdoor.TD td in Trapdoor.AllStates())
@@ -25,7 +26,7 @@ namespace SpiderCocoon
             foreach (TarantulaAI a in TarantulaAI.All.Values)
                 if (a != null) best = Mathf.Min(best, Flat(a.Home, p));
             foreach (TrapdoorSpiderAI a in TrapdoorSpiderAI.All.Values)
-                if (a != null) best = Mathf.Min(best, Flat(a.Home, p));
+                if (a != null && a != skip) best = Mathf.Min(best, a.NearestLid(p));
             if (extra != null)
                 foreach (Vector3 v in extra) best = Mathf.Min(best, Flat(v, p));
             return best;

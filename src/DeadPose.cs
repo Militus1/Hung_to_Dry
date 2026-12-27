@@ -16,12 +16,14 @@ namespace SpiderCocoon
 {
     internal static class DeadPose
     {
+        private const float RollSeconds = 0.4f;
         private const float Gravity = 14f, BodyRest = 0.55f, BodyMin = 0.45f, Window = 8f, HintOut = 1.0f, HintUp = 1.0f;
 
         private sealed class St
         {
             public float Since, FallV;
-            public bool Landed, Done;
+            public bool Landed, Done, Rolling;
+            public Quaternion From, To, Rot;
             public Transform Abdomen;
             public List<TwoBoneIKConstraint> IKs;
             public List<Rig> Rigs;
@@ -38,6 +40,15 @@ namespace SpiderCocoon
             {
                 st = new St { Since = Time.time };
                 All[id] = st;
+                // Killed upside down or head down on a trunk: the game has just stood it upright in one frame. Put the roll back
+                // and turn it over as it falls. Each game does this itself.
+                Quaternion rolled;
+                if (Ceiling.RolledJustNow(s, out rolled))
+                {
+                    st.Rolling = true; st.From = st.Rot = rolled;
+                    st.To = s.meshContainer.rotation;
+                    s.meshContainer.rotation = rolled;
+                }
             }
             if (st.Done) return;
             float age = Time.time - st.Since;
@@ -50,6 +61,17 @@ namespace SpiderCocoon
                 st.Rigs = new List<Rig>(m.GetComponentsInChildren<Rig>(true));
                 foreach (Transform t in m.GetComponentsInChildren<Transform>(true))
                     if (t.name == "Abdomen") st.Abdomen = t;
+            }
+
+            // The roll: about the point 1 m above the model's feet, as the climb turns it (Ceiling.ApplyRoll). The game stands a
+            // dead spider upright again every frame, so the turn is set afresh each time from our own record.
+            if (st.Rolling)
+            {
+                Quaternion r = Quaternion.Slerp(st.From, st.To, Mathf.SmoothStep(0f, 1f, age / RollSeconds));
+                m.position += st.Rot * Vector3.up - r * Vector3.up;
+                m.rotation = r;
+                st.Rot = r;
+                if (age >= RollSeconds) st.Rolling = false;
             }
 
             // 1. the body: fall to its rest height over the floor under it, never sit lower than BodyMin

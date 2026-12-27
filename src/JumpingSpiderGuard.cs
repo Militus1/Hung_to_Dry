@@ -1,7 +1,8 @@
 // The named jumper guarding the body of the crew member it was riding, when they die inside the facility. It hops off and stays by the
 // body until someone takes it out. With nobody else in the facility it drags the body slowly toward the main entrance; when someone
 // comes in (or it gets the body there) it lets go and hides, on the ceiling or in a corner, and leaps on to whoever picks the body up,
-// riding out with them. It hisses now and then so it can be found. The ship lever asks twice while it is still in there.
+// riding out with them. It hisses now and then so it can be found. He stays in with the body when the crew leaves;
+// the ship's horn calls him out, and at takeoff he slips out and catches the ship.
 // If the rider is brought back to life (a revive mod), it leaps back on to them.
 // The host decides. The mood message carries whose body it is, whether it is dragging or hiding, and the hiss count, so every game
 // drags its own copy of the body from its own drawn spider.
@@ -22,6 +23,10 @@ namespace SpiderCocoon
         internal static float DragPull = 12f, DragFastest = 5f;      // how hard the body follows the fangs (each game)
         private const float InsideBelow = -100f;                     // facility interiors are far below this height
         private const byte GuardDragging = 1, GuardHiding = 2;
+        // THE SWITCH for "a guarding (or hauling) Bob slips out and catches the ship at takeoff". Not yet decided by Militus.
+        // false = takeoff as before: the lever warns, and he is left behind. (The CHANGELOG, SETTINGS and
+        // PetFollowsIntoFacility texts describe the true case.) The host's build decides.
+        internal const bool GuardCatchesShip = true;
         private const int BodyPart = 5;                              // the body part it watches, measures from and drags by
 
         private PlayerControllerB rodeInside;                        // host: the rider it is on inside the facility
@@ -37,11 +42,16 @@ namespace SpiderCocoon
         private bool GuardIsDragging { get { return (guardFlags & GuardDragging) != 0; } }
         private bool GuardIsHiding { get { return (guardFlags & GuardHiding) != 0; } }
 
-        // the named one is inside the facility (riding there, guarding a body, or on foot): the ship lever asks first
+        // the named one would be left in the facility (riding there, or on foot without a body): the ship lever asks first
         internal static bool PetStillInside()
         {
             foreach (JumpingSpiderAI a in All.Values)
-                if (a != null && !a.isEnemyDead && SpiderPet.Is(a) && (a.Guarding || a.InFacilityOnFoot || (a.mood == Mood.Latch && a.victim != null && a.victim.isInsideFactory))) return true;
+            {
+                if (a == null || a.isEnemyDead || !SpiderPet.Is(a)) continue;
+                bool leftGuarding = a.Guarding && !GuardCatchesShip;
+                if (leftGuarding || a.LeftIfShipGoes) return true;
+                if (a.mood == Mood.Latch && a.victim != null && a.victim.isInsideFactory) return true;
+            }
             return false;
         }
 
@@ -85,19 +95,22 @@ namespace SpiderCocoon
             if (guardFor == null || !Net.IsHost) return;       // (a kill is run in every game)
             guardFor = null; guardFlags = 0; hasGoal = false; onWall = false; hopping = false;
             openDoorSpeedMultiplier = doorSpeedBefore;
-            SetEnemyOutside(true);
-            if (leave)
-            {
-                Vector3 to = Ground(MainEntrance(true, riderOutside), 8f);
-                agent.enabled = false; transform.position = to; serverPosition = to; agent.enabled = true; agent.Warp(to);
-                snaps.Clear(); nextMove = 0f; agent.speed = WalkSpeed;
-                SetMood(Mood.Calm); SendMove();
-            }
-            else SendMood();
+            if (leave) SlipOut();
+            else { SetEnemyOutside(true); SendMood(); }
             Plugin.Dbg("Jumping Spider: stops guarding (" + why + ").");
         }
 
-        private static PlayerControllerB Holder(DeadBodyInfo body)
+        // host: out of the facility unseen, to just outside the main entrance
+        private void SlipOut()
+        {
+            SetEnemyOutside(true);
+            Vector3 to = Ground(MainEntrance(true, riderOutside), 8f);
+            agent.enabled = false; transform.position = to; serverPosition = to; agent.enabled = true; agent.Warp(to);
+            snaps.Clear(); nextMove = 0f; agent.speed = WalkSpeed;
+            SetMood(Mood.Calm); SendMove();
+        }
+
+        internal static PlayerControllerB Holder(DeadBodyInfo body)
         {
             GrabbableObject g = body.grabBodyObject;
             return g != null && g.isHeld && g.playerHeldBy != null && !g.playerHeldBy.isPlayerDead ? g.playerHeldBy : null;
@@ -138,6 +151,7 @@ namespace SpiderCocoon
                 if (SpiderGrudge.Against(holder)) GuardHide(at); else GuardPounce(holder, "has the body");     // not on to someone it holds a grudge against
                 return true;
             }
+            if (HoistedStay(body) || HoistLook()) return true;    // a body down a pit is hauled up first (JumpingSpiderPitHoist.cs)
             if (CompanyInside()) companyAt = Time.time;
             if (gaveUp && Vector3.Distance(at, gaveUpAt) > 2f) gaveUp = false;
             bool there = Vector3.Distance(at, MainEntrance(false, Vector3.one * 1e5f)) < EntranceClose;
@@ -196,14 +210,21 @@ namespace SpiderCocoon
                 {
                     NavMeshHit h;
                     if (!NavMesh.SamplePosition(near + Quaternion.Euler(0f, k * 22.5f, 0f) * Vector3.forward * r, out h, 1.5f, NavMesh.AllAreas) || Mathf.Abs(h.position.y - near.y) > 2f) continue;
-                    int walls = 0;
-                    for (int w = 0; w < 8; w++)
-                        if (Physics.Raycast(h.position + Vector3.up * 0.5f, Quaternion.Euler(0f, w * 45f, 0f) * Vector3.forward, 1.4f, mask, QueryTriggerInteraction.Ignore)) walls++;
+                    int walls = WallsAround(h.position, mask);
                     float score = walls - 0.1f * r;
                     if (walls < 3 || score <= best || !NavMesh.CalculatePath(transform.position, h.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
                     best = score; spot = h.position;
                 }
             return best > 0f;
+        }
+
+        // how many of the eight directions from this floor spot have something close
+        private static int WallsAround(Vector3 floor, int mask)
+        {
+            int walls = 0;
+            for (int w = 0; w < 8; w++)
+                if (Physics.Raycast(floor + Vector3.up * 0.5f, Quaternion.Euler(0f, w * 45f, 0f) * Vector3.forward, 1.4f, mask, QueryTriggerInteraction.Ignore)) walls++;
+            return walls;
         }
 
         // its rider is alive again: back on to their head, or out of the facility if they are not in it
@@ -275,15 +296,25 @@ namespace SpiderCocoon
             if (body != null && (body.deactivated || Holder(body) != null)) body = null;
             if (body != dragged) LetBodyGo();
             if (body == null) return;
-            if (grip == null) { grip = new GameObject("BodyGrip").transform; grip.SetParent(transform, false); grip.localPosition = new Vector3(0f, 0.3f, 0.8f); }
-            if (dragged == null)
-            {
-                dragged = body;
-                body.SetBodyPartsKinematic(false);
-                grabbedBackBefore = body.canBeGrabbedBackByPlayers; pullBefore = body.speedMultiplier; fastestBefore = body.maxVelocity;
-            }
+            if (grip == null) MakeGrip();
+            if (dragged == null) TakeHold(body);
             body.attachedTo = grip; body.attachedLimb = body.bodyParts[BodyPart]; body.matchPositionExactly = false; body.lerpBeforeMatchingPosition = false;
             body.canBeGrabbedBackByPlayers = true; body.speedMultiplier = DragPull; body.maxVelocity = DragFastest;
+        }
+
+        private void MakeGrip()
+        {
+            grip = new GameObject("BodyGrip").transform;
+            grip.SetParent(transform, false);
+            grip.localPosition = new Vector3(0f, 0.3f, 0.8f);
+        }
+
+        // remember how the body was, for LetBodyGo
+        private void TakeHold(DeadBodyInfo body)
+        {
+            dragged = body;
+            body.SetBodyPartsKinematic(false);
+            grabbedBackBefore = body.canBeGrabbedBackByPlayers; pullBefore = body.speedMultiplier; fastestBefore = body.maxVelocity;
         }
 
         private void LetBodyGo()
@@ -302,16 +333,31 @@ namespace SpiderCocoon
     {
         internal static float AskAgainAfter = 30f;
         private static float warnedAt = -999f;
+        // a press runs LeverAnimation at once and PullLever when the pull animation ends (1.67 s): the warned press must lose both
+        internal static bool Held;
 
         private static bool Prefix(StartMatchLever __instance)
         {
+            Held = false;
             PlayerControllerB me = GameNetworkManager.Instance.localPlayerController;
             StartOfRound s = __instance.playersManager;
             if (me == null || me.isPlayerDead || s == null || !s.shipHasLanded || s.shipIsLeaving) return true;
             if (Time.time - warnedAt < AskAgainAfter || !JumpingSpiderAI.PetStillInside()) return true;
             warnedAt = Time.time;
-            HUDManager.Instance.DisplayTip(SpiderPet.Name + " is still inside the facility", "Pull the lever again to leave without " + SpiderPet.Name + ".", true);
+            Held = true;
+            HUDManager.Instance.DisplayTip("Still in the facility", SpiderPet.Name + " is inside. Pull the lever again to leave without " + SpiderPet.Name + ".", true);   // (a long title wraps over the text)
             Plugin.Dbg("Jumping Spider: the lever was pulled with " + SpiderPet.Name + " still inside; warned.");
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(StartMatchLever), nameof(StartMatchLever.PullLever))]
+    internal static class BobStillInsidePullPatch
+    {
+        private static bool Prefix()
+        {
+            if (!BobStillInsidePatch.Held) return true;
+            BobStillInsidePatch.Held = false;
             return false;
         }
     }

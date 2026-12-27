@@ -33,8 +33,6 @@ namespace SpiderCocoon
         private readonly HashSet<Collider> felt = new HashSet<Collider>();
         private Collider met; private bool newOnly;
 
-        internal bool Recoiling { get { return recoiling; } }
-
         // test read-out: what it thinks of its route
         internal string RouteDump()
         {

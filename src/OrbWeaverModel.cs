@@ -41,6 +41,9 @@ namespace SpiderCocoon
         // how high the highest joint of the legs stands above the ground, in model units (the knees)
         internal static float KneeHeight { get; private set; }
 
+        // the lowest point of the body itself (legs and palps aside), model units above the origin: what rests on the floor
+        internal static float BellyHeight { get; private set; }
+
         internal static bool Ready { get { Load(); return parts != null; } }
 
         private static void Load()
@@ -108,6 +111,9 @@ namespace SpiderCocoon
                     }
                 }
                 int tris = 0; foreach (Part q in list) foreach (List<int> sm in q.Subs) tris += sm.Count / 3;
+                float belly = float.MaxValue;
+                foreach (Part q in list) if (q.Name == "body" || q.Name == "abdomen") foreach (Vector3 v in q.V) belly = Mathf.Min(belly, q.Joint.y + v.y);
+                BellyHeight = belly < float.MaxValue ? belly : 0f;
                 parts = list;
                 Plugin.Log.LogInfo("Orb weaver model: loaded " + list.Count + " parts, " + tris + " triangles, feet " + FeetAcross.ToString("0.00") + " across (skin " + (skinFile ?? "none") + ").");
             }
@@ -134,7 +140,7 @@ namespace SpiderCocoon
                         Texture2D t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = "HungToDry_orbweaver_skin", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
                         if (ModAssets.Exists(path) && ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) skin = t;
                     }
-                    catch (Exception) { }
+                    catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 }
                 // the skin picture carries every colour (a swatch per material), so it replaces the flat colour
                 if (skin != null) { m.SetTexture("_BaseColorMap", skin); m.SetColor("_BaseColor", Color.white); m.color = Color.white; }
@@ -156,7 +162,7 @@ namespace SpiderCocoon
                 cardTex = t;
                 Plugin.Log.LogInfo("Orb weaver model: hair card picture " + cardFile + " loaded (" + t.width + " x " + t.height + ").");
             }
-            catch (Exception e) { Plugin.Log.LogInfo("Orb weaver model: hair card picture failed (" + e.Message + ")."); }
+            catch (Exception e) { Plugin.Log.LogWarning("Orb weaver model: hair card picture failed (" + e.Message + ")."); }
             return cardTex;
         }
 
@@ -164,7 +170,7 @@ namespace SpiderCocoon
         private static void SetupCard(Material m, Look l)
         {
             foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
-                try { if (m.HasProperty(tex)) m.SetTexture(tex, cardTex); } catch (Exception) { }
+                if (m.HasProperty(tex)) m.SetTexture(tex, cardTex);
             m.SetColor("_BaseColor", new Color(l.C.r, l.C.g, l.C.b, 1f));   // its colour times the near-white picture
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.05f);
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
@@ -175,7 +181,7 @@ namespace SpiderCocoon
             if (m.HasProperty("_CullMode")) m.SetFloat("_CullMode", 0f);
             if (m.HasProperty("_CullModeForward")) m.SetFloat("_CullModeForward", 0f);
             try { UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(m); }
-            catch (Exception e) { Plugin.Log.LogInfo("Orb weaver model: hair card material could not be set up (" + e.Message + ")."); }
+            catch (Exception e) { Plugin.Log.LogWarning("Orb weaver model: hair card material could not be set up (" + e.Message + ")."); }
         }
 
         // The whole spider in its rest pose, 'scale' metres per model unit, as a child of 'parent'. The root sits on the ground at the model's origin.
@@ -217,7 +223,7 @@ namespace SpiderCocoon
     // hierarchy, so this is a small IK: every frame the femur, shin and foot are set back to rest, then the toe is moved to its target. The
     // ankle moves by the same step as the toe (the foot keeps its rest angle), femur and shin reach it with a two-bone solve whose knee keeps
     // bending the way it does at rest, and the foot is turned to put its tip exactly on the target. Target = rest toe blended to the strand point.
-    internal sealed class OrbLegs
+    internal sealed partial class OrbLegs
     {
         private sealed class Leg
         {
@@ -263,6 +269,37 @@ namespace SpiderCocoon
             }
         }
 
+        // Shutting round the prey (after Solve, joints at rest): each bone is aimed along the joints OrbHug lays out. 'amount' eases from rest into it.
+        internal void Hug(Vector3 feet, Vector3 back, float size, float close, float amount)
+        {
+            foreach (Leg g in legs)
+            {
+                Quaternion f0 = g.Femur.localRotation, s0 = g.Shin.localRotation, o0 = g.Foot.localRotation;
+                Vector3 knee, ankle, toe;
+                OrbHug.Leg(g.Femur.position, Vector3.Distance(g.Femur.position, g.Shin.position), Vector3.Distance(g.Shin.position, g.Foot.position),
+                    Vector3.Distance(g.Foot.position, g.Foot.TransformPoint(g.End)), feet, back, g.Pair, size, close, out knee, out ankle, out toe);
+                Aim(g.Femur, g.Shin.position, knee); Aim(g.Shin, g.Foot.position, ankle); Aim(g.Foot, g.Foot.TransformPoint(g.End), toe);
+                g.Femur.localRotation = Quaternion.Slerp(f0, g.Femur.localRotation, amount);
+                g.Shin.localRotation = Quaternion.Slerp(s0, g.Shin.localRotation, amount);
+                g.Foot.localRotation = Quaternion.Slerp(o0, g.Foot.localRotation, amount);
+            }
+        }
+
+        private static void Aim(Transform joint, Vector3 end, Vector3 to) { joint.rotation = Quaternion.FromToRotation(end - joint.position, to - joint.position) * joint.rotation; }
+
+        // For the test log: where the joints really ended up, measured from the prey's upright axis.
+        internal string HugReport(Vector3 feet)
+        {
+            float near = 99f; var sb = new System.Text.StringBuilder("[ORBHUG] legs shut; toes (metres out from their middle, above their feet):");
+            foreach (Leg g in legs)
+            {
+                Vector3 toe = g.Foot.TransformPoint(g.End);
+                foreach (Vector3 p in new[] { g.Shin.position, g.Foot.position, toe }) near = Mathf.Min(near, new Vector2(p.x - feet.x, p.z - feet.z).magnitude);
+                sb.Append(" " + g.Pair + (g.Right ? "R " : "L ") + new Vector2(toe.x - feet.x, toe.z - feet.z).magnitude.ToString("0.00") + "/" + (toe.y - feet.y).ToString("0.00") + ";");
+            }
+            return sb.Append(" nearest joint " + near.ToString("0.00") + " m.").ToString();
+        }
+
         // Puts one leg on a toe target (joints must be at rest first): two-bone solve, knee bending as it does at rest, foot turned onto the target.
         private void Reach(Leg g, Vector3 toe)
         {
@@ -290,10 +327,14 @@ namespace SpiderCocoon
             return u < 0.7f ? Mathf.Lerp(1.8f, 0.5f, u / 0.7f) : Mathf.Lerp(0.5f, 1.8f, (u - 0.7f) / 0.3f);
         }
 
+        // How far the body travels in one whole hand-over-hand step, in metres: a hand grips for 0.7 of the step and must stay put on the silk while it
+        // does, sliding 1.8 - 0.5 leg scales past the body. Taken at full size, so the shrink while hiding does not jump the steps.
+        private static float Stride { get { return (1.8f - 0.5f) / 0.7f * OrbWeaverAI.FootSpan / OrbWeaverModel.FeetAcross; } }
+
         // Going down its own silk line head first (after Solve): the front pair go hand over hand down the line (grip, are pulled up past the body as it
         // sinks, reach down for the next hold, the left half a beat behind the right) and the other six tuck in round the line close to the body.
-        // 'line' is a point on the silk (only its x and z are used), 'cross' the level way across the spider.
-        internal void Descend(float time, float amount, Vector3 line, Vector3 cross)
+        // 'line' is where the silk starts on the sheet (the steps are counted from its height), 'cross' the level way across the spider.
+        internal void Descend(float amount, Vector3 line, Vector3 cross)
         {
             if (amount <= 0f) return;
             Vector3 mid = spiderRoot.position;
@@ -303,7 +344,7 @@ namespace SpiderCocoon
                 Vector3 restEnd = g.Foot.TransformPoint(g.End), target;
                 if (g.Pair == 1)
                 {
-                    target = new Vector3(line.x, mid.y - HandOverHand(time * 0.9f, g.Right) * scale, line.z);
+                    target = new Vector3(line.x, mid.y - HandOverHand((line.y - mid.y) / Stride, g.Right) * scale, line.z);
                 }
                 else
                 {
@@ -317,8 +358,8 @@ namespace SpiderCocoon
 
         // Climbing back up the silk line (after Solve, which has put every joint back to rest): the two rear legs go hand over hand on the
         // line (grip and be pulled down past the body as it rises, then reach up for the next hold, the left half a beat behind the right), and the six
-        // others clasp the cocoon, or with none tuck in round the line. 'cocoon' is the cocoon's middle (null = climbing empty-handed), 'line' a point on the silk (only its x and z are used), 'cross' the level way across.
-        internal void Climb(float time, float amount, Vector3? cocoon, Vector3 line, Vector3 cross)
+        // others clasp the cocoon, or with none tuck in round the line. 'cocoon' is the cocoon's middle (null = climbing empty-handed), 'line' where the silk starts on the sheet (steps counted from its height), 'cross' the level way across.
+        internal void Climb(float amount, Vector3? cocoon, Vector3 line, Vector3 cross)
         {
             if (amount <= 0f) return;
             Vector3 mid = spiderRoot.position;
@@ -328,7 +369,7 @@ namespace SpiderCocoon
                 Vector3 restEnd = g.Foot.TransformPoint(g.End), target;
                 if (g.Pair == 4)
                 {
-                    target = new Vector3(line.x, mid.y + HandOverHand(time * 1.1f, g.Right) * scale, line.z);
+                    target = new Vector3(line.x, mid.y + HandOverHand((mid.y - line.y) / Stride, g.Right) * scale, line.z);
                 }
                 else
                 {
@@ -338,6 +379,31 @@ namespace SpiderCocoon
                 }
                 Reach(g, Vector3.Lerp(restEnd, target, amount));
             }
+        }
+
+        private Quaternion[] shown, blendFrom;   // every joint as last drawn, and as it was when the pose last changed
+        private int poseMode = -1; private float blendAt, blendSecs;
+
+        // Call last, after every other posing: when 'mode' changes, the legs ease from the pose last drawn into the new one over 'secs'.
+        internal void Blend(int mode, float secs)
+        {
+            if (shown == null) { shown = new Quaternion[legs.Count * 3]; blendFrom = new Quaternion[legs.Count * 3]; }
+            if (mode != poseMode)
+            {
+                if (poseMode >= 0) { Array.Copy(shown, blendFrom, shown.Length); blendAt = Time.time; blendSecs = secs; }
+                poseMode = mode;
+            }
+            float u = blendSecs > 0f ? (Time.time - blendAt) / blendSecs : 1f;
+            for (int i = 0; i < legs.Count; i++)
+            {
+                EaseJoint(legs[i].Femur, i * 3, u); EaseJoint(legs[i].Shin, i * 3 + 1, u); EaseJoint(legs[i].Foot, i * 3 + 2, u);
+            }
+        }
+
+        private void EaseJoint(Transform joint, int k, float u)
+        {
+            if (u < 1f) joint.localRotation = Quaternion.Slerp(blendFrom[k], joint.localRotation, Mathf.SmoothStep(0f, 1f, u));
+            shown[k] = joint.localRotation;
         }
 
         internal bool Any { get { return legs.Count > 0; } }

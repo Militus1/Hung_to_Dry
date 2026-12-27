@@ -55,7 +55,7 @@ namespace SpiderCocoon
                 }
                 else Plugin.Log.LogWarning("[TORNADO] Tornado Watch found, but not its monster push (Creatures.HostTick): trapdoor spiders and the tarantula may be pushed.");
             }
-            catch (Exception e) { active = null; Plugin.Log.LogWarning("[TORNADO] Tornado Watch patch failed: " + e.Message); }
+            catch (Exception e) { active = null; Plugin.Log.LogWarning("[TORNADO] Tornado Watch patch failed: " + e.Message); Problems.Report("Tornado Watch support"); }
         }
 
         private static Func<T> Getter<T>(Type t, string name)
@@ -70,12 +70,12 @@ namespace SpiderCocoon
             get
             {
                 if (!Enabled || active == null) return false;
-                try { return active(); } catch (Exception) { return false; }
+                try { return active(); } catch (Exception swallowed) { CaughtLog.Once(swallowed); return false; }
             }
         }
 
         // Flat distance from the funnel, beyond which its wind is not felt (Core * 5.5).
-        internal static float Reach { get { try { return core() * OuterPerCore; } catch (Exception) { return 0f; } } }
+        internal static float Reach { get { try { return core() * OuterPerCore; } catch (Exception swallowed) { CaughtLog.Once(swallowed); return 0f; } } }
 
         // p is where the tornado is, or soon may be: a shelter there is no shelter.
         internal static bool Unsafe(Vector3 p)
@@ -87,7 +87,7 @@ namespace SpiderCocoon
                 float r = Reach + ShelterMargin;
                 return d.sqrMagnitude < r * r;
             }
-            catch (Exception) { return false; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return false; }
         }
 
         // ---- the spared: every outside creature of ours that must not be moved, stunned or hit by it ----
