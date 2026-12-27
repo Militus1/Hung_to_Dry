@@ -96,7 +96,7 @@ jobs:
           filename: ${{ steps.prepare.outputs.zip }}
           version: ${{ steps.version.outputs.version }}
           display_name: Hung to Dry
-          description: Unzip into your Lethal Company game folder. Needs BepInEx, LethalLib and DawnLib.
+          description: Unzip into your Lethal Company game folder. Needs BepInEx, LethalLib, DawnLib and InputUtils.
           category: main
           archive_existing_version: 'true'
           update_mod_version: 'true'

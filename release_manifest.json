@@ -1,13 +1,13 @@
 {
-  "version": "1.25.0",
+  "version": "1.25.1",
   "approved": true,
   "size_budget_percent": 10,
-  "previous_zip_bytes": 18252941,
+  "previous_zip_bytes": 18561801,
   "previous_files": {
-    "CHANGELOG.md": 67029,
-    "HungToDry.dll": 1936896,
+    "CHANGELOG.md": 82353,
+    "HungToDry.dll": 2230272,
     "LICENSE": 1085,
-    "README.md": 9262,
+    "README.md": 9422,
     "htd_eyes": 12520,
     "htd_jumper": 4297780,
     "htd_medic": 140239,
@@ -307,8 +307,8 @@
       "pin": false
     },
     "HungToDry.dll": {
-      "sha256": "6e590326fafbdcbe15bdda465b175b16f89e2b1c51fb99dee8414f4bb769e455",
-      "max_bytes": 2230272
+      "sha256": "d6519e318b606b9ac059ecb2f8abdc6a9bedfa8f919e27643d8aebdd56952726",
+      "max_bytes": 2230784
     },
     "LICENSE": {
       "pin": false
