@@ -32,7 +32,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.25.1";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.25.2";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -1490,7 +1490,7 @@ namespace SpiderCocoon
                 {
                     CocoonState s = kv.Value;
                     float venomLeft = TarantulaVenom.SecondsLeft(kv.Key);
-                    if ((!s.Hung && venomLeft < 0f) || !Cocoon.IsLocal(s.Player)) continue;
+                    if (s.KillFailed || (!s.Hung && venomLeft < 0f) || !Cocoon.IsLocal(s.Player)) continue;
                     float left = venomLeft >= 0f ? venomLeft : Cocoon.SecondsLeft(s);
                     EnsureStyles();
                     bool urgent = left <= CocoonHud.HeartSeconds;
@@ -1919,6 +1919,7 @@ namespace SpiderCocoon
         public float DropAppliedAt = -100f;
         public bool RegrabActive;    // a go-back-for-the-cocoon routine is already running for this victim
         public bool NoLiveSpider;    // wrapped with no living spider to carry them (venom took hold after the spider died): they just recover
+        public bool KillFailed;       // the kill did not go through: still wrapped and alive, free to struggle out
         public float StruggleProgress; // 0..1, only used on the victim's own game
         public bool MaskTrap;        // wrapped with a haunted mask on: the first cut-down springs a Masked enemy
         public bool MaskSprung;      // that Masked enemy has been spawned
@@ -2665,6 +2666,12 @@ namespace SpiderCocoon
             finally { state.Approaching = false; }
         }
 
+        // A shut door between the spider and the body: no grab through it (it walks round or opens the door first).
+        private static bool DoorInTheWay(SandSpiderAI spider, Vector3 goal)
+        {
+            return BobNet.ShutDoorBetween(spider.transform.position + Vector3.up, goal + Vector3.up, "the grab");
+        }
+
         private static IEnumerator SpiderApproachWalk(CocoonState state)
         {
             SandSpiderAI spider = state.Spider;
@@ -2690,7 +2697,7 @@ namespace SpiderCocoon
                 // Stunned (zap gun, stun grenade): no grab and no steering until it wears off.
                 if (spider.stunNormalizedTimer > 0f) { t += 0.2f; yield return new WaitForSeconds(0.2f); continue; }
                 if (t >= 20f) break; // out of time
-                if (Vector3.Distance(spider.transform.position, goal) < 3.2f) break;   // close enough to grab (the game's own grab range is 3.7 m)
+                if (Vector3.Distance(spider.transform.position, goal) < 3.2f && !DoorInTheWay(spider, goal)) break;   // close enough to grab (the game's own grab range is 3.7 m)
                 if (!toBody)
                 {
                     cannotWalk = SpiderCanWalkTo(spider, goal) ? 0 : cannotWalk + 1;
@@ -2711,7 +2718,7 @@ namespace SpiderCocoon
                 yield return new WaitForSeconds(0.2f);
             }
             SpiderAvoidWeaponPatch.Release(spider);
-            if (spider != null && !spider.isEnemyDead && Vector3.Distance(spider.transform.position, lastGoal) > 3.7f) // the game's own grab range
+            if (spider != null && !spider.isEnemyDead && (Vector3.Distance(spider.transform.position, lastGoal) > 3.7f || DoorInTheWay(spider, lastGoal))) // the game's own grab range
             {
                 GiveUp(spider, victim, "it could not get to them in time");
                 yield break;
@@ -2830,7 +2837,7 @@ namespace SpiderCocoon
                 if (!catchUp && !CrewFollowUp.Hunting(spider))   // hunting a second player: it comes for this one afterwards
                 {
                     if (Plugin.VenomSeconds.Value > 0.5f && spider != null && spider.IsOwner && !spider.isEnemyDead
-                        && Vector3.Distance(spider.transform.position, victim.transform.position) > 3.5f)
+                        && (Vector3.Distance(spider.transform.position, victim.transform.position) > 3.5f || DoorInTheWay(spider, victim.transform.position)))
                         CocoonRunner.Run(SpiderApproach(state));
                     else
                         MakeSpiderGrab(spider, victim);
@@ -3101,14 +3108,18 @@ namespace SpiderCocoon
 
         // Logging only (23 Dec 2026: a player's stats showed "Cocoon.Kill NullReferenceException"). The game's kill call has a method
         // of its own, never inlined, so the stats name it apart from Kill's own lines, and the player's log shows where it was thrown.
-        // It does not rethrow: if they are still alive, Kill goes on to give them their camera back and free them.
+        // It does not rethrow: a call that left them alive (threw, or was refused) gets one more try; if they are still
+        // alive after that, the caller deals with it.
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static void RunKillPlayer(PlayerControllerB p, bool spawnBody, CauseOfDeath cause, int maskTypeId)
         {
-            try { p.KillPlayer(Vector3.zero, spawnBody, cause, maskTypeId); }
-            catch (Exception e)
+            for (int attempt = 1; attempt <= 2 && !p.isPlayerDead; attempt++)
             {
-                Plugin.Log.LogError("[HTD-E024] KillPlayer threw, isPlayerDead=" + p.isPlayerDead + ": " + e);
+                try { p.KillPlayer(Vector3.zero, spawnBody, cause, maskTypeId); }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError("[HTD-E024] KillPlayer threw (try " + attempt + " of 2), isPlayerDead=" + p.isPlayerDead + ": " + e);
+                }
             }
         }
 
@@ -3132,6 +3143,8 @@ namespace SpiderCocoon
             // hanging stand-in is removed and the player's body is moved to where it hung, so the real corpse
             // appears there.
             bool normalBody = false;
+            DeadBodyInfo swapped = null;
+            Vector3 bodyWas = p.thisPlayerBody.position, rootWas = p.transform.position;
             try
             {
                 DeadBodyInfo standIn = state.StandIn != null ? state.StandIn : p.deadBody;
@@ -3144,13 +3157,23 @@ namespace SpiderCocoon
                     Vector3 hip = standIn.bodyParts[5].transform.position;
                     p.thisPlayerBody.position = hip - Vector3.up * 1.32f;
                     p.transform.position = p.thisPlayerBody.position;
-                    DiscardStandIn(state, standIn);
                     if (p.deadBody == standIn) p.deadBody = null;
+                    swapped = standIn;
                     normalBody = true;
                 }
             }
             catch (Exception e) { Plugin.Log.LogWarning("Could not swap the stand-in for a normal body: " + e.Message); }
             RunKillPlayer(p, normalBody, state.Venom ? CauseOfDeath.Mauling : DeathCause(), maskTypeId);
+            if (swapped != null)
+            {
+                if (p.isPlayerDead) DiscardStandIn(state, swapped);
+                else
+                {
+                    p.deadBody = swapped;
+                    p.thisPlayerBody.position = bodyWas;   // not left under the cocoon: a free-on-the-ground player is not teleported back
+                    p.transform.position = rootWas;
+                }
+            }
             if (p.isPlayerDead && !normalBody) EnsureCorpseGrabbable(state); // does nothing unless this game is the host
 
             // If something blocked the death (Imperium's god mode, the game's "allow death" switch, another mod),
@@ -3158,7 +3181,7 @@ namespace SpiderCocoon
             // Give them their own camera back and free them from the cocoon instead.
             if (!p.isPlayerDead)
             {
-                Plugin.Log.LogWarning("Player " + id + " did not die: the game or another mod (for example Imperium's god mode) blocked it. Freeing them from the cocoon instead.");
+                Plugin.Log.LogWarning("Player " + id + " did not die: the game or another mod (for example Imperium's god mode) blocked it. They can struggle free.");
                 try
                 {
                     StartOfRound sr = StartOfRound.Instance;
@@ -3175,15 +3198,8 @@ namespace SpiderCocoon
                     else Plugin.Log.LogInfo("KillPlayer: no Harmony patches at all (a MonoMod hook, if any, would not show here).");
                 }
                 catch (Exception e) { Plugin.Log.LogWarning("Death diagnostic failed: " + e.Message); }
-                StartOfRound sor = StartOfRound.Instance;
-                if (sor != null && p.gameplayCamera != null)
-                {
-                    sor.SwitchCamera(p.gameplayCamera);
-                    p.ChangeAudioListenerToObject(p.gameplayCamera.gameObject);
-                }
                 Active[id] = state;
-                End(id, true);
-                CocoonNet.RequestRelease(id);
+                HoldForStruggle(id, state, p);
             }
         }
 
@@ -3246,7 +3262,7 @@ namespace SpiderCocoon
         internal static void DormantDeath(int id)
         {
             CocoonState s;
-            if (!Active.TryGetValue(id, out s)) return;
+            if (!Active.TryGetValue(id, out s) || s.KillFailed) return;
             bool mask = s.MaskTrap && !s.MaskSprung;
             DormantMove(id);
             PlayerControllerB p = s.Player;
@@ -3256,34 +3272,36 @@ namespace SpiderCocoon
             StopCamera(s, false);
             p.disableMoveInput = false;
             p.disableLookInput = false;
-            p.KillPlayer(Vector3.zero, false, DeathCause(), s.MaskTypeId);
+            RunKillPlayer(p, false, DeathCause(), s.MaskTypeId);
             if (!p.isPlayerDead) FreeSurvivor(id, s, p);
         }
 
-        // [CAMFIX] The kill was refused (Imperium's god mode, the game's allow-death switch, another mod) but StopCamera already
-        // ran, so the player would stay camera-locked inside a cocoon that now counts as dead. Put it back to the living state
-        // (Dormants -> Active), give them their own camera back and free them, same as Kill() does.
-        private static void FreeSurvivor(int id, CocoonState s, PlayerControllerB p)
+        // [CAMFIX] Both kill tries failed (the game or another mod threw or refused). The cocoon stays, alive, and they mash the
+        // struggle key to get out (TickStruggle); teammates can still cut them down.
+        private static void HoldForStruggle(int id, CocoonState s, PlayerControllerB p)
         {
+            s.KillFailed = true;
             CocoonHud.Fade(0.8f);
-            Plugin.Log.LogWarning("[CAMFIX] Player " + id + " did not die when the time ran out (the game or another mod, for example Imperium's god mode, refused it). Giving the camera back and freeing them.");
-            StartOfRound sor = StartOfRound.Instance;
-            if (sor != null && p.gameplayCamera != null)
-            {
-                sor.SwitchCamera(p.gameplayCamera);
-                p.ChangeAudioListenerToObject(p.gameplayCamera.gameObject);
-            }
-            FreeFromDormant(id, s);
-            CocoonNet.RequestSurvive(id);
+            StartCamera(s);
+            p.disableMoveInput = true;
+            p.disableLookInput = true;
+            CocoonNet.RequestSurvive(id);   // every game must know, or its own timer would count them as dead
         }
 
-        // [CAMFIX] Puts a dormant (counted-as-dead) cocoon back to the living state and frees the player in it.
-        private static void FreeFromDormant(int id, CocoonState s)
+        private static void FreeSurvivor(int id, CocoonState s, PlayerControllerB p)
+        {
+            Plugin.Log.LogWarning("[CAMFIX] Player " + id + " did not die when the time ran out (the game or another mod refused it, or the kill threw). They can struggle free.");
+            BackToLiving(id, s);
+            HoldForStruggle(id, s, p);
+        }
+
+        // [CAMFIX] Puts a dormant (counted-as-dead) cocoon back to the living state, still wrapped.
+        private static void BackToLiving(int id, CocoonState s)
         {
             Dormants.Remove(id);
             s.Dormant = false;
+            s.KillFailed = true;
             Active[id] = s;
-            End(id, true);
         }
 
         // Somebody cut open a dormant cocoon that held a Masked: the cocoon and the body go, the Masked takes their place (set up by MaskTrap).
@@ -3789,7 +3807,7 @@ namespace SpiderCocoon
             PlayerControllerB me = gnm != null ? gnm.localPlayerController : null;
             if (me == null) return;
             CocoonState s;
-            if (!Active.TryGetValue((int)me.playerClientId, out s) || !LyingOnGround(s)) { if (s != null) s.StruggleProgress = 0f; return; }
+            if (!Active.TryGetValue((int)me.playerClientId, out s) || !(LyingOnGround(s) || s.KillFailed)) { if (s != null) s.StruggleProgress = 0f; return; }
             if (me.isTypingChat || me.inTerminalMenu || (me.quickMenuManager != null && me.quickMenuManager.isMenuOpen)) return;
 
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
@@ -3809,13 +3827,14 @@ namespace SpiderCocoon
         }
 
         // [CAMFIX] The victim's game could not kill them (god mode) and says so with its own message, so a normal cut-down can never
-        // land here. Other games put the dormant cocoon back to the living state and free the survivor.
+        // land here. Other games put the dormant cocoon back to the living state; the survivor struggles free.
         internal static void ApplySurvive(int id)
         {
             CocoonState s;
-            if (!Dormants.TryGetValue(id, out s) || Active.ContainsKey(id)) return;
-            Plugin.Log.LogInfo("[CAMFIX] Player " + id + " survived the timer: freeing them from the dormant cocoon.");
-            FreeFromDormant(id, s);
+            if (Active.TryGetValue(id, out s)) { s.KillFailed = true; return; }
+            if (!Dormants.TryGetValue(id, out s)) return;
+            Plugin.Log.LogInfo("[CAMFIX] Player " + id + " survived the timer: their cocoon is a living one again.");
+            BackToLiving(id, s);
         }
 
         // Runs on EVERY player's game when someone finishes cutting a victim down.
@@ -4020,7 +4039,7 @@ namespace SpiderCocoon
                 foreach (KeyValuePair<int, CocoonState> kv in Active)
                 {
                     CocoonState s = kv.Value;
-                    if (!(s.Hung || LyingOnGround(s) || TarantulaVenom.CanPull(kv.Key) || TarantulaVenom.Tugging(kv.Key)) || s.Player == null || s.Player == me) continue;
+                    if (!(s.Hung || LyingOnGround(s) || TarantulaVenom.CanPull(kv.Key) || TarantulaVenom.Tugging(kv.Key) || s.KillFailed) || s.Player == null || s.Player == me) continue;
                     float d;
                     if (s.Buried)
                     {
@@ -4171,7 +4190,7 @@ namespace SpiderCocoon
         {
             CocoonState s;
             if (!Plugin.ShowDeathTimer.Value || !Active.TryGetValue(id, out s) || !s.Hung) return "";
-            return " (" + FormatTime(SecondsLeft(s)) + " left)";
+            return s.KillFailed ? "" : " (" + FormatTime(SecondsLeft(s)) + " left)";
         }
 
         // Forget victims who really died (killed by us, or by anything else).
@@ -9161,8 +9180,8 @@ namespace SpiderCocoon
                     s.agent.speed = 4.25f; s.spiderSpeed = 4.25f;
                     bool arrived = Vector3.Distance(s.transform.position, td.Node) < 0.9f;
                     bool gaveUp = !arrived && Time.time - td.Since > 45f;
-                    if (gaveUp && !td.HasHome && BurrowSpacing.Nearest(s.transform.position, s) < BurrowSpacing.Floor)
-                        td.HasNode = false;   // gave up the walk beside another burrow: pick another spot instead of digging here
+                    if (gaveUp && !td.HasHome && (BurrowSpacing.Nearest(s.transform.position, s) < BurrowSpacing.Floor || !NaturalGround.OpenSky(s.transform.position, out _)))
+                        td.HasNode = false;   // gave up beside another burrow or under a roof: pick another spot instead
                     else if (arrived || gaveUp)
                     {
                         td.M = Mode.Burrowing; td.Since = Time.time;
@@ -9907,6 +9926,7 @@ namespace SpiderCocoon
                         if (BurrowRoutes.On && BurrowRoutes.Blocks(nh.position)) continue;
                         if (pass == 0 && !TarantulaMound.ClearFront(null, nh.position)) { Plugin.Log.LogInfo("Tarantula burrow: the spot at " + nh.position.ToString("F1") + " has nothing clear in front of it; it looks for another."); continue; }
                         string built;
+                        if (!NaturalGround.OpenSky(nh.position, out built)) continue;
                         if (!NaturalGround.At(nh.position, out built))
                         {
                             if (spots == null || !spots.Contains(c)) continue;
@@ -10109,6 +10129,7 @@ namespace SpiderCocoon
                     if (!UnityEngine.AI.NavMesh.SamplePosition(c, out nh, 2f, UnityEngine.AI.NavMesh.AllAreas)) continue;
                     // the tarantula's open mound needs clear ground in front of its mouth: a blocked spot is passed over
                     if (BurrowSpacing.Nearest(nh.position, s) < BurrowSpacing.Floor) continue;   // (the snap to walkable ground can bring it up to 2 m closer)
+                    if (!NaturalGround.OpenSky(nh.position, out _)) continue;
                     if (!TarantulaMound.ClearFront(s, nh.position)) { Plugin.Log.LogInfo("Tarantula burrow: the spot at " + nh.position.ToString("F1") + " has nothing clear in front of it; it looks for another."); continue; }
                     if (!s.SetDestinationToPosition(nh.position, true)) continue;
                     spot = nh.position;
@@ -13155,7 +13176,8 @@ namespace SpiderCocoon
                         float d = Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(sp.x, sp.z));
                         if (d >= best) continue;
                         Vector3 eye = p.gameplayCamera != null ? p.gameplayCamera.transform.position : pp + Vector3.up * 1.6f;
-                        if (Physics.Linecast(eye, sp + Vector3.up * (cs.Height + 1f), 256, QueryTriggerInteraction.Ignore)) continue;
+                        Vector3 perch = sp + Vector3.up * (cs.Height + 1f);
+                        if (Physics.Linecast(eye, perch, 256, QueryTriggerInteraction.Ignore) || BobNet.ShutDoorBetween(eye, perch, "the ceiling drop")) continue;
                         best = d; hit = p;
                     }
                     if (hit == null && cs.Tree && Plugin.TreeStalk.Value)

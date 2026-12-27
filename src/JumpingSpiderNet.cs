@@ -262,15 +262,24 @@ namespace SpiderCocoon
         // mask leaves out; on that layer only a shut door counts (as the ogre-faced spider does it, OgreSpiderAI.ClearTo).
         private static bool ClearBetween(Vector3 from, Vector3 to)
         {
-            if (Physics.Linecast(from, to, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return false;
+            return !Physics.Linecast(from, to, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore) && !ShutDoorBetween(from, to);
+        }
+
+        private static float nextDoorSay;
+
+        // Only the shut-door half of the check, for callers that keep their own wall mask or have none.
+        internal static bool ShutDoorBetween(Vector3 from, Vector3 to, string what = null)
+        {
             Vector3 d = to - from;
             foreach (RaycastHit h in Physics.RaycastAll(from, d.normalized, d.magnitude, 1 << 9, QueryTriggerInteraction.Ignore))
             {
                 DoorLock door = h.collider.GetComponentInParent<DoorLock>();
                 if (door == null && h.collider.transform.parent != null) door = h.collider.transform.parent.GetComponentInChildren<DoorLock>();
-                if (door != null && !door.isDoorOpened) return false;
+                if (door == null || door.isDoorOpened) continue;
+                if (what != null && Time.time >= nextDoorSay) { nextDoorSay = Time.time + 2f; Plugin.Log.LogInfo("[SHUTDOOR] " + what + " stopped by a shut door."); }
+                return true;
             }
-            return true;
+            return false;
         }
 
         // ---- the look: the ogre's own net, flung from the mouth and then draped over the head ----

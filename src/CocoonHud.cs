@@ -154,7 +154,7 @@ namespace SpiderCocoon
             foreach (KeyValuePair<int, CocoonState> kv in Cocoon.ActiveStates)
             {
                 CocoonState s = kv.Value;
-                if (!s.Hung || s.Dormant || !Cocoon.IsLocal(s.Player) || s.Player.isPlayerDead) continue;
+                if (!s.Hung || s.Dormant || s.KillFailed || !Cocoon.IsLocal(s.Player) || s.Player.isPlayerDead) continue;
                 float left = Cocoon.SecondsLeft(s);
                 if (left > 0f && left <= HeartSeconds) Cocoon.VenomHeartbeat(s.Player, 1f - left / HeartSeconds);
                 return;
@@ -219,7 +219,7 @@ namespace SpiderCocoon
                 if (!s.Hung || s.Dormant || s.Player == null || s.Player.isPlayerDead || Cocoon.IsLocal(s.Player)) continue;
                 if (line >= 4) break;
                 float left = Cocoon.SecondsLeft(s);
-                string text = NameOf(kv.Key) + " is wrapped  " + Cocoon.FormatTime(left);
+                string text = NameOf(kv.Key) + " is wrapped" + (s.KillFailed ? "" : "  " + Cocoon.FormatTime(left));
                 Prog p;
                 if (CutOn(kv.Key, out p)) text += "  (being cut free " + p.Pct + "%)";
                 Label(new Rect(0f, timerY + line * 30f * ui, Screen.width, 30f * ui), text, left <= 15f ? Urgent : new Color(1f, 0.85f, 0.6f));

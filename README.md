@@ -20,7 +20,7 @@ On some moons the burrows hold a trapdoor spider instead. It waits under a hinge
 
 ## The orb weaver
 
-In the big rooms inside, a spider sits in the middle of a huge web. Walk into the web and it comes for you, wraps you in silk and hangs you up.
+In the big rooms inside, a spider sits in the middle of a huge web. Walk into the web and it comes for you, wraps you in silk and hangs you up. It also listens: run, walk or talk underneath and it drops on you, so crouch and stay quiet to get past.
 
 ## The ogre-faced spider
 

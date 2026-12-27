@@ -76,7 +76,35 @@ namespace SpiderCocoon
         internal static bool At(Vector3 spot, out string why)
         {
             why = "no ground";
-            return StartOfRound.Instance != null && At(spot, Loose(), out why);
+            return StartOfRound.Instance != null && OpenSky(spot, out why) && At(spot, Loose(), out why);
+        }
+
+        private const float Sky = 200f;       // m: how far up a roof is looked for (Experimentation's is 60 m up)
+        private const float Overhead = 0.8f;  // over the middle: the same headroom the ground test allows
+        private const float BankTop = 3f;     // over the rim: anything lower is a bank beside the burrow, not a roof (a Dine spot)
+        internal static int Roofed;           // spots turned down for a roof, for the burrow log
+
+        // Open sky over the whole burrow (Militus, 27 Dec 2026: burrows under the Experimentation building threaten nobody).
+        // The rays come down from the sky: a roof's collider often faces up only, and a ray from below passes through it.
+        internal static bool OpenSky(Vector3 spot, out string why)
+        {
+            why = null;
+            int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+            for (int k = 0; k < 9; k++)   // the middle, then eight points round the rim
+            {
+                float a = k * Mathf.PI / 4f;
+                Vector3 at = k == 0 ? spot : spot + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Round;
+                foreach (RaycastHit h in Physics.RaycastAll(at + Vector3.up * Sky, Vector3.down, Sky - (k == 0 ? Overhead : BankTop), mask, QueryTriggerInteraction.Ignore))
+                {
+                    Transform root = h.collider.transform.root;
+                    // our own burrows do not count, nor the ship on its way down
+                    if (root.name.StartsWith("HungToDry") || h.collider.transform.IsChildOf(StartOfRound.Instance.elevatorTransform)) continue;
+                    why = "under " + Describe(h.collider);
+                    Roofed++;
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static bool At(Vector3 spot, bool loose, out string why)
