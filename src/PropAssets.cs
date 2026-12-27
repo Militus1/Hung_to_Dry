@@ -16,9 +16,9 @@ namespace SpiderCocoon
             try
             {
                 string file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "htd_props");
-                if (!System.IO.File.Exists(file)) { Plugin.Log.LogWarning("No htd_props file next to the mod: the festive hats, fetch toy, locust and the funnel web's rocks and silk are left out."); return false; }
+                if (!System.IO.File.Exists(file)) { Plugin.Log.LogWarning("No htd_props file next to the mod: the festive hats, fetch toy, locust and the funnel web's rocks and silk are left out."); Problems.Report("hats, fetch toy and other props"); return false; }
                 bundle = AssetBundle.LoadFromFile(file);
-                if (bundle == null) Plugin.Log.LogWarning("htd_props did not load: the festive hats, fetch toy, locust and the funnel web's rocks and silk are left out.");
+                if (bundle == null) { Plugin.Log.LogWarning("htd_props did not load: the festive hats, fetch toy, locust and the funnel web's rocks and silk are left out."); Problems.Report("hats, fetch toy and other props"); }
             }
             catch (Exception e) { Plugin.Log.LogWarning("htd_props could not be read (" + e.Message + ")."); }
             return bundle != null;

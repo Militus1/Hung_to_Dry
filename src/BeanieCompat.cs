@@ -85,7 +85,7 @@ namespace SpiderCocoon
                 Plugin.Verbose("[BEANIEFIX] An Oiler's fire burned a wrapped player's hidden body: ignored (only the cocoon burns).");
                 return false;
             }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
     }
 
@@ -113,7 +113,7 @@ namespace SpiderCocoon
                 try { me.DamagePlayer(Damage, hasDamageSFX: true, callRPC: true, CauseOfDeath.Burning); }
                 finally { OilerFireBodyPatch.FromCocoon = false; }
             }
-            catch (Exception e) { Plugin.Dbg("Oiler fire at the cocoon failed: " + e.Message); }
+            catch (Exception e) { CaughtLog.Once(e, "Oiler fire at the cocoon failed"); }
         }
     }
 }

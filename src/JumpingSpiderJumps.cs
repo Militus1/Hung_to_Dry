@@ -71,10 +71,10 @@ namespace SpiderCocoon
         // a spot is avoided if any API no-landing zone or our own AvoidLanding test says so (a test that throws counts as "fine")
         private static bool AvoidAt(Vector3 p)
         {
-            if (HungToDry.HungToDryAPI.Jumper.NoLanding(p)) return true;
+            if (CompanyNav.Barred(p) || HungToDry.HungToDryAPI.Jumper.NoLanding(p)) return true;
             if (AvoidLanding == null) return false;
             try { return AvoidLanding(p); }
-            catch (Exception) { return false; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return false; }
         }
 
         // Host: start (or replace) a queue. False if it cannot start now (not the host, dead, aboard the ship, busy with something that is

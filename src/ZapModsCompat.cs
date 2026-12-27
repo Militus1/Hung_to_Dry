@@ -41,7 +41,7 @@ namespace SpiderCocoon
                     else Plugin.Log.LogWarning("Ship Turret found, but not its target list: its roof stunner may still zap jumping spiders.");
                 }
             }
-            catch (Exception e) { Plugin.Log.LogWarning("Ship Turret patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("Ship Turret patch failed: " + e.Message); Problems.Report("Ship Turret support"); }
             try
             {
                 Assembly a = Asm(DroneGuid);
@@ -53,14 +53,16 @@ namespace SpiderCocoon
                     if (resolve != null && fromHit != null && resolve.ReturnType == typeof(IShockableWithGun) && fromHit.ReturnType == typeof(IShockableWithGun))
                     {
                         HarmonyMethod post = new HarmonyMethod(typeof(ZapModsCompat), nameof(ShockablePostfix));
-                        harmony.Patch(resolve, postfix: post);
-                        harmony.Patch(fromHit, postfix: post);
-                        Plugin.Log.LogInfo("Utility Drone found: its zap gun leaves out the spiders our settings spare.");
+                        if (SafeStart.Group("Utility Drone zap gun", ref PatchGroup.DroneZap, () =>
+                        {
+                            harmony.Patch(resolve, postfix: post);
+                            harmony.Patch(fromHit, postfix: post);
+                        })) Plugin.Log.LogInfo("Utility Drone found: its zap gun leaves out the spiders our settings spare.");
                     }
                     else Plugin.Log.LogWarning("Utility Drone found, but not its zap gun targeting: the drone may still zap jumping spiders.");
                 }
             }
-            catch (Exception e) { Plugin.Log.LogWarning("Utility Drone patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("Utility Drone patch failed: " + e.Message); Problems.Report("Utility Drone support"); }
         }
 
         private static Assembly Asm(string guid)
@@ -82,6 +84,7 @@ namespace SpiderCocoon
 
         private static void ShockablePostfix(ref IShockableWithGun __result)
         {
+            if (!PatchGroup.DroneZap) return;
             try
             {
                 if (__result == null) return;
@@ -89,7 +92,7 @@ namespace SpiderCocoon
                 EnemyAI e = d != null ? d.mainScript : (__result as Component)?.GetComponentInParent<EnemyAI>();
                 if (e != null && Spared(e)) __result = null;
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         internal static bool Spared(EnemyAI e)

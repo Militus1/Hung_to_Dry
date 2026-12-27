@@ -20,11 +20,13 @@ namespace SpiderCocoon
         private const string SellBodiesGuid = "Entity378.sellbodies";
         private const float BodyAfter = 3f;          // seconds after the kill (the death animation plays first)
 
-        internal static ConfigEntry<bool> On;
+        internal static ConfigEntry<bool> On, BringCatches;
         internal static void Bind(ConfigFile c)
         {
             On = c.BindDoc("Jumping", "PreyBodies", true,
                 "Once the crew has a stowaway jumping spider, the snare fleas, tulip snakes and manticoils they kill leave a small body that can be carried (worth nothing). Hold one and press E on the spider aboard the ship to give it to them: they pounce on it, pick it up and eat it, and it counts toward who their favourite is. If they are not hungry they wrap it in silk and store it by their spot for later instead. With SellBodiesFixed installed, its bodies are used instead, so its settings decide what they sell for; a kind switched off there leaves this mod's worthless body. Only the host's setting matters.");
+            BringCatches = c.BindDoc("Jumping", "JumpingSpiderBringsCatches", true,
+                "Now and then the named jumping spider keeps a catch instead of eating it on the spot: it carries it home to save for later, or leaves it at its favourite's feet. Needs PreyBodies, and does nothing with SellBodiesFixed installed. Only the host's setting matters.");
         }
 
         // host: the crew's spider's appetite, kept while it is aboard and while it is out (0 = full, 100 = starving; -1 = not known yet)
@@ -37,8 +39,8 @@ namespace SpiderCocoon
         // host, every frame: out, the creature's own appetite is the one; aboard, it grows at the same rate
         internal static void AppetiteTick()
         {
-            JumpingSpiderAI out_ = SpiderPet.Roamer;
-            if (out_ != null) { if (out_.Appetite >= 0f) appetite = out_.Appetite; }
+            JumpingSpiderAI roamer = SpiderPet.Roamer;
+            if (roamer != null) { if (roamer.Appetite >= 0f) appetite = roamer.Appetite; }
             else appetite = Mathf.Min(100f, Appetite + Time.deltaTime * Plugin.JumpingSpiderHungerPerMinute.Value / 60f);
         }
         private static readonly HashSet<EnemyAI> spared = new HashSet<EnemyAI>();   // host: our own spider's catches leave no body
@@ -69,6 +71,37 @@ namespace SpiderCocoon
 
         internal static void OurCatch(EnemyAI e) { if (e != null) spared.Add(e); }
         internal static void NewMoon() { spared.Clear(); dead.Clear(); }
+
+        // ---- the named spider's own kept catches (JumpingSpiderCatch.cs) ----
+        internal static bool OwnBody(GrabbableObject g) { return g != null && g.GetComponent<PreyBody>() != null; }
+
+        // not with SellBodiesFixed: it leaves a priced body of its own on a kill, and there must never be two
+        internal static bool CanKeep(EnemyAI e)
+        {
+            return e != null && e.enemyType != null && items.ContainsKey(e.enemyType.enemyName) && On != null && On.Value && BringCatches.Value
+                && Plugin.JumpingSpiderStowaway.Value && !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(SellBodiesGuid);
+        }
+
+        // host: the body of its own catch, in place of the corpse (null if it could not be made)
+        internal static GrabbableObject CatchBody(EnemyAI e, Vector3 at)
+        {
+            Item item;
+            if (e == null || e.enemyType == null || !items.TryGetValue(e.enemyType.enemyName, out item)) return null;
+            try { return Leave(e, item, at); }
+            catch (Exception x) { Plugin.Log.LogWarning("[HTD-CATCH] no body was made (" + x.Message + ")"); return null; }
+        }
+
+        private static GrabbableObject Leave(EnemyAI e, Item item, Vector3 at)
+        {
+            StartOfRound s = StartOfRound.Instance;
+            bool aboard = s.shipBounds != null && s.shipBounds.bounds.Contains(at);
+            Transform under = aboard ? s.elevatorTransform : RoundManager.Instance.spawnedScrapContainer;
+            if (under == null) under = s.propsContainer;
+            GameObject g = UnityEngine.Object.Instantiate(item.spawnPrefab, at, Quaternion.Euler(0f, e.transform.eulerAngles.y, 0f), under);
+            g.GetComponent<NetworkObject>().Spawn();
+            if (e.NetworkObject != null && e.NetworkObject.IsSpawned) e.NetworkObject.Despawn();   // the body replaces the corpse
+            return g.GetComponent<GrabbableObject>();
+        }
 
         // ---- the items (every game; only called when LethalLib is loaded) ----
         internal static void Register()
@@ -215,12 +248,7 @@ namespace SpiderCocoon
             if (e == null || s == null || s.inShipPhase || spared.Contains(e)) yield break;
             try
             {
-                bool aboard = s.shipBounds != null && s.shipBounds.bounds.Contains(e.transform.position);
-                Transform under = aboard ? s.elevatorTransform : RoundManager.Instance.spawnedScrapContainer;
-                if (under == null) under = s.propsContainer;
-                GameObject g = UnityEngine.Object.Instantiate(item.spawnPrefab, e.transform.position + Vector3.up * 0.5f, Quaternion.Euler(0f, e.transform.eulerAngles.y, 0f), under);
-                g.GetComponent<NetworkObject>().Spawn();
-                if (e.NetworkObject != null && e.NetworkObject.IsSpawned) e.NetworkObject.Despawn();   // the body replaces the corpse
+                Leave(e, item, e.transform.position + Vector3.up * 0.5f);
                 Plugin.Dbg("Jumping Spider gift: a " + item.itemName + " is left where it died.");
             }
             catch (Exception x) { Plugin.Log.LogWarning("Jumping Spider gift: no body was left (" + x.Message + ")"); }
@@ -402,7 +430,12 @@ namespace SpiderCocoon
             }
         }
 
-        private static int Lod(string name) { return name.Contains("LOD2") ? 2 : name.Contains("LOD1") ? 1 : 0; }
+        private static int Lod(string name)
+        {
+            if (name.Contains("LOD2")) return 2;
+            if (name.Contains("LOD1")) return 1;
+            return 0;
+        }
 
         // one mesh from the enemy prefab's renderers: fleas and manticoils on their backs, lowest point at the item's origin, at SellBodiesFixed's sizes
         private static KeyValuePair<Mesh, Material[]> Bake(string kind)
@@ -519,8 +552,29 @@ namespace SpiderCocoon
             return home + Quaternion.Euler(0f, StoreSpots[k].x, 0f) * d * StoreSpots[k].y;
         }
 
-        // host: the first place with room for a bundle: nothing stored there, nothing standing in it, no wall between it and the room
         private static Vector3 FreeStorePoint()
+        {
+            Vector3 at;
+            if (!TryStorePoint(out at)) Plugin.Dbg("Jumping Spider gift: no free store place, it uses the first.");
+            return at;
+        }
+
+        internal static bool StoreRoom() { Vector3 at; return Ship != null && TryStorePoint(out at); }
+
+        // host: what it carries goes down: its own catch into the store, anything else at 'at'
+        private static void PutCarried(Vector3 at)
+        {
+            GrabbableObject g = SpiderFetch.Item;
+            if (!SpiderGift.OwnBody(g)) { SpiderFetch.DropHere(at); return; }
+            Vector3 store;
+            TryStorePoint(out store);
+            SpiderFetch.SetDown(store);
+            Plugin.Dbg("[HTD-CATCH] the catch is put by.");
+        }
+
+        // host: the first place with room for a bundle: nothing stored there, nothing standing in it, no wall between it and the room
+        // (false: none, and 'free' is the first place)
+        private static bool TryStorePoint(out Vector3 free)
         {
             int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
             Vector3 mid = StartOfRound.Instance.middleOfShipNode.position;
@@ -534,11 +588,11 @@ namespace SpiderCocoon
                 foreach (Vector3 t in taken) if (new Vector2(t.x - at.x, t.z - at.z).magnitude < BundleRoom) full = true;
                 if (full || Physics.CheckSphere(at + Vector3.up * 0.4f, 0.34f, mask, QueryTriggerInteraction.Ignore)
                     || Physics.Linecast(new Vector3(mid.x, at.y + 0.4f, mid.z), at + Vector3.up * 0.4f, mask, QueryTriggerInteraction.Ignore)) continue;
-                Plugin.Dbg("Jumping Spider gift: store place " + k + ".");
-                return at;
+                free = at;
+                return true;
             }
-            Plugin.Dbg("Jumping Spider gift: no free store place, it uses the first.");
-            return FloorAt(StorePoint(0));
+            free = FloorAt(StorePoint(0));
+            return false;
         }
 
         // every game: it has this one and is about to store it (such a meal's first stand is the shorter, wrapping one;
@@ -596,8 +650,8 @@ namespace SpiderCocoon
             {
                 Vector3 store = mealStore = FreeStorePoint(), to = store - spot; to.y = 0f;
                 to = to.sqrMagnitude > 0.01f ? to.normalized : toward;
-                Vector3 by_ = FloorAt(store - to * 0.35f);
-                way = new[] { from, spot, facing, by_, by_ + to * 0.01f, corner };
+                Vector3 beside = FloorAt(store - to * 0.35f);
+                way = new[] { from, spot, facing, beside, beside + to * 0.01f, corner };
                 legArcs = new[] { 0.35f, -WrapSeconds, 0f, -joy, 0f };
             }
             else

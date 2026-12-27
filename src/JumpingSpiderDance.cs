@@ -167,7 +167,7 @@ namespace SpiderCocoon
         // another jumping spider in front of it, in sight and not dead: it turns to face it and courts it (a zigzag with the front legs up)
         private bool LookForCourt()
         {
-            if (Time.time < courtReadyAt) return false;
+            if (Time.time < courtReadyAt || LightGameOn) return false;
             Vector3 f = transform.forward; f.y = 0f;
             JumpingSpiderAI best = null; float bd = CourtRange;
             foreach (JumpingSpiderAI o in All.Values)

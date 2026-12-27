@@ -2,7 +2,7 @@
 // do it. It throws a net over a monster that is going for the crew (never a player): the monster is blinded and slowed for a few
 // seconds, then there is a long wait before the next net. It is NOT stunned: a stunned enemy does no touch damage, and two of them
 // should still be dangerous up close (a netted butler turns on the spot stabbing, a netted nutcracker fires blind at whoever touches it).
-// Big monsters shrug it off and the ghost girl is not touched at all.
+// Big monsters shrug it off, and the ghost girl and the coil-head are not netted at all.
 // The host decides who is netted and tells every game; blinding has to run everywhere (the Nutcracker looks for the player on each
 // player's own game). Speed, spin and shots are the enemy's owner's job. Log tag [HTD-NET].
 using System;
@@ -102,7 +102,8 @@ namespace SpiderCocoon
         // ---- who is worth a net (host) ----
         internal static bool ShrugsOff(EnemyAI e)
         {
-            return e is ForestGiantAI || e is RadMechAI || e is SandWormAI || e is GiantKiwiAI || e is DressGirlAI || e is JumpingSpiderAI;
+            // SpringManAI: only the players' eyes hold a coil-head back, a net would slow it (Militus, 24 Dec)
+            return e is ForestGiantAI || e is RadMechAI || e is SandWormAI || e is GiantKiwiAI || e is DressGirlAI || e is JumpingSpiderAI || e is SpringManAI;
         }
 
         private static bool Living(PlayerControllerB p) { return p != null && p.isPlayerControlled && !p.isPlayerDead; }
@@ -383,7 +384,8 @@ namespace SpiderCocoon
                 nextMove = Time.time + 1f;
             }
             BobNet.Throw(this, best);
-            netReady = Time.time + BobNet.Cooldown;
+            netReady = Time.time + BobNet.Cooldown * SpiderManners.NetRest;
+            SpiderManners.Did("net");
             return true;
         }
     }

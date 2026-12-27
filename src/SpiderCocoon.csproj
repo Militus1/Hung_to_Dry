@@ -9,6 +9,7 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- no debug symbols: otherwise the DLL carries the full path of the build folder (and the Windows user name in it) -->
     <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
   </PropertyGroup>
 
   <!-- Thunderstore rule for AI-made mods: the assembly must name the AI used (wiki: llms-and-ai-generated-files) -->

@@ -35,7 +35,7 @@ namespace SpiderCocoon
                 Plugin.Verbose("Spider hazard (" + what + ") on venomed/wrapped player " + __instance.playerClientId + ": ignored (the webbing resists it).");
                 return false;
             }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         // the name of a spider's own damage area within reach, or null

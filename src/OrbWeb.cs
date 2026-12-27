@@ -5,7 +5,8 @@
 //
 // The host works the webs out once (OrbWebs.PlaceAll) and sends them in one named message, so every game draws the same web
 // (OrbWebs.OnWeb), and a joiner gets them when it joins (SendAllTo). Each web is ONE mesh of thin double-sided ribbons made with the
-// game's own cobweb silk material (WebSilk): about 3k triangles, one draw call, switched off beyond ViewMeters.
+// game's own cobweb silk material (WebSilk): about 3k triangles, one draw call, switched off beyond ViewMeters. Silk-wrapped
+// bundles hang in and around it (OrbWebCocoons): two more draw calls (the bundles, their threads).
 // Log tag: [ORBWEB]. Test helpers: OrbWeaverTest.cs.
 using System;
 using System.Collections.Generic;
@@ -42,7 +43,7 @@ namespace SpiderCocoon
             InCatwalkRooms = c.BindDoc("OrbWeaver", "OrbWebInCatwalkRooms", true,
                 "The Facility's only tall rooms are its catwalk and stair rooms, so webs may go there too (only on a clear flat floor, and never through a catwalk or railing). Off = webs only in tall rooms without catwalks.");
             HeightOverWalkway = c.BindDoc("OrbWeaver", "OrbWebHeightOverWalkway", 6f,
-                new BepInEx.Configuration.ConfigDescription("Metres. A web must hang at least this high above the walkways and floors players can stand on beside and under it, catwalks included; a room where it cannot gets none. Higher = fewer rooms. 0 = no limit.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 20f)));
+                new BepInEx.Configuration.ConfigDescription("Metres. A web must hang at least this high above the walkways and floors players can stand on beside and under it, catwalks included; a room where it cannot gets none, unless no room in the facility can: then rooms with 4 m or more are used. Higher = fewer rooms. 0 = no limit.", new BepInEx.Configuration.AcceptableValueRange<float>(0f, 20f)));
             HideSeconds = c.BindDoc("OrbWeaver", "OrbHideSeconds", 10f,
                 new BepInEx.Configuration.ConfigDescription("Seconds the spider hides curled up on the floor after being hit or stunned, before it climbs back.", new BepInEx.Configuration.AcceptableValueRange<float>(2f, 60f)));
             RestSeconds = c.BindDoc("OrbWeaver", "OrbRestSeconds", 12f,
@@ -143,6 +144,8 @@ namespace SpiderCocoon
         internal static readonly Dictionary<int, OrbWeb> All = new Dictionary<int, OrbWeb>();
         private static int levelKey = int.MinValue;
         private static int placedKey = int.MinValue;
+        // the round is over: the same moon and seed next time is a new level, not the level message arriving twice
+        internal static void NewRound() { placedKey = int.MinValue; }
 
         internal static bool Enabled { get { return OrbWeaverSettings.Enabled != null && OrbWeaverSettings.Enabled.Value; } }
 
@@ -179,13 +182,13 @@ namespace SpiderCocoon
                 Send(null);
                 OrbWeaverEntity.SpawnAll(picked);
                 Stats.Placed("orb_web", true, picked.Count);
-                if (picked.Count == 0) Stats.Placed("orb_web", false);
+                if (picked.Count == 0) { Stats.Placed("orb_web", false); if (OrbWeaverSettings.PerInterior.Value > 0) CountWhyNone(); }
                 foreach (OrbWeb w in picked)
                     Plugin.Log.LogInfo("[ORBWEB] web " + w.Id + " placed: hub " + w.Hub.ToString("F1") + ", " + w.Width.ToString("0.0") + " x " + w.Depth.ToString("0.0")
                         + " m flat sheet, " + w.Height.ToString("0.0") + " m over the floor (sheet y " + w.Hub.y.ToString("0.0") + ", floor y " + w.Floor.ToString("0.0") + "), " + w.Triangles + " triangles.");
                 if (picked.Count == 0) Plugin.Log.LogInfo("[ORBWEB] no tall room with room for a web on this moon.");
             }
-            catch (Exception e) { Plugin.Log.LogError("[ORBWEB] placing failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E014] [ORBWEB] placing failed: " + e); }
         }
 
         internal static void Clear()
@@ -196,9 +199,28 @@ namespace SpiderCocoon
         }
 
         // ---------------- picking the rooms
+        // Used only when no room on the landing passes OrbWebHeightOverWalkway: mansion rooms hang 4.3 to 4.8 m over their walkways, so the
+        // 6 m default left mansions with no orb weavers at all (26 Dec, test logs).
+        private const float BackupOverWalkway = 4f;
+
+        // why, for the play stats. Each name is written out: make_receiver.py reads them here, and the script refuses a name it lacks.
+        private static void CountWhyNone()
+        {
+            switch (whyNone)
+            {
+                case "height": Stats.Placed("orb_web_height", false); break;
+                case "fit": Stats.Placed("orb_web_fit", false); break;
+                case "door": Stats.Placed("orb_web_door", false); break;
+                case "ceiling": Stats.Placed("orb_web_ceiling", false); break;
+                default: Stats.Placed("orb_web_nothing", false); break;
+            }
+        }
+
+        private static string whyNone;   // the last check a room got to before the last Pick found none
         private static List<OrbWeb> Pick()
         {
-            List<OrbWeb> cands = new List<OrbWeb>();
+            whyNone = "nothing";
+            List<OrbWeb> cands = new List<OrbWeb>(), lower = new List<OrbWeb>();
             GameObject[] nodes = RoundManager.Instance != null ? RoundManager.Instance.insideAINodes : null;
             if (nodes == null) return cands;
             float minCeil = OrbWeaverSettings.MinCeiling.Value;
@@ -211,7 +233,7 @@ namespace SpiderCocoon
                 if (t == null) continue;
                 tilesSeen++;
                 if (!OrbWeaverSettings.InCatwalkRooms.Value && IsCatwalkRoom(t)) continue;
-                OrbWeb best = null; float bestScore = 0f, roomGap = -1f;
+                OrbWeb best = null, low = null; float bestScore = 0f, lowScore = 0f, roomGap = -1f;
                 string roomNote = null;
                 List<Vector3> walkable = null;
                 foreach (GameObject node in nodes)
@@ -226,14 +248,21 @@ namespace SpiderCocoon
                     if (walkable == null) walkable = OrbWalkway.Points(walk, t.Bounds);
                     float anywhere, gap = OrbWalkway.HeightOver(walkable, w, out anywhere);
                     if (gap > roomGap) { roomGap = gap; roomNote = t.name + " " + OrbWalkway.Metres(gap) + " (" + OrbWalkway.Metres(anywhere) + " over the whole room's highest), hub " + w.Hub.ToString("F1"); }
-                    if (gap < need) continue;
                     float score = w.Width * w.Depth;
-                    if (score > bestScore) { best = w; bestScore = score; }
+                    if (gap >= need) { if (score > bestScore) { best = w; bestScore = score; } }
+                    else if (gap >= BackupOverWalkway && score > lowScore) { low = w; lowScore = score; }
                 }
                 if (best != null) { cands.Add(best); }
                 else if (roomGap >= 0f) tooClose++;
+                if (best == null && low != null) lower.Add(low);
                 if (roomNote != null) gaps.Add(roomNote);
             }
+            if (cands.Count == 0 && lower.Count > 0)
+            {
+                Plugin.Log.LogInfo("[ORBWEB] no room passes the " + need.ToString("0.#") + " m height check: using " + lower.Count + " lower room(s), at least " + BackupOverWalkway.ToString("0.#") + " m over the walkways.");
+                cands = lower;
+            }
+            whyNone = tooClose > 0 ? "height" : noFit > 0 ? "fit" : nearDoor > 0 ? "door" : tooLow > 0 ? "ceiling" : "nothing";
             cands.Sort((a, b) => (b.Width * b.Depth).CompareTo(a.Width * a.Depth));
             List<OrbWeb> picked = new List<OrbWeb>();
             foreach (OrbWeb w in cands)
@@ -381,6 +410,19 @@ namespace SpiderCocoon
             Quad(v, nm, uv, tri, a - outOf, a + outOf, b - outOf, b + outOf, len, side);             // the one standing out of it faces sideways
         }
 
+        // The cocoons' silk threads as their own mesh around the hub (OrbWebCocoons rebuilds it when bundles are hidden).
+        internal static Mesh ThreadMesh(OrbWeb w, List<OrbWebCocoons.Thread> threads)
+        {
+            List<Vector3> v = new List<Vector3>(); List<Vector3> nm = new List<Vector3>(); List<Vector2> uv = new List<Vector2>(); List<int> tri = new List<int>();
+            foreach (OrbWebCocoons.Thread t in threads)   // a ribbon needs a normal that is not along it
+                Strand(v, nm, uv, tri, t.A, t.B, t.Width, Mathf.Abs((t.B - t.A).normalized.y) > 0.7f ? w.Right : w.Normal);
+            for (int i = 0; i < v.Count; i++) v[i] -= w.Hub;
+            Mesh mesh = new Mesh { name = "OrbWebCocoonSilk" };
+            mesh.SetVertices(v); mesh.SetNormals(nm); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         internal static void Build(OrbWeb w)
         {
             bool damp = Damp();
@@ -439,6 +481,12 @@ namespace SpiderCocoon
                 Strand(v, nm, uv, tri, w.Hub, Vector3.Lerp(w.Hub, w.Outline(th), 0.09f), 0.07f, n);
             }
 
+            // silk-wrapped bundles in and around the web (OrbWebCocoons)
+            Mesh cocoon; Material wrap;
+            List<OrbWebCocoons.Bundle> bundles = new List<OrbWebCocoons.Bundle>();
+            List<OrbWebCocoons.Thread> threads = new List<OrbWebCocoons.Thread>();
+            if (OrbWebCocoons.Look(out cocoon, out wrap)) OrbWebCocoons.Plan(w, bundles, threads);
+
             if (w.Root != null) UnityEngine.Object.Destroy(w.Root);
             GameObject go = new GameObject("HungToDry OrbWeb " + w.Id);
             go.transform.position = w.Hub;
@@ -451,6 +499,7 @@ namespace SpiderCocoon
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = silk;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+            OrbWebCocoons.Attach(go, w, bundles, threads, cocoon, wrap, silk);
             go.AddComponent<OrbWebView>();
             w.Root = go;
             w.Triangles = tri.Count / 3;
@@ -510,11 +559,11 @@ namespace SpiderCocoon
     // Switches the web's drawing off when the local player is far away (also keeps a web from showing from another floor's far side).
     internal sealed class OrbWebView : MonoBehaviour
     {
-        private MeshRenderer mr;
+        private MeshRenderer[] drawn;   // the web and its cocoons
         private float next;
         private float nextTouch;
 
-        private void Awake() { mr = GetComponent<MeshRenderer>(); }
+        private void Awake() { drawn = GetComponentsInChildren<MeshRenderer>(); }
 
         private void Update()
         {
@@ -523,9 +572,10 @@ namespace SpiderCocoon
             if (Time.time < next) return;
             next = Time.time + 0.5f;
             GameNetcodeStuff.PlayerControllerB me = StartOfRound.Instance != null ? StartOfRound.Instance.localPlayerController : null;
-            if (me == null || mr == null) return;
+            if (me == null) return;
             Vector3 eye = me.isPlayerDead && me.spectatedPlayerScript != null ? me.spectatedPlayerScript.transform.position : me.transform.position;
-            mr.enabled = (eye - transform.position).sqrMagnitude < OrbWebs.ViewMeters * OrbWebs.ViewMeters;
+            bool near = (eye - transform.position).sqrMagnitude < OrbWebs.ViewMeters * OrbWebs.ViewMeters;
+            foreach (MeshRenderer r in drawn) r.enabled = near;
         }
     }
 
@@ -533,6 +583,6 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(RoundManager), nameof(RoundManager.DespawnPropsAtEndOfRound))]
     internal static class OrbWebsEndOfRoundPatch
     {
-        private static void Postfix() { OrbWebs.Clear(); OrbFunnelClearance.Clear(); OrbSlow.Reset(); }
+        private static void Postfix() { OrbWebs.Clear(); OrbWebCocoons.Reset(); OrbFunnelClearance.Clear(); OrbSlow.Reset(); }
     }
 }

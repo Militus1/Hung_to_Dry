@@ -41,7 +41,7 @@ namespace SpiderCocoon
                 else Plugin.Log.LogWarning("Fair AI found, but not its turret aim code: a turret locked onto a player who gets wrapped may keep aiming at them.");
                 Plugin.Log.LogInfo("Fair AI found: its turrets ignore wrapped players.");
             }
-            catch (Exception e) { Plugin.Log.LogWarning("Fair AI turret patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("Fair AI turret patch failed: " + e.Message); Problems.Report("Fair AI turret support"); }
         }
 
         // Fair AI's SetTargetToEnemyBody(ref Turret) sets targetingDeadPlayer false for a living player target every frame, on every
@@ -53,7 +53,7 @@ namespace SpiderCocoon
                 Turret t = __0;
                 if (t != null && t.targetPlayerWithRotation != null && Cocoon.IsCocooned(t.targetPlayerWithRotation)) t.targetingDeadPlayer = true;
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 
@@ -62,7 +62,7 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.Awake))]
     internal static class FairAICompatStartPatch
     {
-        private static void Prefix() { FairAICompat.Apply(); SpiderPositionFixCompat.Apply(); NaturalSelectionCompat.Apply(); ArachnophiliaCompat.Apply(); TrueTerrorCompat.Apply(); ArachnophiliaCompat.RoundEnd(); }
+        private static void Prefix() { FairAICompat.Apply(); SpiderPositionFixCompat.Apply(); NaturalSelectionCompat.Apply(); ArachnophiliaCompat.Apply(); TrueTerrorCompat.Apply(); CeilingLurkersCompat.Apply(); ArachnophiliaCompat.RoundEnd(); }
     }
 
     // Only turrets kill with gunshots (a Nutcracker's shotgun only damages, see WrappedNoShotPatch). The game's turret is already
@@ -82,7 +82,7 @@ namespace SpiderCocoon
                     return false;
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             return true;
         }
     }

@@ -1,17 +1,15 @@
-## 1.24.0
+## 1.25.0
 
-- **Bob** follows you into the facility, pulls drowning players out of the water, and learns by watching you.
-- **The Tarantula Wolf Spider** can come aboard the ship.
-- **The trapdoor spider** feels footsteps on its silk.
-- **Wild jumping spiders** no longer wave at you or dance with you. Bob still does.
-- **Venom** slows your walk. The ship's store sells an antidote (needs the DawnLib mod).
-- **Rescues:** you see who is cutting you down, and how long a wrapped crewmate has left.
-- **Fixes** for every spider and for the thieves, and joining someone else's lobby no longer replaces your own look and sound settings.
+- **Bunker spiders** size up your crew before they bite: on your own you get venom, with company they may just hurt you.
+- **The orb weaver** has a new way of catching you, and follows you if you walk under its web. Get out of there quickly.
+- **Bob**, the named jumping spider, keeps up with you inside the facility and comes back to the ship when you sound the horn. He takes naps and gets up to mischief.
+- **Bob** gets cold in the snow. If you get the warning, help him warm up.
+- **Bob** has a friend who tags along.
+- **Trapdoor spider:** it can have several lids, and its burrow is much harder to spot.
+- **Fixes and smoother movement** for the spiders and rescues.
+- **Hard mode** (off by default): a harder game, switched on with `HardMode`.
+- **Problem messages:** the mod now tells you when part of it is not working. Setting: `ShowProblemMessages` (on by default).
 
 **Check before you play**
 
-- **If Bob tries to move you** and you'd rather stay put, press jump.
-- **Old defaults in your config file are updated once:** `OwnTrapdoorSpider` goes on, `TrapdoorNoSpawnWeather` adds Hurricane, `CarryTimeoutSeconds` goes from 30 to 20, and the testing keys move to the keypad. If you want an old value back, set it again and it stays.
-- **Removed settings:** `StaysAfterChase`, `NoBlackoutOnBrackenKill`, `OrbSnatchMeters`, `OrbUnwatchedSeconds` and the thieves' fine-tuning numbers.
-- **Play stats:** if you said Yes before, the main menu may ask you once more.
-- **Going back to an older version** loses Bob's den in that save.
+- **New defaults:** `VenomReachMeters` is 40 (was 15), `VenomSpiderSlowPercent` is 20 (was 50) and `BurrowMinDistanceMeters` is 25 (was 15). If you had the old venom values, they are moved once.

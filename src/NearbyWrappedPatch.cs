@@ -49,7 +49,7 @@ namespace SpiderCocoon
         {
             if (!p.isPlayerControlled) return false;
             try { return !Cocoon.IsCocooned(p); }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)

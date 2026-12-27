@@ -32,11 +32,11 @@ namespace SpiderCocoon
                 if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(Guid, out pi) || pi == null || pi.Instance == null) return;
                 catType = pi.Instance.GetType().Assembly.GetType("NeedyCats.NeedyCatProp", false);
                 MethodInfo noise = catType != null ? AccessTools.Method(catType, "PlayCatNoise", new[] { typeof(AudioClip[]), typeof(bool) }) : null;
-                if (noise == null) { Plugin.Log.LogWarning("NeedyCats found, but not its meow: the jumper will not react to the cats."); catType = null; return; }
+                if (noise == null) { Plugin.Log.LogWarning("NeedyCats found, but not its meow: the jumper will not react to the cats."); Problems.Report("NeedyCats support"); catType = null; return; }
                 new Harmony("Militus.HungToDry.NeedyCats").Patch(noise, postfix: new HarmonyMethod(typeof(CatWatch), nameof(NoisePostfix)));
                 Plugin.Log.LogInfo("NeedyCats found: jumping spiders look at a meowing cat and keep away from it, and never fetch one.");
             }
-            catch (Exception e) { Plugin.Log.LogWarning("NeedyCats patch failed: " + e.Message); catType = null; }
+            catch (Exception e) { Plugin.Log.LogWarning("NeedyCats patch failed: " + e.Message); Problems.Report("NeedyCats support"); catType = null; }
         }
 
         // a cat (its scrap item), so fetch leaves it alone

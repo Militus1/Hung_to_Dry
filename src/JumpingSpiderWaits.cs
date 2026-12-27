@@ -16,7 +16,7 @@ namespace SpiderCocoon
         // host, while calm: is there somebody holding the toy that this one has learned throws it?
         private bool LookForThrower()
         {
-            if (Time.time < nextWaitLook) return false;
+            if (Time.time < nextWaitLook || LightGameOn) return false;
             nextWaitLook = Time.time + 1f;
             StartOfRound s = StartOfRound.Instance;
             if (waitFor != null || !SpiderHabits.Active || !SpiderPet.Is(this) || Recalled || stowed || Guarding || stunNormalizedTimer > 0f || !isOutside

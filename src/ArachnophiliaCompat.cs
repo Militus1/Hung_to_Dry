@@ -27,7 +27,7 @@ namespace SpiderCocoon
         internal static bool Active => state != null;
 
         // How long a spider stays still after a bite: the game's 0.5 s, or the 2 s Arachnophilia's code rewrite makes it (its WebTimeRange / 2 in the pack).
-        internal static float BitePause { get { return Active ? packPause : 0.5f; } }
+        internal static float BitePause => Active ? packPause : 0.5f;
         private static float packPause = 2f;   // WebTimeRange / 2 read from its config in Apply; 2 s if that fails
 
         internal static void Apply()
@@ -55,7 +55,7 @@ namespace SpiderCocoon
                 PatchUnseenSpawn(asm);
                 Plugin.Log.LogInfo("Arachnophilia found: patrolling spiders get nudged to make their nest bodies (after-bite pause " + packPause.ToString("0.##") + " s).");
             }
-            catch (Exception e) { state = null; Plugin.Log.LogWarning("Arachnophilia patch failed: " + e.Message); }
+            catch (Exception e) { state = null; Plugin.Log.LogWarning("Arachnophilia patch failed: " + e.Message); Problems.Report("Arachnophilia support"); }
         }
 
         // Its code rewrite turns the game's 0.5 s after-bite pause into its "Web Placement Interval Variation" setting / 2, using the
@@ -65,9 +65,10 @@ namespace SpiderCocoon
             try
             {
                 Type cfg = asm.GetType("Arachnophilia.SyncConfig", false);
-                PropertyInfo inst = cfg != null ? cfg.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy) : null;
+                if (cfg == null) return;
+                PropertyInfo inst = cfg.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
                 object c = inst != null ? inst.GetValue(null, null) : null;
-                PropertyInfo ep = cfg != null ? cfg.GetProperty("WebTimeRange", BindingFlags.Public | BindingFlags.Instance) : null;
+                PropertyInfo ep = cfg.GetProperty("WebTimeRange", BindingFlags.Public | BindingFlags.Instance);
                 object entry = ep != null && c != null ? ep.GetValue(c, null) : null;
                 if (entry == null) return;
                 PropertyInfo vp = entry.GetType().GetProperty("LocalValue") ?? entry.GetType().GetProperty("Value");
@@ -105,13 +106,16 @@ namespace SpiderCocoon
                     return;
                 }
                 Harmony h = new Harmony("Militus.HungToDry.Arachnophilia");
-                h.Patch(move, prefix: new HarmonyMethod(typeof(ArachnophiliaCompat), nameof(SpawnPrefix)));
-                h.Patch(AccessTools.Method(typeof(SandSpiderAI), nameof(SandSpiderAI.SpiderTurnBodyIntoWebClientRpc)),
-                    prefix: new HarmonyMethod(typeof(ArachnophiliaCompat), nameof(ClientBodyPrefix)));
-                h.Patch(AccessTools.Method(typeof(SandSpiderAI), nameof(SandSpiderAI.SpiderHangBodyClientRpc)),
-                    prefix: new HarmonyMethod(typeof(ArachnophiliaCompat), nameof(ClientBodyPrefix)));
+                SafeStart.Group("Arachnophilia nest bodies", ref PatchGroup.NestBodies, () =>
+                {
+                    h.Patch(move, prefix: new HarmonyMethod(typeof(ArachnophiliaCompat), nameof(SpawnPrefix)));
+                    h.Patch(AccessTools.Method(typeof(SandSpiderAI), nameof(SandSpiderAI.SpiderTurnBodyIntoWebClientRpc)),
+                        prefix: new HarmonyMethod(typeof(ArachnophiliaCompat), nameof(ClientBodyPrefix)));
+                    h.Patch(AccessTools.Method(typeof(SandSpiderAI), nameof(SandSpiderAI.SpiderHangBodyClientRpc)),
+                        prefix: new HarmonyMethod(typeof(ArachnophiliaCompat), nameof(ClientBodyPrefix)));
+                });
             }
-            catch (Exception e) { Plugin.Log.LogWarning("Arachnophilia nest-body patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("Arachnophilia nest-body patch failed: " + e.Message); Problems.Report("Arachnophilia support"); }
         }
 
         // Only the spider's owner (normally the host) runs Arachnophilia's routine, so the owner decides when and where a nest body
@@ -119,6 +123,7 @@ namespace SpiderCocoon
         // so all players see the body made, wrapped and hung together, instead of each game guessing its own timing.
         private static bool SpawnPrefix(object __instance, ref bool __result)
         {
+            if (!PatchGroup.NestBodies) return true;
             try
             {
                 SandSpiderAI spider = coThis.GetValue(__instance) as SandSpiderAI;
@@ -141,7 +146,7 @@ namespace SpiderCocoon
                 if (Time.time - (float)start > MaxHoldSeconds || !SeenByAnyPlayer(spider.homeNode.position)) return true;
                 return HoldStep(__instance, ref __result);
             }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         // Skips this step of the coroutine and has it wait a little before the next try. Returns false: the prefix's "skip".
@@ -157,6 +162,7 @@ namespace SpiderCocoon
         // an unshared ragdoll, no scan node or map dot, no collider, grabbed in the spider's mouth).
         private static void ClientBodyPrefix(SandSpiderAI __instance)
         {
+            if (!PatchGroup.NestBodies) return;
             try
             {
                 SandSpiderAI s = __instance;
@@ -167,14 +173,20 @@ namespace SpiderCocoon
                 GameObject go = UnityEngine.Object.Instantiate(sor.playerRagdolls[0], s.mouthTarget.position, Quaternion.identity);
                 DeadBodyInfo b = go.GetComponent<DeadBodyInfo>();
                 if (b == null) { UnityEngine.Object.Destroy(go); return; }
-                Transform scan = go.transform.Find("ScanNode"); if (scan != null) scan.gameObject.SetActive(false);
-                Transform dot = go.transform.Find("MapDot"); if (dot != null) dot.gameObject.SetActive(false);
+                HideChild(go, "ScanNode");
+                HideChild(go, "MapDot");
                 BoxCollider box = go.GetComponent<BoxCollider>(); if (box != null) box.enabled = false;
                 s.spooledPlayerBody = false;
                 s.GrabBody(b);
                 Plugin.Log.LogInfo("Arachnophilia: made this game's copy of the host's nest body.");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Nest body copy failed: " + e.Message); }
+        }
+
+        private static void HideChild(GameObject parent, string name)
+        {
+            Transform child = parent.transform.Find(name);
+            if (child != null) child.gameObject.SetActive(false);
         }
 
         // Any living player (a wrapped one too: they still look around) with a clear view of the spot.
@@ -241,7 +253,7 @@ namespace SpiderCocoon
             {
                 if (ArachnophiliaUpdateScopePatch.InUpdate && Cocoon.HoldsPlayerBody(__instance)) return false;
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             return true;
         }
     }
@@ -253,7 +265,7 @@ namespace SpiderCocoon
         private static void Postfix(SandSpiderAI __instance)
         {
             try { ArachnophiliaCompat.Interval(__instance); }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 }

@@ -3,6 +3,7 @@
 // decoration ends up in the same spot, overlapping. Before the wrap starts, if a cocoon already hangs within Spacing of the
 // spider, it first walks to the nearest free spot that is still within 7 m of home, then the game wraps and hangs as usual.
 // Player bodies are left to HangHeight's own carry rules.
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.AI;
@@ -16,8 +17,7 @@ namespace SpiderCocoon
         private static readonly float[] Rings = { 3.2f, 4.5f, 6f };
 
         private class Walk { public DeadBodyInfo Body; public Vector3 To; public float Until; public bool Done; }
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SandSpiderAI, Walk> Walks =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<SandSpiderAI, Walk>();
+        private static readonly ConditionalWeakTable<SandSpiderAI, Walk> Walks = new ConditionalWeakTable<SandSpiderAI, Walk>();
 
         // Returns false (skips the game's interval) only while walking the spider to a free spot.
         private static bool Prefix(SandSpiderAI __instance)
@@ -38,9 +38,9 @@ namespace SpiderCocoon
                 if (w.Until == 0f)
                 {
                     DeadBodyInfo[] bodies = Object.FindObjectsOfType<DeadBodyInfo>();
-                    if (HangWallReachPatch.Free(s.transform.position, bodies, held)) { w.Done = true; return true; }
                     Vector3 spot;
-                    if (!FindSpot(s, bodies, held, out spot)) { w.Done = true; return true; }
+                    // it can hang right here, or there is nowhere better to go
+                    if (HangWallReachPatch.Free(s.transform.position, bodies, held) || !FindSpot(s, bodies, held, out spot)) { w.Done = true; return true; }
                     w.To = spot;
                     w.Until = Time.time + MaxWalkSeconds;
                     if (s.patrolHomeBase != null && s.patrolHomeBase.inProgress) s.StopSearch(s.patrolHomeBase);
@@ -53,7 +53,7 @@ namespace SpiderCocoon
                 s.SyncPositionToClients();
                 return false;
             }
-            catch (System.Exception) { return true; }
+            catch (System.Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         // Nearest reachable floor point, within HomeReach of home, with no cocoon within the spacing.

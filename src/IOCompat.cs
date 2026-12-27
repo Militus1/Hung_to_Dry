@@ -202,7 +202,7 @@ namespace SpiderCocoon
                 PlayerControllerB p = PlayerOf(__instance);
                 if (CocoonInputLock.Locked(p)) p.disableMoveInput = true;   // being cut down gives it back (Cocoon.End)
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         private static PlayerControllerB PlayerOf(object injured)
@@ -253,14 +253,14 @@ namespace SpiderCocoon
                 DripTimers[id] = t;
                 return false;
             }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         // its PlayFx(fx, part, dir, size): a burst of blood on the hidden body is dropped while a cocoon hangs
         private static bool PlayFxPrefix(object __instance)
         {
             try { return CocoonPart(PlayerOf(__instance)) == null; }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         // ---- Bleeding (out) in a cocoon ----
@@ -269,7 +269,7 @@ namespace SpiderCocoon
         private static bool KillPrefix(PlayerControllerB p, CauseOfDeath cause)
         {
             try { return !Cocoon.DieHanging(p, cause, Exact); }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         // __state: the wrapped player's blood before the tick, or -1 when not wrapped
@@ -281,7 +281,7 @@ namespace SpiderCocoon
                 PlayerControllerB p = PlayerOf(__instance);
                 if (p != null && Cocoon.IsCocooned(p)) __state = (float)bloodField.GetValue(bodyField.GetValue(__instance));
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         private static void TickPostfix(object __instance, float __state)
@@ -293,7 +293,7 @@ namespace SpiderCocoon
                 float now = (float)bloodField.GetValue(body);
                 if (now > 0f && now < __state) bloodField.SetValue(body, now + (__state - now) * CocoonBleedSlow);   // only loss is slowed, never regen
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // ---- Crawl legs ----
@@ -395,7 +395,7 @@ namespace SpiderCocoon
                     Aim(lower, dir);
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // limb bones point along their local up, as in Injury Overhaul
@@ -409,7 +409,7 @@ namespace SpiderCocoon
         private static void HoverPostfix(ref PlayerControllerB __result)
         {
             try { if (__result != null && Cocoon.IsCocooned(__result)) __result = null; }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // ---- Exact damage ----
@@ -419,9 +419,9 @@ namespace SpiderCocoon
         {
             if (oursField == null) { damage(); return; }
             bool before = false;
-            try { before = (bool)oursField.GetValue(null); oursField.SetValue(null, true); } catch (Exception) { }
+            try { before = (bool)oursField.GetValue(null); oursField.SetValue(null, true); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             try { damage(); }
-            finally { try { oursField.SetValue(null, before); } catch (Exception) { } }
+            finally { try { oursField.SetValue(null, before); } catch (Exception swallowed) { CaughtLog.Once(swallowed); } }
         }
     }
 

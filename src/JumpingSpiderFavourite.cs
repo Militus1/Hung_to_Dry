@@ -74,7 +74,12 @@ namespace SpiderCocoon
 
         internal static bool Has { get { return Enabled && Key.Length > 0; } }
 
-        internal static string KeyOf(PlayerControllerB p) { return p == null ? "" : p.playerSteamId != 0 ? "s" + p.playerSteamId : "n" + p.playerUsername; }
+        internal static string KeyOf(PlayerControllerB p)
+        {
+            if (p == null) return "";
+            if (p.playerSteamId != 0) return "s" + p.playerSteamId;
+            return "n" + p.playerUsername;
+        }
 
         // every game: the favourite's player, alive or dead (null if they are not in this game, or it holds a grudge against them)
         internal static PlayerControllerB Player
@@ -112,6 +117,7 @@ namespace SpiderCocoon
         // ---- host ----
         internal static void Petted(PlayerControllerB p, bool comfort)
         {
+            if (!comfort) SpiderManners.Praised(p);      // (JumpingSpiderManners.cs)
             if (!Net.IsHost || !Enabled || p == null || SpiderGrudge.Against(p) || (comfort && ComfortCounts != null && !ComfortCounts.Value)) return;
             string k = KeyOf(p);
             int n; Count.TryGetValue(k, out n); Count[k] = ++n; Names[k] = p.playerUsername;
@@ -134,38 +140,44 @@ namespace SpiderCocoon
             SpiderGrudge.Tick(s);
             if (!Has || !SpiderPet.Named) { diedToday = mourned = false; return; }
             PlayerControllerB f = Player;
-            Vector3 body;
-            if (!s.inShipPhase)
+            if (!s.inShipPhase) TickOnMoon(s, f);
+            else TickInOrbit(f);
+        }
+
+        // host: on a moon (or leaving it)
+        private static void TickOnMoon(StartOfRound s, PlayerControllerB f)
+        {
+            if (f != null && f.isPlayerDead) diedToday = true;
+            // alive again with the ship still down: revived by a mod (the game's own revive comes after ShipLeave)
+            if (diedToday && s.shipHasLanded && !s.shipIsLeaving && f != null && f.isPlayerControlled && !f.isPlayerDead)
             {
-                // on a moon (or leaving it)
-                if (f != null && f.isPlayerDead) diedToday = true;
-                // alive again with the ship still down: revived by a mod (the game's own revive comes after ShipLeave)
-                if (diedToday && s.shipHasLanded && !s.shipIsLeaving && f != null && f.isPlayerControlled && !f.isPlayerDead)
-                {
-                    Revived(s, f);
-                    return;
-                }
-                backAt = 0f;
-                if (!mourned && BodyAt(out body) && !s.shipIsLeaving)
-                {
-                    Vector3 spot = BesideBody(body);
-                    if (Stowaway.MournAboard(spot) || Stowaway.MournFrom(SpiderPet.Roamer, spot, ComeRange))
-                    {
-                        mourned = true;
-                        Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " goes and sits by " + Who + "'s body.");
-                    }
-                }
-                else if (mourned && Stowaway.Mourning && !BodyAt(out body)) Stowaway.MournHome();   // the body was taken away again: back to its corner, still sad
-                else if (mourned && Stowaway.MournSettled && Time.time >= nextShift && BodyAt(out body))
-                {
-                    // sitting by it: the body may have rolled since (it was still falling when it picked the spot, or someone moved it)
-                    nextShift = Time.time + 1f;
-                    Vector3 at = Stowaway.MournSpot;
-                    if (NearestPart(at) < Clear - Settle) { Vector3 spot = BesideBody(body); if ((spot - at).sqrMagnitude > 0.04f) Stowaway.MournShift(spot); }
-                }
+                Revived(s, f);
                 return;
             }
-            // back in orbit
+            backAt = 0f;
+            Vector3 body;
+            if (!mourned && BodyAt(out body) && !s.shipIsLeaving)
+            {
+                Vector3 spot = BesideBody(body);
+                if (Stowaway.MournAboard(spot) || Stowaway.MournFrom(SpiderPet.Roamer, spot, ComeRange))
+                {
+                    mourned = true;
+                    Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " goes and sits by " + Who + "'s body.");
+                }
+            }
+            else if (mourned && Stowaway.Mourning && !BodyAt(out body)) Stowaway.MournHome();   // the body was taken away again: back to its corner, still sad
+            else if (mourned && Stowaway.MournSettled && Time.time >= nextShift && BodyAt(out body))
+            {
+                // sitting by it: the body may have rolled since (it was still falling when it picked the spot, or someone moved it)
+                nextShift = Time.time + 1f;
+                Vector3 at = Stowaway.MournSpot;
+                if (NearestPart(at) < Clear - Settle) { Vector3 spot = BesideBody(body); if ((spot - at).sqrMagnitude > 0.04f) Stowaway.MournShift(spot); }
+            }
+        }
+
+        // host: back in orbit
+        private static void TickInOrbit(PlayerControllerB f)
+        {
             if (Stowaway.Mourning)
             {
                 if (Stowaway.Moping) return;                                    // waiting by the doors (it cheers up by itself)
@@ -242,7 +254,13 @@ namespace SpiderCocoon
         private static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
 
         // every game: the stowaway figure's E prompt and the creature's greeting are worked out from these
-        internal static void Forget() { Key = ""; Who = ""; Count.Clear(); Names.Clear(); SpiderGrudge.Clear(); SpiderHabits.Clear(); SpiderSulk.Clear(); SpiderLeftBehind.Clear(); diedToday = mourned = false; backAt = 0f; SpiderFetch.ForgetRewards(); }
+        internal static void Forget()
+        {
+            Key = ""; Who = ""; Count.Clear(); Names.Clear();
+            SpiderGrudge.Clear(); SpiderHabits.Clear(); SpiderSulk.Clear(); SpiderManners.Clear(); SpiderLeftBehind.Clear();
+            diedToday = mourned = false; backAt = 0f;
+            SpiderFetch.ForgetRewards();
+        }
 
         // ---- the save (host; DawnLib, beside the name) ----
         // Save format: first line "fav<TAB>key", then one line per crewmate "key<TAB>pets<TAB>name" (and the grudge lines, JumpingSpiderGrudge.cs). Tabs and newlines are taken out
@@ -264,6 +282,7 @@ namespace SpiderCocoon
             SpiderGrudge.Save(b);
             SpiderHabits.Save(b);
             SpiderSulk.Save(b);
+            SpiderManners.Save(b);
             if (SpiderLeftBehind.Waiting || SpiderGrudge.Furious) b.Append("left\t").Append(SpiderLeftBehind.Moon).Append('\t').Append(SpiderLeftBehind.Treats).Append('\t').Append(SpiderLeftBehind.Craving).Append('\n');
             return b.ToString();
         }
@@ -283,7 +302,7 @@ namespace SpiderCocoon
                 if (w.Length == 2 && w[0] == "knows") { knows = true; continue; }
                 if (w.Length == 2 && w[0] == "pats") { int.TryParse(w[1], out SpiderFetch.Pats); continue; }
                 if (w.Length == 2 && w[0] == "rem") { int.TryParse(w[1], out rem); continue; }
-                if (SpiderGrudge.Load(w) || SpiderSulk.Load(w) || SpiderHabits.Load(w)) continue;
+                if (SpiderGrudge.Load(w) || SpiderSulk.Load(w) || SpiderHabits.Load(w) || SpiderManners.Load(w)) continue;
                 if (w.Length >= 3 && w[0] == "left") { SpiderLeftBehind.Moon = w[1]; int.TryParse(w[2], out SpiderLeftBehind.Treats); if (w.Length > 3) SpiderLeftBehind.Craving = w[3]; continue; }
                 int n;
                 if (w.Length >= 3 && w[0].Length > 0 && int.TryParse(w[1], out n) && n > 0) { Count[w[0]] = n; Names[w[0]] = w[2]; }

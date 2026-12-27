@@ -2,6 +2,7 @@
 // pounces where it is heading. A catch rides in its mouth (JumpingSpiderCarry.cs) while it stands and eats; a miss just means trying again
 // later. The host decides everything.
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SpiderCocoon
@@ -54,7 +55,7 @@ namespace SpiderCocoon
 
         private bool LookForPrey()
         {
-            if (!Plugin.JumpingSpiderPrey.Value || !Hungry || Time.time < huntAt || Time.time < nextPreyLook || Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f) return false;
+            if (LightGameOn || !Plugin.JumpingSpiderPrey.Value || !Hungry || Time.time < huntAt || Time.time < nextPreyLook || Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f) return false;
             nextPreyLook = Time.time + 1f;
             if (huntAt <= 0f) { huntAt = Time.time + UnityEngine.Random.Range(10f, 30f); return false; }   // not the moment it appears
             EnemyAI best = null; float bd = HuntRange;
@@ -139,9 +140,10 @@ namespace SpiderCocoon
         {
             if (caught || prey == null || prey.isEnemyDead || t < 0.55f || Vector3.Distance(at + Vector3.up * 0.6f, PreyAt(prey)) > 2.4f) return;
             caught = true;
-            Feed(prey is CentipedeAI ? FleaFills : BirdFills);
-            var one = new System.Collections.Generic.List<EnemyAI> { prey };
-            Grab(one, EatSeconds + LandTime + (1f - t) * leapDur);
+            keepCatch = KeepsThis(prey); catchBody = null;            // (kept, not eaten: JumpingSpiderCatch.cs)
+            if (!keepCatch) Feed(prey is CentipedeAI ? FleaFills : BirdFills);
+            var one = new List<EnemyAI> { prey };
+            Grab(one, (keepCatch ? CatchHold + 3f : EatSeconds) + LandTime + (1f - t) * leapDur);   // (a kept one stays in the mouth until its body is there)
             SpiderGift.OurCatch(prey);                                  // (its own catch leaves no body)
             try { prey.HitEnemyOnLocalClient(10, Vector3.zero, null, true); if (!prey.isEnemyDead) prey.KillEnemyOnOwnerClient(false); }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the catch went wrong: " + e.Message); }
@@ -153,17 +155,24 @@ namespace SpiderCocoon
         private void AfterPounce()
         {
             pouncing = false; nextMove = Time.time + 0.8f;
-            if (caught) { eatFor = EatSeconds; SetMood(Mood.Eat); Plugin.Dbg("Jumping Spider: eats."); }
+            if (caught) { eatFor = keepCatch ? CatchHold : EatSeconds; SetMood(Mood.Eat); keptAt = moodAt; Plugin.Dbg(keepCatch ? "[HTD-CATCH] holds on to it." : "Jumping Spider: eats."); }
             else { prey = null; huntAt = Time.time + 20f; SetMood(Mood.Calm); Plugin.Dbg("Jumping Spider: missed it."); }
         }
 
         private void EatUpdate()
         {
+            if (keepCatch && moodAt == keptAt) { CatchUpdate(); return; }   // (only the meal it was caught for)
             if (Time.time - moodAt < eatFor) return;
             // with an appetite only a moment to digest (hunger holds it back); without, the long rest
-            prey = null; huntAt = Time.time + (Plugin.JumpingSpiderHunger.Value ? UnityEngine.Random.Range(15f, 30f) : UnityEngine.Random.Range(HuntRestMin, HuntRestMax)); nextMove = 0f;
+            float rest = Plugin.JumpingSpiderHunger.Value ? UnityEngine.Random.Range(15f, 30f) : UnityEngine.Random.Range(HuntRestMin, HuntRestMax);
+            prey = null; huntAt = Time.time + rest; nextMove = 0f;
             SetMood(Mood.Calm);
             Plugin.Dbg("Jumping Spider: done eating (hunger " + hunger.ToString("0") + ").");
+        }
+
+        private void HuntStandStill()
+        {
+            moveTowardsDestination = false; agent.speed = 0f; if (agent.hasPath) agent.ResetPath();
         }
 
         // from the AI interval; true = dealt with
@@ -171,16 +180,15 @@ namespace SpiderCocoon
         {
             if (mood == Mood.Eat)
             {
-                moveTowardsDestination = false; agent.speed = 0f; if (agent.hasPath) agent.ResetPath();
+                HuntStandStill();
                 base.DoAIInterval(); return true;
             }
             if (mood != Mood.Stalk || prey == null) return false;
             watching = null;
             Vector3 at = PreyAt(prey);
             if (Vector3.Distance(at, transform.position) > PounceReach - 2f) { agent.speed = StalkSpeed; SetDestinationToPosition(Ground(at, 6f), false); }
-            else { moveTowardsDestination = false; agent.speed = 0f; if (agent.hasPath) agent.ResetPath(); }
+            else HuntStandStill();
             base.DoAIInterval(); return true;
         }
-
     }
 }

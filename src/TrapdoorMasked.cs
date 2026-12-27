@@ -187,7 +187,7 @@ namespace SpiderCocoon
                 m.enabled = false;   // its own AI (and the position updates it sends) must not fight the routine below
                 if (m.creatureAnimator != null) m.creatureAnimator.SetBool("Running", true);
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             Vector3 home = s.Home;
             Vector3 p0 = new Vector3(home.x, tug.Y, home.z) + tug.Dir * tug.D0;   // where it stood when it was grabbed
             bool spiderDied = false;

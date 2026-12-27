@@ -55,7 +55,7 @@ namespace SpiderCocoon
                 else Plugin.Log.LogWarning("LethalMoose: its mounted ram not found, it may hit the named spider.");
                 Plugin.Log.LogInfo("LethalMoose found: " + checks + "/4 player checks leave out wrapped players, ridden ram " + (ram != null ? "spares" : "does NOT spare") + " the named spider.");
             }
-            catch (Exception e) { Plugin.Log.LogWarning("LethalMoose patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("LethalMoose patch failed: " + e.Message); Problems.Report("LethalMoose support"); }
         }
 
         internal static float Scale
@@ -63,7 +63,7 @@ namespace SpiderCocoon
             get
             {
                 try { return scale != null ? (float)scale.GetValue(null, null) : DefaultScale; }
-                catch (Exception) { return DefaultScale; }
+                catch (Exception swallowed) { CaughtLog.Once(swallowed); return DefaultScale; }
             }
         }
 
@@ -72,7 +72,7 @@ namespace SpiderCocoon
         {
             if (!p.isPlayerControlled) return false;
             try { return !(Cocoon.IsCocooned(p) || Cocoon.IsImmune(p)); }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         private static IEnumerable<CodeInstruction> PlayerChecks(IEnumerable<CodeInstruction> instructions)
@@ -97,7 +97,7 @@ namespace SpiderCocoon
                 foreach (EnemyAI e in RoundManager.Instance.SpawnedEnemies)
                     if (SpiderPet.Is(e as JumpingSpiderAI)) ___hitEnemies.Add(e);
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
     }
 

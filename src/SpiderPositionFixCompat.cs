@@ -76,14 +76,14 @@ namespace SpiderCocoon
                 }
                 Plugin.Log.LogInfo("SpiderPositionFix found: " + n + " of its spider patches leave our trapdoor, ceiling and tree spiders alone.");
             }
-            catch (Exception e) { Plugin.Log.LogWarning("SpiderPositionFix patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("SpiderPositionFix patch failed: " + e.Message); Problems.Report("SpiderPositionFix support"); }
         }
 
         // Each of its patches takes the spider as its first argument (__instance).
         private static bool SkipVoid(SandSpiderAI __0)
         {
             try { return !Ours(__0); }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         // Also at the foot of the wall it is about to climb: the climb starts once the body is within 0.7 m of floorPosition, but
@@ -96,7 +96,7 @@ namespace SpiderCocoon
                 if (AtWallFoot(__0)) { __0.meshContainerTarget = __0.floorPosition; return false; }
                 return true;
             }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
 
         private static bool AtWallFoot(SandSpiderAI s)
@@ -113,7 +113,7 @@ namespace SpiderCocoon
                 __result = true; // let the game's own CalculateMeshMovement run
                 return false;
             }
-            catch (Exception) { return true; }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); return true; }
         }
     }
 }

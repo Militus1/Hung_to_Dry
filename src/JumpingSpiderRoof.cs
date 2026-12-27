@@ -20,8 +20,8 @@ namespace SpiderCocoon
         internal static float RoofNear = 16f;                            // it starts only this close to the bottom leap on the hull
         internal static float RoofStep = 3.2f;                           // the most each leap up the hull climbs
         internal static float RoofSlope = 0.8f;                          // the steepest roof it sits on (normal.y; 0.8 is about 37 degrees)
-        internal static float RoofMinUp = 3f;
-        internal static float RoofFirstUp = 7.5f;                        // its first leap, from the ground on to the hull, climbs at most this (the hull's low part is thrusters and pipes)                            // a roof lower than this over the ground is not worth it
+        internal static float RoofMinUp = 3f;                            // a roof lower than this over the ground is not worth it
+        internal static float RoofFirstUp = 7.5f;                        // its first leap, from the ground on to the hull, climbs at most this (the hull's low part is thrusters and pipes)
         internal static float RoofHoldMin = 25f, RoofHoldMax = 60f;      // seconds up there
         internal static float RoofWatch = 35f;                           // it turns to watch anyone this close
         internal static string RoofInfo = "none";
@@ -32,7 +32,8 @@ namespace SpiderCocoon
         private float roofUntil, roofLookAt;
         private Vector3 roofOut;                                         // the way off: away from the ship, flat
 
-        private static bool RoofWeatherOk { get { return !StowWeather.Stormy && !StowWeather.Flooded && !TornadoBridge.Active; } }
+        // (Hazard: a meteor shower or a tornado too, not only a storm)
+        private static bool RoofWeatherOk { get { return !StowWeather.Stormy && !StowWeather.Hazard && !StowWeather.Flooded; } }
 
         // host, from the idle pick (JumpingSpiderUtility.cs): may it make a trip up to the roof now at all?
         private bool RoofReady()
@@ -78,9 +79,7 @@ namespace SpiderCocoon
             if (!onRoof) return false;
             if (mood != Mood.Perch) { onRoof = false; if (roofer == this) roofer = null; return false; }    // something moved it
             StartOfRound s = StartOfRound.Instance;
-            string why = s == null || s.shipIsLeaving || !s.shipHasLanded || s.inShipPhase ? "the ship is taking off"
-                : stunNormalizedTimer > 0f ? "stunned" : StowWeather.Stormy ? "a storm: lightning" : StowWeather.Seeks(this) ? StowWeather.Why
-                : Time.time >= roofUntil ? "done watching" : MedicWantsHim() ? "someone is hurt" : null;
+            string why = RoofLeaveReason(s);
             if (why != null) { RoofDown(why); return true; }
             if (Time.time >= roofLookAt)
             {   // turns to watch whoever is nearest (from up here, further than on a wall)
@@ -92,6 +91,19 @@ namespace SpiderCocoon
                 SendMood();
             }
             return true;
+        }
+
+        // host: why it has to leave the roof now; null = it can stay
+        private string RoofLeaveReason(StartOfRound s)
+        {
+            if (s == null || s.shipIsLeaving || !s.shipHasLanded || s.inShipPhase) return "the ship is taking off";
+            if (stunNormalizedTimer > 0f) return "stunned";
+            if (StowWeather.Stormy) return "a storm: lightning";
+            if (StowWeather.Hazard) return StowWeather.HazardName;
+            if (StowWeather.Seeks(this)) return StowWeather.Why;
+            if (Time.time >= roofUntil) return "done watching";
+            if (MedicWantsHim()) return "someone is hurt";
+            return null;
         }
 
         // host: off the roof, away from the ship, on the web parachute (a short leap if it is not far enough down for one)
@@ -118,6 +130,13 @@ namespace SpiderCocoon
             SetMood(Mood.Hop);
         }
 
+        // notes why the face toward 'dir' will not do, and hands the reason back
+        private static string RoofRefusal(System.Text.StringBuilder why, Vector3 dir, string reason)
+        {
+            why.Append(" [" + dir.ToString("F1") + ": " + reason + "]");
+            return reason;
+        }
+
         // Host: a way up from 'from': leaps up one face of the hull (each spot flat and roomy, each leap clear), then over the edge on
         // to the roof. Null when found; otherwise why not. 'outward': the flat direction away from that face (the way off later).
         internal static string PlanRoof(Vector3 from, out List<JumpStep> plan, out Vector3 outward)
@@ -140,7 +159,7 @@ namespace SpiderCocoon
                 Vector3 outside = mid + dir * reach;
                 // the ground out there
                 NavMeshHit g;
-                if (!NavMesh.SamplePosition(new Vector3(outside.x, from.y, outside.z), out g, 6f, NavMesh.AllAreas)) { last = "no ground by a face"; why.Append(" [" + dir.ToString("F1") + ": " + last + "]"); continue; }
+                if (!NavMesh.SamplePosition(new Vector3(outside.x, from.y, outside.z), out g, 6f, NavMesh.AllAreas)) { last = RoofRefusal(why, dir, "no ground by a face"); continue; }
                 float gy = g.position.y;
                 // the face: rays in from high over the roof down to 2 m over the ground; a run of hits on the ship's own wall about the
                 // same distance in is one face (a rail or a thruster breaks a run). The longest run, top first.
@@ -183,17 +202,17 @@ namespace SpiderCocoon
                     steps.Add(h); want = h.point.y - RoofStep;
                     if (h.point.y - gy < RoofStep) break;                               // low enough to reach from the ground
                 }
-                if (steps.Count == 0) { last = "no spot to cling to on a face"; why.Append(" [" + dir.ToString("F1") + ": " + last + "]"); continue; }
+                if (steps.Count == 0) { last = RoofRefusal(why, dir, "no spot to cling to on a face"); continue; }
                 steps.Reverse();
-                if (steps[0].point.y - gy > RoofFirstUp) { last = "the hull's lowest spot is too high (" + (steps[0].point.y - gy).ToString("0.0") + " m)"; why.Append(" [" + dir.ToString("F1") + ": " + last + "]"); continue; }
+                if (steps[0].point.y - gy > RoofFirstUp) { last = RoofRefusal(why, dir, "the hull's lowest spot is too high (" + (steps[0].point.y - gy).ToString("0.0") + " m)"); continue; }
                 // its first leap is from where it is: near enough, and clear
                 Vector3 first = steps[0].point + steps[0].normal * 0.03f;
-                if (Vector3.Distance(from, first) > RoofNear) { last = "too far from the ship (" + Vector3.Distance(from, first).ToString("0") + " m)"; why.Append(" [" + dir.ToString("F1") + ": " + last + "]"); continue; }
-                if (Physics.Linecast(from + Vector3.up * 0.6f, first + steps[0].normal * 0.4f, mask, QueryTriggerInteraction.Ignore)) { last = "the leap to the hull is blocked"; why.Append(" [" + dir.ToString("F1") + ": " + last + "]"); continue; }
+                if (Vector3.Distance(from, first) > RoofNear) { last = RoofRefusal(why, dir, "too far from the ship (" + Vector3.Distance(from, first).ToString("0") + " m)"); continue; }
+                if (Physics.Linecast(from + Vector3.up * 0.6f, first + steps[0].normal * 0.4f, mask, QueryTriggerInteraction.Ignore)) { last = RoofRefusal(why, dir, "the leap to the hull is blocked"); continue; }
                 // the last leap, over the edge: the arc the queue will fly
                 Vector3 lastAt = steps[steps.Count - 1].point, roofTo = roof + roofN * 0.03f;
                 float len = Vector3.Distance(lastAt, roofTo), arc = 0.5f + 0.08f * len + Mathf.Max(0f, roofTo.y - lastAt.y) * 0.3f;
-                if (!ArcFree(lastAt + n * 0.5f, roofTo + roofN * 0.4f, arc)) { last = "the leap over the edge is blocked"; why.Append(" [" + dir.ToString("F1") + ": " + last + "]"); continue; }
+                if (!ArcFree(lastAt + n * 0.5f, roofTo + roofN * 0.4f, arc)) { last = RoofRefusal(why, dir, "the leap over the edge is blocked"); continue; }
                 plan = new List<JumpStep>();
                 foreach (RaycastHit h in steps) { JumpStep j = JumpStep.Wall(h.point, h.normal, 0.35f); j.Roof = true; plan.Add(j); }
                 JumpStep up = JumpStep.Wall(roof, roofN, 0f); up.Roof = true; plan.Add(up);   // a pitched roof: it sits square on the slope

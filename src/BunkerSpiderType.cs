@@ -21,21 +21,12 @@ namespace SpiderCocoon
             if (cached != null && cached.enemyPrefab != null) return cached;
             if (Time.unscaledTime < nextLook) return null; // none found a moment ago: do not search every frame
             nextLook = Time.unscaledTime + 5f;
-            EnemyType found = null, byName = null;
+            EnemyType found = null;
             if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Plugin.DawnGuid))
             {
-                try { found = FromDawn(); } catch (Exception) { }
+                try { found = FromDawn(); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             }
-            if (found == null)
-            {
-                foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
-                {
-                    if (!HasSpiderAI(t)) continue;
-                    if (t.name == VanillaAssetName) { found = t; break; }
-                    if (byName == null && t.enemyName == VanillaEnemyName) byName = t;
-                }
-            }
-            if (found == null) found = byName;
+            if (found == null) found = FromLoadedTypes();
             // No guess beyond this: picking "any" SandSpiderAI type could pick another mod's variant as the game's own, and then the
             // real bunker spider would be left plain while the variant got cocoons. With none found, PlainSpider.Is treats every spider as
             // plain (left alone) and the features that need the type say so in the log.
@@ -43,6 +34,19 @@ namespace SpiderCocoon
             if (found != null && found != cached) Plugin.Log.LogInfo("Bunker spider type: '" + found.name + "' (" + found.enemyName + ").");
             cached = found;
             return found;
+        }
+
+        // The type with the game's own asset name, else the first one with the game's own enemy name, else null.
+        private static EnemyType FromLoadedTypes()
+        {
+            EnemyType byName = null;
+            foreach (EnemyType t in Resources.FindObjectsOfTypeAll<EnemyType>())
+            {
+                if (!HasSpiderAI(t)) continue;
+                if (t.name == VanillaAssetName) return t;
+                if (byName == null && t.enemyName == VanillaEnemyName) byName = t;
+            }
+            return byName;
         }
 
         internal static bool HasSpiderAI(EnemyType t)

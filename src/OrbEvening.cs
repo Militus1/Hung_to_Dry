@@ -127,7 +127,7 @@ namespace SpiderCocoon
             // 2. the new one (new seed) is built and spun outward from the hub
             bool built = false;
             try { OrbWebs.Build(w); built = true; }
-            catch (Exception e) { Plugin.Log.LogError("[ORBEVE] web " + w.Id + ": building the new web failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E012] [ORBEVE] web " + w.Id + ": building the new web failed: " + e); }
             if (!built) { SetScale(w, 1f); w.Rebuilding = false; yield break; }   // never leave the web flagged (untouchable, spider frozen) for the rest of the round; the old web, still rolled up, is put back to full size
             SetScale(w, MinScale);
             for (float t = 0f; t < SpinSecs; t += Time.deltaTime)

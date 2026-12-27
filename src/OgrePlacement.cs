@@ -95,7 +95,7 @@ namespace SpiderCocoon
                 Stats.Placed("ogre_spider", false, want - placed);
                 if (placed == 0) Plugin.Log.LogInfo("[OGRE] no spot found (" + doors.Count + " doors, " + corners.Count + " corners, " + want + " wanted).");
             }
-            catch (Exception e) { Plugin.Log.LogError("[OGRE] placement failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E011] [OGRE] placement failed: " + e); }
         }
 
         private static bool FarFromAll(List<Vector3> taken, Vector3 anchor)

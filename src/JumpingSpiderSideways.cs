@@ -39,16 +39,22 @@ namespace SpiderCocoon
             faceNext = float.NaN;
         }
 
-        // Every game, each frame of a flight: turn to the facing (quickly, from where it was), or face the way it goes as always
+        // Every game, each frame of a flight: turn to the facing (quickly, from where it was), or face the way it goes as always.
+        // The take-off pose (on a wall, trunk, hull or ceiling: tipped or upside down) is blended out over TakeOffBlend, not dropped at once.
+        internal static float TakeOffBlend = 0.15f;
+        private float flightOf = -1f; private Quaternion takeOff, upright;
         private void FlightTurn()
         {
+            if (flightOf != moodAt) { flightOf = moodAt; takeOff = transform.rotation; upright = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); }
             if (!float.IsNaN(leapFace))
+                upright = Quaternion.RotateTowards(upright, Quaternion.Euler(0f, leapFace, 0f), FaceTurn * Time.deltaTime);
+            else
             {
-                transform.rotation = Quaternion.RotateTowards(Quaternion.Euler(0f, transform.eulerAngles.y, 0f), Quaternion.Euler(0f, leapFace, 0f), FaceTurn * Time.deltaTime);
-                return;
+                Vector3 go = leapTo - leapFrom; go.y = 0f;
+                if (go.sqrMagnitude > 0.01f) upright = Quaternion.LookRotation(go, Vector3.up);
             }
-            Vector3 go = leapTo - leapFrom; go.y = 0f;
-            if (go.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(go, Vector3.up);
+            float k = TakeOffBlend > 0f ? Mathf.Clamp01((Time.time - moodAt) / TakeOffBlend) : 1f;
+            transform.rotation = k < 1f ? Quaternion.Slerp(takeOff, upright, k * k * (3f - 2f * k)) : upright;
         }
 
         // the way the leap goes, in the body's own terms: x = right, y = forward (0,1 = straight ahead)

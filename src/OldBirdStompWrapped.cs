@@ -47,7 +47,7 @@ namespace SpiderCocoon
             }
             catch (Exception e)
             {
-                Plugin.Dbg("Old Bird stomp patch failed, the game's own stomp runs: " + e.Message);
+                CaughtLog.Once(e, "Old Bird stomp patch failed, the game's own stomp runs");
                 return true;
             }
         }

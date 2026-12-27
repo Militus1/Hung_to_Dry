@@ -31,7 +31,7 @@ namespace SpiderCocoon
         // host, while calm: is this the moment to go and lie in wait?
         private bool LookForAmbush()
         {
-            if (Time.time < nextAmbushLook) return false;
+            if (Time.time < nextAmbushLook || LightGameOn) return false;
             nextAmbushLook = Time.time + 1f;
             StartOfRound s = StartOfRound.Instance;
             if (!SpiderPet.Is(this) || Recalled || stunNormalizedTimer > 0f || !s.shipHasLanded || s.shipIsLeaving || s.hangarDoorsClosed || StowWeather.StaysAboard(s)) return false;

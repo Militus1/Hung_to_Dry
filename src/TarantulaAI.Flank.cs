@@ -43,6 +43,8 @@ namespace SpiderCocoon
         // the time the phase began.
         internal static float TellSeconds = 1.5f, TellBackAt = 0.5f, SwayRoll = 9f, SwayCycles = 1.5f, BackPitch = 12f, CrouchDip = 0.22f, TellSmooth = 14f;
         private float tellRoll, tellPitch, tellDip;
+        internal static float SkidDip = 0.16f, SkidDipTime = 0.45f;   // the body dips as it pulls up from a run (model units, seconds)
+        private float skidSeen = -1f, skidShare;                      // every game: how fast it was going as the rear-up began (0..1)
 
         private void TellPose(float dt)
         {
@@ -50,6 +52,8 @@ namespace SpiderCocoon
             if (Phase == Attack.Tell)
             {
                 float t = Time.time - phaseAt, swayEnd = Mathf.Max(0.1f, TellSeconds - TellBackAt);
+                if (skidSeen != phaseAt) { skidSeen = phaseAt; skidShare = Mathf.Clamp01(wSpeed / Mathf.Max(RunSpeed, 0.1f)); }
+                if (t < SkidDipTime) dip = -SkidDip * skidShare * Mathf.Sin(t / SkidDipTime * Mathf.PI);
                 if (t < swayEnd) roll = SwayRoll * Mathf.Sin(t / swayEnd * SwayCycles * 2f * Mathf.PI);
                 else
                 {

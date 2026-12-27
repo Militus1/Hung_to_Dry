@@ -27,7 +27,7 @@ namespace SpiderCocoon
             Cues = c.BindDoc("Venom", "VenomCues", true, "A bitten player's screen darkens at the edges and the sound muffles as the venom takes hold (the walk slowdown, sway and heartbeat are separate). Only changes your own screen and sound.");
             Tremble = c.BindDoc("Venom", "VenomTremble", true, "A player under the venom's grip trembles and leans forward on other players' screens, so teammates can see what is wrong. Only changes how you see others.");
             Glow = c.BindDoc("Rescue", "RescueGlow", true, "For the seconds after a rescue (ImmunitySeconds) the freed player gives off a faint glow, and sees a countdown. Only changes what you see.");
-            RescueStagger = c.BindDoc("Rescue", "VenomedRescueStagger", true, "A venomed player trying to cut a friend down has shaking hands: every second or so they lose some progress and stall for a moment. When on, this replaces the flat VenomedCutMultiplier. Off = the flat multiplier. Only changes your own rescue.");
+            RescueStagger = c.BindDoc("Rescue", "VenomedRescueStagger", true, "A venomed player trying to cut a friend down has shaking hands: every second or so they lose some progress and stall for a moment. When on, this replaces the flat VenomedCutMultiplier. Off = the flat multiplier. Only a venomed rescuer is affected.");
             AntidoteForSale = c.BindDoc("Antidote", "Antidote", true, "Lets the ship's store sell the antidote and lets it be used: use it (left mouse) while the venom is working on you, before you collapse, and the venom stops and you are not wrapped. The item itself is always loaded when DawnLib is installed, so saved ships keep working; this setting only decides whether it can be bought and used. The host's setting decides for everyone.");
             AntidotePrice = c.BindDoc("Antidote", "AntidotePrice", 60, new ConfigDescription("What the antidote costs in the store. Only the host's setting matters.", new AcceptableValueRange<int>(0, 1000)));
         }
@@ -173,13 +173,13 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(PlayerControllerB), "Update")]
     internal static class VenomTrembleUndoPatch
     {
-        private static void Prefix(PlayerControllerB __instance) { try { VenomTremble.Undo(__instance); } catch (Exception) { } }
+        private static void Prefix(PlayerControllerB __instance) { try { VenomTremble.Undo(__instance); } catch (Exception swallowed) { CaughtLog.Once(swallowed); } }
     }
 
     [HarmonyPatch(typeof(PlayerControllerB), "LateUpdate")]
     internal static class VenomTrembleApplyPatch
     {
-        private static void Postfix(PlayerControllerB __instance) { try { VenomTremble.Apply(__instance); } catch (Exception) { } }
+        private static void Postfix(PlayerControllerB __instance) { try { VenomTremble.Apply(__instance); } catch (Exception swallowed) { CaughtLog.Once(swallowed); } }
     }
 
     // Idea 4: every game knows who is in their rescue grace (Cocoon.End sets it on all of them).
@@ -204,7 +204,7 @@ namespace SpiderCocoon
                 float mine = me != null && VenomIdeas.Glow.Value && !me.isPlayerDead ? Cocoon.ImmuneLeft((int)me.playerClientId) : -1f;
                 VenomUi.Show(CuesDarkness, mine > 0f ? "Protected for " + Mathf.CeilToInt(mine) + " s" : "", mine > 0f ? Mathf.Clamp01(mine) : 0f);
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         private static void LightFreedPlayers(StartOfRound sor, PlayerControllerB me)
@@ -308,10 +308,11 @@ namespace SpiderCocoon
         private static void ShowRefusal(int reason)
         {
             pendingAntidote = null;      // the item stays with the player
-            string tip = reason == 0 ? "You are not poisoned any more, so the antidote was not used."
-                       : reason == 1 ? "The antidote is switched off in this game."
-                       : "The antidote could not be checked, so it was not used.";
-            try { HUDManager.Instance.DisplayTip("Antidote", tip, false, false, "HtDAntidoteNo"); } catch (Exception) { }
+            string tip;
+            if (reason == 0) tip = "You are not poisoned any more, so the antidote was not used.";
+            else if (reason == 1) tip = "The antidote is switched off in this game.";
+            else tip = "The antidote could not be checked, so it was not used.";
+            try { HUDManager.Instance.DisplayTip("Antidote", tip, false, false, "HtDAntidoteNo"); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         // Runs on every game. The host (fromHost, only ever true there) checks the venom and the item, then tells the others.
@@ -433,7 +434,7 @@ namespace SpiderCocoon
                 AntidoteDawn.Define(Item);
                 Plugin.Log.LogInfo("Antidote: registered with DawnLib.");
             }
-            catch (Exception e) { Plugin.Log.LogError("Antidote: could not register it: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E091] Antidote: could not register it: " + e); }
         }
     }
 
@@ -572,7 +573,7 @@ namespace SpiderCocoon
             else if (!Cocoon.IsVenomed(me) || Cocoon.IsCocooned(me)) tip = "There is no venom in you. Keep it for when you are bitten.";
             if (tip != null)
             {
-                try { HUDManager.Instance.DisplayTip("Antidote", tip, false, false, "HtDAntidoteNone"); } catch (Exception) { }
+                try { HUDManager.Instance.DisplayTip("Antidote", tip, false, false, "HtDAntidoteNone"); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 return;
             }
             Cocoon.AskAntidote(me, this);      // it is used up only when the host confirms the cure

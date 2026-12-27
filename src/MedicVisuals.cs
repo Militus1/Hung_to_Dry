@@ -73,6 +73,13 @@ namespace SpiderCocoon
             return silk;
         }
 
+        // the bone at the middle of that body part (for where he looks and reaches while tending)
+        internal static Transform PartBone(PlayerControllerB p, int part)
+        {
+            if (p == null || part < 0 || part >= upper.Length) return null;
+            return Bone(p, part >= 2 ? lower[part] : upper[part]);
+        }
+
         private static Transform Bone(PlayerControllerB p, string name)
         {
             if (name == null || p.thisPlayerModel == null) return null;

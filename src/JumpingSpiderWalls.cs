@@ -24,7 +24,7 @@ namespace SpiderCocoon
         internal static string LastWall = "none";
         private bool onWall;                                            // host: this perch is a wall, ceiling, ledge or pole, not a tree
 
-        internal static bool WallsOn { get { return Plugin.JumpingSpiderWalls != null && Plugin.JumpingSpiderWalls.Value; } }
+        internal static bool WallsOn { get { return Plugin.JumpingSpiderWalls.Value; } }
 
         // the perch pose: up = away from the surface; head up a wall, or (on a ceiling or ledge) the way it leapt; on a flat surface
         // turned about the normal by perchSpin
@@ -144,6 +144,7 @@ namespace SpiderCocoon
             Vector3 start0 = mood == Mood.Perch ? from + clingN * 0.6f : from + Vector3.up * 0.8f;
             if (Physics.Linecast(start0, to + n * 0.4f, mask, QueryTriggerInteraction.Ignore)) { LastWall = "blocked"; return false; }
             if (MeteorWatch.Unsafe(to)) { LastWall = "a meteor is about to come down there"; return false; }   // (JumpingSpiderMeteors.cs)
+            if (CompanyNav.Barred(to)) { LastWall = "too near the counter"; return false; }
             if (dry) { LastWall = (ceiling ? "ceiling " : "wall ") + what + " at " + to.ToString("F1") + " from " + from.ToString("F1"); return true; }
             float len = Vector3.Distance(from, to);
             LeapOnTo(to, n, ground, ceiling ? 0.3f : 0.5f + 0.08f * len, (ceiling ? "a ceiling " : "a wall ") + what);

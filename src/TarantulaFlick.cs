@@ -214,7 +214,7 @@ namespace SpiderCocoon
                 }
                 if (!Net.IsHost) Apply(kind, id, value);
             }
-            catch (Exception e) { Plugin.Log.LogError("[TAFLICK] message failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E083] [TAFLICK] message failed: " + e); }
         }
     }
 

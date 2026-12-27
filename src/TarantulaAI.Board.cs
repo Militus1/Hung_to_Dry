@@ -52,6 +52,7 @@ namespace SpiderCocoon
             Vector3 from = transform.position;
             Vector3 off = bGround - from; off.y = 0f;
             if (off.magnitude > BoardAt) { GoTo(bGround, Gait.Run); return true; }
+            if (Now == State.Hunt && Adjusting(target)) return true;   // (never on its way to one it has bitten: that is mid-chase)
             boarded = true; bLeaving = false; bEntering = true; hasGoal = false; speedNow = 0f; CancelFeel();
             agent.ResetPath(); agent.velocity = Vector3.zero; agent.updatePosition = false;
             bGraceAt = -1f;
@@ -107,6 +108,36 @@ namespace SpiderCocoon
             Plugin.Log.LogInfo("[TAIBOARD] " + why + ": it goes back out over the railing" + (carrying ? " with player " + carriedId : "") + ".");
         }
 
+        // Aboard: letting go leaves them safe only with itself and them over the ship's floor, and not in a leap. On the catwalk or the rail
+        // it keeps them, and the rescue outside takes over once it has landed.
+        private bool BoardLeaping { get { return bLegs.Count > 0 && bLegs[0].Arc > 0f && bK > 0f; } }
+        private bool BoardDropSafe()
+        {
+            if (BoardLeaping) return false;
+            Vector3 held = HeldAt();
+            return InsideShip(transform.position) && InsideShip(new Vector3(held.x, transform.position.y, held.z));
+        }
+
+        private Vector3 HeldAt()
+        {
+            return prey.deadBody != null && prey.deadBody.bodyParts != null && prey.deadBody.bodyParts.Length > 6 ? prey.deadBody.bodyParts[6].transform.position : prey.transform.position;
+        }
+
+        // May a torch in its eyes make it let go here? Anywhere on the ground; aboard only where that is safe. Logged: where they are then.
+        private float torchLogAt;
+        private bool TorchDropSafe()
+        {
+            if (!boarded) return true;
+            bool safe = BoardDropSafe();
+            if (safe || Time.time >= torchLogAt)
+            {
+                torchLogAt = Time.time + 1f;
+                Plugin.Log.LogInfo("[TORCHDROP] torch in its eyes aboard: " + (safe ? "lets go" : "holds on") + ", at " + transform.position.ToString("F1") + " (in the ship " + InsideShip(transform.position)
+                    + "), player " + carriedId + " at " + HeldAt().ToString("F1") + ", leaping " + BoardLeaping + ".");
+            }
+            return safe;
+        }
+
         // Aboard with someone in its mouth and the named spider there (Militus, 23 Dec, Bob steps in): he rears up where he is, it
         // lets them go and backs out the way it came. There is no fight aboard: that needs a nav mesh.
         private float bRearedAt = -1f;
@@ -114,13 +145,10 @@ namespace SpiderCocoon
         private bool BoardBobSteps()
         {
             if (!carrying || prey == null) { bRearedAt = -1f; return false; }
-            if (bLegs.Count > 0 && bLegs[0].Arc > 0f && bK > 0f) return false;      // a leap in the air comes down first
+            if (BoardLeaping) return false;      // a leap in the air comes down first
             if (bRearedAt < 0f)
             {
-                // only where letting go leaves them safe: itself and them over the ship's floor. On the catwalk or the rail it keeps
-                // them, and the rescue outside takes over once it has landed.
-                Transform held = prey.deadBody != null && prey.deadBody.bodyParts != null && prey.deadBody.bodyParts.Length > 6 ? prey.deadBody.bodyParts[6].transform : prey.transform;
-                if (!InsideShip(transform.position) || !InsideShip(new Vector3(held.position.x, transform.position.y, held.position.z))) return false;
+                if (!BoardDropSafe()) return false;
                 if (!Stowaway.RearUp()) return false;
                 bRearedAt = Time.time;
                 Plugin.Log.LogInfo("[TAIBOARD] " + SpiderPet.Name + " rears up at it, with player " + carriedId + " in its mouth.");
@@ -139,6 +167,7 @@ namespace SpiderCocoon
         private bool BoardFrame(float dt)
         {
             if (!boarded) return false;
+            adjustedUntil = Time.time + AdjustLasts;
             // Take-off: the ship's floor leaves the route behind (the points are fixed in the world) and the game only removes the
             // monsters once it is well away. So it drops whoever it holds, to leave with the ship, and is back on the ground at once.
             if (StartOfRound.Instance.shipIsLeaving)
@@ -151,7 +180,7 @@ namespace SpiderCocoon
             if (Phase != Attack.None) return false;      // rearing up, leaping at them or posing: HuntFrame's own
             if (BoardBobSteps()) return true;
             // stunned, it stays where it is; a leap already in the air still comes down
-            if (stunNormalizedTimer > 0f && !(bLegs.Count > 0 && bLegs[0].Arc > 0f && bK > 0f)) { speedNow = 0f; return true; }
+            if (stunNormalizedTimer > 0f && !BoardLeaping) { speedNow = 0f; return true; }
             Vector3 here = transform.position;
             PlayerControllerB who = BoardWho();
             // the doors shut while it was still on the catwalk: it turns back (never through a shut door). The doors are read as they

@@ -46,7 +46,7 @@ namespace SpiderCocoon
                 if (!JumpingSpiderEntity.SetForLevel(sor.currentLevel, weight, most)) return;
                 Plugin.Dbg("Jumping spiders on " + sor.currentLevel.PlanetName + ": " + (today ? "can turn up today (weight " + weight + ", at most " + most + ")" : "not today") + (lunarWeight ? ", weight from LunarConfig." : "."));
             }
-            catch (Exception e) { Plugin.Log.LogError("Jumping spiders failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E009] Jumping spiders failed: " + e); }
         }
     }
 }

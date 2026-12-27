@@ -80,7 +80,7 @@ namespace SpiderCocoon
 
             TerminalNode info = ScriptableObject.CreateInstance<TerminalNode>();
             info.creatureName = TarantulaSpider.DisplayName;
-            info.displayText = TarantulaSpider.DisplayName + "\n\nA big, hairy burrowing hunter. It waits in the mouth of its open burrow and charges out at anyone it has watched for too long. From 6 PM it comes out to hunt. Its bite is venomous: it drags the collapsed victim home in its jaws. Hit it three times, or shine a torch in its eyes at night, to make it let go.\n\n";
+            info.displayText = TarantulaSpider.DisplayName + "\n\nA large, fossorial ambush hunter. Rests at the mouth of its burrow by day and forages from dusk. Strongly photophobic once its eyes have adjusted to the dark." + "\n\nVenom causes collapse within seconds. Prey is carried home alive and is not eaten at once." + "\n\nIt may have a tough exoskeleton, but nothing enjoys being hit in the face with a shovel multiple times.\n\n";
             info.clearPreviousText = true; info.maxCharactersToType = 35;
 
             // rarity 0: it never arrives by itself; TrapdoorMinimum places the moon's tarantulas
@@ -321,6 +321,7 @@ namespace SpiderCocoon
         public override void Update()
         {
             base.Update();
+            ThrashFrame();
             if (agent != null) agent.updateRotation = false;
             if (isEnemyDead || !IsOwner || StartOfRound.Instance == null) return;
             HuntFrame(Time.deltaTime);
@@ -363,8 +364,8 @@ namespace SpiderCocoon
             float want = going ? TopSpeed(Pace) * Mathf.Clamp(1f - (off - TurnHoldFrom) / Mathf.Max(TurnHoldOver, 1f), 0.1f, 1f) : 0f;
             want *= Mathf.Lerp(1f, SqueezeSlow, squeeze);        // tight room: creep
             want *= Mathf.Lerp(1f, TarantulaHunt.TiredSlow, tiredW);   // worn out after its leaps
-            if (Now == State.Fetch && prey != null && TarantulaVenom.Staggering(prey))     // its venom is working: it goes slower, as the bunker spider does (VenomSpiderSlowPercent)
-                want *= 1f - Mathf.Clamp(Plugin.VenomSpiderSlowPercent.Value, 0f, 90f) / 100f;
+            if (Now == State.Fetch && prey != null && TarantulaVenom.Staggering(prey))     // its venom is working: it goes slower (TarantulaVenomSlowPercent)
+                want *= 1f - Mathf.Clamp(Plugin.TarantulaVenomSlowPercent.Value, 0f, 90f) / 100f;
             // it slows over the last metre
             if (going && !agent.pathPending) want *= Mathf.Clamp(agent.remainingDistance - agent.stoppingDistance, 0.25f, 1f);
             speedNow = Mathf.MoveTowards(speedNow, want, (want > speedNow ? SpeedUp : Brake) * dt);
@@ -382,7 +383,7 @@ namespace SpiderCocoon
         // ---- the other games ----
         internal const string MoveName = "HungToDry.TarantulaAIMove";
         private const float SendEvery = 0.05f, PlayBehind = 0.12f;
-        private struct Snap { public float T; public Vector3 P; public float Yaw; public byte Feel; public Attack Phase; public bool Tired; public byte Carried; public byte Roar; public byte Post; }
+        private struct Snap { public float T; public Vector3 P; public float Yaw; public byte Feel; public Attack Phase; public bool Tired; public byte Carried; public byte Roar; public byte Post; public bool Stunned; }
         private readonly List<Snap> snaps = new List<Snap>();
         private float nextSend;
 
@@ -394,11 +395,11 @@ namespace SpiderCocoon
                 if (nm == null || !nm.IsServer || nm.ConnectedClientsIds.Count < 2) return;
                 using (Unity.Netcode.FastBufferWriter w = new Unity.Netcode.FastBufferWriter(32, Unity.Collections.Allocator.Temp))
                 {
-                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y); w.WriteValueSafe(feelCode); w.WriteValueSafe((byte)((byte)Phase | (Tired ? 0x80 : 0) | PostureBits())); w.WriteValueSafe(carriedId); w.WriteValueSafe(roarCount); w.WriteValueSafe((byte)ApiActivity); w.WriteValueSafe((byte)Mathf.Clamp(enemyHP, 0, 255));
+                    w.WriteValueSafe(NetworkObjectId); w.WriteValueSafe(transform.position); w.WriteValueSafe(transform.eulerAngles.y); w.WriteValueSafe(feelCode); w.WriteValueSafe((byte)((byte)Phase | (Tired ? 0x80 : 0) | (stunNormalizedTimer > 0f ? 0x40 : 0) | (Shading ? 0x08 : 0) | PostureBits())); w.WriteValueSafe(carriedId); w.WriteValueSafe(roarCount); w.WriteValueSafe((byte)ApiActivity); w.WriteValueSafe((byte)Mathf.Clamp(enemyHP, 0, 255));
                     nm.CustomMessagingManager.SendNamedMessageToAll(MoveName, w, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         internal static void OnMove(ulong sender, Unity.Netcode.FastBufferReader reader)
@@ -408,8 +409,8 @@ namespace SpiderCocoon
                 ulong id; Vector3 p; float yaw; reader.ReadValueSafe(out id); reader.ReadValueSafe(out p); reader.ReadValueSafe(out yaw); byte feel; reader.ReadValueSafe(out feel); byte phase; reader.ReadValueSafe(out phase); byte carried; reader.ReadValueSafe(out carried); byte roar; reader.ReadValueSafe(out roar); byte doing, hp; reader.ReadValueSafe(out doing); reader.ReadValueSafe(out hp);
                 TarantulaAI a;
                 if (!All.TryGetValue(id, out a) || a == null || a.IsOwner) return;
-                a.apiDoing = doing; a.apiHp = hp;
-                a.snaps.Add(new Snap { T = Time.time, P = p, Yaw = yaw, Feel = feel, Phase = (Attack)(phase & 0x0F), Tired = (phase & 0x80) != 0, Post = (byte)(phase & 0x30), Carried = carried, Roar = roar });
+                a.apiDoing = doing; a.apiHp = hp; a.shadeRemote = (phase & 0x08) != 0;
+                a.snaps.Add(new Snap { T = Time.time, P = p, Yaw = yaw, Feel = feel, Phase = (Attack)(phase & 0x07), Tired = (phase & 0x80) != 0, Post = (byte)(phase & 0x30), Stunned = (phase & 0x40) != 0, Carried = carried, Roar = roar });
                 if (a.snaps.Count > 40) a.snaps.RemoveAt(0);
             }
             catch (Exception e) { Plugin.Log.LogWarning("TarantulaAI movement message failed: " + e.Message); }
@@ -422,7 +423,7 @@ namespace SpiderCocoon
             float t = Time.time - PlayBehind;
             while (snaps.Count > 2 && snaps[1].T <= t) snaps.RemoveAt(0);
             Snap a = snaps[0];
-            Vector3 p = a.P; float yaw = a.Yaw; feelCode = a.Feel; SetPhase(a.Phase); tiredRemote = a.Tired; postureRemote = a.Post; carriedId = a.Carried; HearRoar(a.Roar);
+            Vector3 p = a.P; float yaw = a.Yaw; feelCode = a.Feel; SetPhase(a.Phase); tiredRemote = a.Tired; postureRemote = a.Post; carriedId = a.Carried; stunRemote = a.Stunned; HearRoar(a.Roar);
             if (snaps.Count > 1 && t > a.T)
             {
                 Snap b = snaps[1];
@@ -433,12 +434,13 @@ namespace SpiderCocoon
             serverPosition = p;
         }
 
+        private bool inAir;       // the body is well over the ground under it (a leap over the ship's railing): the legs take their air pose
         // Every game: the model on the ground that is really under it (the route runs a little above the ground and cuts across dips).
         private void Ground(float dt)
         {
             float wantLift = 0f, wantPitch = 0f, wantRoll = 0f;
             StartOfRound sor = StartOfRound.Instance;
-            bodyGround = null;
+            bodyGround = null; inAir = false;
             if (sor != null)
             {
                 int mask = sor.collidersAndRoomMaskAndDefault;
@@ -460,7 +462,7 @@ namespace SpiderCocoon
                 // come from the plane through them.
                 float fh = 0f, fa = 0f, fr = 0f;
                 if (legs != null) { legs.PlaneOk = cOk && gSamples; legs.PlaneH = c - at.y; legs.PlaneA = Mathf.Tan(-wantPitch * Mathf.Deg2Rad); legs.PlaneR = Mathf.Tan(wantRoll * Mathf.Deg2Rad); }
-                carried =FeetCarry && TarantulaLegs.TerrainFeel && legs != null && legs.Ready && legs.FeetPlane(at, fwd, right, cOk ? (float?)c : null, out fh, out fa, out fr);
+                carried = FeetCarry && TarantulaLegs.TerrainFeel && legs != null && legs.Ready && legs.FeetPlane(at, fwd, right, cOk ? (float?)c : null, out fh, out fa, out fr);
                 gFh = fh; gFa = fa; gFr = fr; gWantP = wantPitch; gWantR = wantRoll;
                 if (carried)
                 {
@@ -472,20 +474,29 @@ namespace SpiderCocoon
                     wantRoll = Mathf.Clamp(Mathf.Atan(fr) * Mathf.Rad2Deg, -MaxLean, MaxLean);
                 }
                 // in the air (over the ship's railing, TarantulaAI.Board.cs): the body is where the leap has put it, not pushed down to the ground
-                if (cOk && at.y - c > AirOver) { wantLift = 0f; wantPitch = 0f; wantRoll = 0f; }
+                inAir = cOk && at.y - c > AirOver;
+                if (inAir) { wantLift = 0f; wantPitch = 0f; wantRoll = 0f; }
             }
             float k = 1f - Mathf.Exp(-LeanQuick * dt);
             lift = Mathf.Lerp(lift, wantLift, k); pitch = Mathf.Lerp(pitch, wantPitch, k); roll = Mathf.Lerp(roll, wantRoll, k);
             Weight(dt); Room(dt);
             float stand = StandHigh + Posture(dt);
             if (InFight) surge = swing = brace = 0f;      // (the fight has its own poses)
-            float leap = AttackPose(dt);
+            float leap = AttackPose(dt), hurtDip, hurtPitch;
+            ShadeFrame(dt);
+            NipFrame(dt);
+            HurtPose(dt, out hurtDip, out hurtPitch);
             if (legs != null) { legs.Brace = brace; legs.Squeeze = squeeze; legs.Stance = stance; legs.BodyGround = bodyGround; legs.StandHigh = stand; legs.GroundRay = FootRays; legs.FrontFeel = FrontFeelers; legs.JointSpeed = JointSpeed; legs.JointEase = JointEase; }      // the feet reach that much further down, so they stay on the ground under the raised body
-            model.transform.localPosition = new Vector3(0f, leap + lift + (stand - BraceCrouch * brace - SqueezeCrouch * squeeze - TarantulaHunt.TiredCrouch * TiredWeight(dt)) * TarantulaModel.WearScale, flickPush);
-            model.transform.localRotation = Quaternion.Euler(pitch + surge + flickPitch - RearAngle * rearW + ChewPose() + tellPitch, 0f, roll + swing + tellRoll);
+            model.transform.localPosition = new Vector3(0f, leap + lift + (stand - BraceCrouch * brace - SqueezeCrouch * squeeze - TarantulaHunt.TiredCrouch * TiredWeight(dt) + hurtDip) * TarantulaModel.WearScale, flickPush);
+            model.transform.localRotation = Quaternion.Euler(pitch + surge + flickPitch - RearAngle * rearW + ChewPose() + tellPitch + hurtPitch, 0f, roll + swing + tellRoll);
             FeelPose(dt);
             SitPose(dt);
             SpiderFight.Pose(this, model.transform, legs);
+            // whoever hangs in its mouth is not shaken with it (their view goes with their body): the mouth stays where this frame's pose put it
+            bool full = mouth != null && attachedId != Nobody;
+            Vector3 heldAt = full ? mouth.position : Vector3.zero; Quaternion heldTurn = full ? mouth.rotation : Quaternion.identity;
+            zap.Apply(this, model.transform, 0.07f);      // the feet stay planted: the legs are solved after this (LateUpdate)
+            if (full) mouth.SetPositionAndRotation(heldAt, heldTurn);
             LegStats();
         }
 
@@ -583,8 +594,11 @@ namespace SpiderCocoon
         // seconds; then it is left as it lies. Where its lowest and highest parts ended up is logged once (tag [TAIDEAD]).
         internal static float DeadTime = 0.9f, DeadDrop = 0.2f, DeadCurlSide = 0.75f, DeadCurlLong = 0.8f;   // seconds; model units the body sinks; how far in the feet come (1 = not at all)
         private float dieT;
+        private float deathY = float.NaN;   // the model's height as it died: mid leap or crouched, it sinks from there
+        private Quaternion deathTurn;       // and how it was tilted
         private void Dying(float dt)
         {
+            if (float.IsNaN(deathY)) { deathY = model.transform.localPosition.y; deathTurn = model.transform.localRotation; }
             dieT += dt;
             float w = Mathf.SmoothStep(0f, 1f, dieT / Mathf.Max(DeadTime, 0.05f));
             if (sitW > 0f)
@@ -594,8 +608,11 @@ namespace SpiderCocoon
                 if (dieT >= DeadTime) laid = true;
                 return;
             }
-            model.transform.localPosition = new Vector3(0f,
-                lift + (StandHigh * (1f - w) - DeadDrop * w) * TarantulaModel.WearScale + deadLift / Mathf.Max(0.0001f, transform.lossyScale.y), 0f);
+            // Nothing else tilts it once dead, so a rear-up, sway or flinch would stay on the corpse: as it sinks it settles to the lean
+            // of the ground alone (pitch and roll).
+            model.transform.localRotation = Quaternion.Slerp(deathTurn, Quaternion.Euler(pitch, 0f, roll), w);
+            float wear = TarantulaModel.WearScale, sunk = Mathf.Lerp(deathY, lift - DeadDrop * wear, w);
+            model.transform.localPosition = new Vector3(0f, sunk + deadLift / Mathf.Max(0.0001f, transform.lossyScale.y), 0f);
             TarantulaPalps palps = model.GetComponent<TarantulaPalps>();
             if (palps != null && palps.Left != null && palps.Right != null)
             {
@@ -608,12 +625,18 @@ namespace SpiderCocoon
             {
                 legs.FollowW = w;
                 // (the feet stay on the ground while the body comes down: in the model they rise by as much as it sinks)
-                for (int i = 0; i < 8; i++) legs.FollowFeet[i] = model.transform.TransformPoint(legs.Curled(i, DeadCurlSide, DeadCurlLong, DeadDrop * w - StandHigh * (1f - w)));
+                for (int i = 0; i < 8; i++) legs.FollowFeet[i] = model.transform.TransformPoint(legs.Curled(i, DeadCurlSide, DeadCurlLong, (lift - sunk) / wear));
                 legs.Tick();
             }
-            DeadProbe();   // also lifts the model so its lowest vertex stays on or above the floor
+            DeadProbe(w);   // also lifts the model so its lowest vertex stays on or above the floor
             if (dieT < DeadTime + 0.3f) return;
             laid = true;
+            LogLying();
+        }
+
+        // Where its lowest and highest parts ended up (see above).
+        private void LogLying()
+        {
             float floor = transform.position.y, y;
             StartOfRound sor = StartOfRound.Instance;
             if (sor != null && Under(transform.position, sor.collidersAndRoomMaskAndDefault, out y)) floor = y;
@@ -625,10 +648,10 @@ namespace SpiderCocoon
 
         // Death pose: bake the skinned mesh each frame of the death and raise the model so its lowest vertex (legs, abdomen, everything drawn)
         // sits on the floor under it.
-        internal static float DeadClearance = 0.01f, DeadPalpUp = 70f, DeadPalpOut = 10f;
+        internal static float DeadClearance = 0.01f, DeadStep = 0.6f, DeadPalpUp = 70f, DeadPalpOut = 10f;
         private float deadLift;
         private Mesh probeMesh;
-        private void DeadProbe()
+        private void DeadProbe(float onFeet)   // onFeet: how far the feet have gone over from planted to riding with the model
         {
             SkinnedMeshRenderer r = model != null ? model.GetComponentInChildren<SkinnedMeshRenderer>() : null;
             if (r == null) return;
@@ -649,13 +672,28 @@ namespace SpiderCocoon
                 Vector3 old;
                 if (!cells.TryGetValue(key, out old) || w.y < old.y) cells[key] = w;
             }
-            // low = height of the vertex that is closest to its own floor; floor = that floor
-            float low = float.MaxValue, floor = transform.position.y;
+            // The floor is looked for from just above where the slope under the body puts it, not from above each vertex: from there a
+            // rock or ledge overhead counted as floor, and the dead body was lifted on top of it.
+            Vector3 at = transform.position, face = Vector3.up;
+            float under = at.y;
             StartOfRound sor = StartOfRound.Instance;
+            int mask = sor != null ? sor.collidersAndRoomMaskAndDefault : 0;
+            RaycastHit hit;
+            if (Physics.Raycast(at + Vector3.up * DeadStep, Vector3.down, out hit, 5f, mask, QueryTriggerInteraction.Ignore))
+            {
+                under = hit.point.y;
+                face = hit.normal;
+            }
+            float steepest = Mathf.Tan(MaxLean * Mathf.Deg2Rad);
+            // low = height of the vertex that is closest to its own floor; floor = that floor
+            float low = float.MaxValue, floor = at.y;
             foreach (Vector3 c in cells.Values)
             {
-                float fy;
-                if (sor == null || !Under(c, sor.collidersAndRoomMaskAndDefault, out fy)) fy = transform.position.y;
+                Vector3 off = new Vector3(c.x - at.x, 0f, c.z - at.z);
+                float most = off.magnitude * steepest;
+                float rise = face.y > 0.1f ? Mathf.Clamp(-(face.x * off.x + face.z * off.z) / face.y, -most, most) : 0f;
+                Vector3 from = new Vector3(c.x, under + rise + DeadStep, c.z);
+                float fy = Physics.Raycast(from, Vector3.down, out hit, 5f, mask, QueryTriggerInteraction.Ignore) ? hit.point.y : at.y;
                 if (c.y - fy < low - floor || low == float.MaxValue)
                 {
                     low = c.y;
@@ -663,7 +701,10 @@ namespace SpiderCocoon
                 }
             }
             // world metres to raise the model so its lowest vertex sits on the floor (nothing may sink in)
-            float newLift = Mathf.Max(0f, floor + DeadClearance - (low - deadLift));
+            // The lowest points are the foot tips, and early on those are planted on the ground: raising the model does not raise them.
+            // Taking the whole lift off them added it again every frame, and the body shot up before it sank. So they carry only that much of
+            // it, and the lift comes in with it.
+            float newLift = Mathf.Max(0f, floor + DeadClearance - (low - deadLift * onFeet)) * onFeet;
             if (Mathf.Abs(newLift - deadLift) > 0.0005f)
             {
                 model.transform.localPosition += Vector3.up * ((newLift - deadLift) / Mathf.Max(0.0001f, transform.lossyScale.y));
@@ -692,11 +733,14 @@ namespace SpiderCocoon
         {
             if (!IsOwner && !isEnemyDead) PlayBack();
             CarryBody();
+            LooseSlide(Time.deltaTime);
             if (model == null) return;
             if (isEnemyDead)
             {
                 if (!laid)
                 {
+                    NipFrame(Time.deltaTime);      // (and a nipped leg comes down)
+                    ShadeFrame(Time.deltaTime);   // killed with its legs over its face: they come down as it sinks
                     try { Dying(Time.deltaTime); }
                     catch (Exception e) { laid = true; Plugin.Log.LogWarning("TarantulaAI: could not lay it down (" + e.Message + ")"); }
                 }
@@ -724,6 +768,8 @@ namespace SpiderCocoon
         {
             base.HitEnemy(force, playerWhoHit, playHitSFX, hitID);
             if (isEnemyDead) return;
+            hurtAt = Time.time;
+            LooseHit();
             enemyHP -= force;
             if (!IsOwner) return;
             if (enemyHP > 0) Provoke(playerWhoHit);

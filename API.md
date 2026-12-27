@@ -2,7 +2,7 @@
 
 > **Good practice for mods using Hung to Dry**
 >
-> Thank you for supporting Hung to Dry! A few friendly requests that keep both our mods working well together:
+> If your mod works with Hung to Dry, these help keep both mods working:
 >
 > - **Use `HungToDryAPI`, not reflection on our internals.** Our internal classes and fields can change in any version. This API won't.
 > - **Use a publicizer for the game's private members** (for example `BepInEx.AssemblyPublicizer.MSBuild`), not `System.Reflection`.

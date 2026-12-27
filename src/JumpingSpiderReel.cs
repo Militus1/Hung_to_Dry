@@ -28,7 +28,7 @@ namespace SpiderCocoon
 
         internal static bool On(JumpingSpiderAI s)
         {
-            return !TestOff && Net.IsHost && s != null && Plugin.JumpingSpiderReel != null && Plugin.JumpingSpiderReel.Value && SpiderPet.Is(s);
+            return !TestOff && Net.IsHost && s != null && Plugin.JumpingSpiderReel.Value && SpiderPet.Is(s);
         }
 
         // a leg that asks for a line, or that a leap cannot do (too far / too high / roof arc blocked), for Bob with the setting on
@@ -155,6 +155,7 @@ namespace SpiderCocoon
                 if (Vector3.Distance(from, to) > Reel.MaxLen) continue;
                 if (Physics.Linecast(start0, to + h.normal * 0.4f, mask, QueryTriggerInteraction.Ignore)) continue;           // the line must reach it
                 if (MeteorWatch.Unsafe(to)) continue;
+                if (CompanyNav.Barred(to)) continue;
                 if (dry) { LastWall = "tall wall " + h.collider.name + " at " + to.ToString("F1") + " from " + from.ToString("F1"); return true; }
                 ReelOnTo(to, h.normal, g.point, h.collider.name);
                 return true;

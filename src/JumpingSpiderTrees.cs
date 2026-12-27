@@ -58,7 +58,7 @@ namespace SpiderCocoon
                 VCache[key] = arr;
                 return arr;
             }
-            catch (Exception e) { Plugin.Dbg("Jumping Spider: tree vertices unavailable: " + e.Message); return null; }
+            catch (Exception e) { CaughtLog.Once(e, "Jumping Spider: tree vertices unavailable"); return null; }
         }
 
         // Centre and radius of the visible trunk at world height y (false when the mesh is not available or has too few points there).
@@ -195,7 +195,7 @@ namespace SpiderCocoon
                     }
                 }
             }
-            catch (Exception e) { Plugin.Dbg("Jumping Spider: tree triangles unavailable: " + e.Message); }
+            catch (Exception e) { CaughtLog.Once(e, "Jumping Spider: tree triangles unavailable"); }
             ICache[m.GetInstanceID()] = tris;
             return tris;
         }
@@ -382,6 +382,7 @@ namespace SpiderCocoon
             if (Time.time >= nextSnakeLook) { nextSnakeLook = Time.time + 1f; if (Snaked() != null) { ComeDown("someone has a tulip snake"); return; } }
             if (carRide) { CarPerchUpdate(); return; }                         // riding on a cruiser roof (JumpingSpiderCruiser.cs)
             if (clingR > 5f && Time.time >= nextSpin) PickSpin(false);
+            if (NerveHolds) { ComeDown("the counter stirs"); return; }          // (CompanyNav.cs)
             if (HighWatchUpdate()) return;                                     // up high, watching the crew who rushed it (JumpingSpiderThreat.cs)
             if (climbGoal > 0f)
             {
@@ -422,6 +423,7 @@ namespace SpiderCocoon
             Vector3 from = transform.position;
             Vector3 to = Ground(from + clingN * 3f + Vector3.down * Mathf.Max(0f, from.y - trunkAt.y), 8f);
             NavMeshHit h; if (NavMesh.SamplePosition(new Vector3(to.x, trunkAt.y, to.z), out h, 10f, NavMesh.AllAreas)) to = h.position;
+            to = CompanyNav.OutOfRing(to);                                    // (CompanyNav.cs)
             bool wasWall = onWall;
             leapFrom = from; leapTo = to; onWall = false;
             float len = Vector3.Distance(from, to);

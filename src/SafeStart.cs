@@ -25,6 +25,14 @@ namespace SpiderCocoon
             catch (Exception e) { Fail(part, "[SELFCHECK] " + part + " failed: " + e); }
         }
 
+        // A group of patches that only work together (PatchGroup.cs): all of it is on, or it says so and stays off.
+        internal static bool Group(string part, ref bool on, Action apply)
+        {
+            Exception e = PatchGroup.Try(ref on, apply);
+            if (e != null) Fail(part, "[SELFCHECK] " + part + " is OFF, none of it is used: " + e);
+            return e == null;
+        }
+
         // PatchAll, one class at a time. A patch that asks for a field or parameter the game no longer has must be caught BEFORE
         // Harmony sees it: Harmony keeps the failed patch on the method's list, and then every patch on that method fails with it,
         // the ones already applied too (seen in a test, 14 Dec). A missing target method is harmless: nothing gets listed.
@@ -102,12 +110,15 @@ namespace SpiderCocoon
         private static void Fail(string part, string message)
         {
             Note(part);
-            Plugin.Log.LogError(message);
+            Plugin.Log.LogError("[HTD-E078] " + message);
         }
 
         private static void Note(string part)
         {
-            if (!failed.Contains(part)) failed.Add(part);   // a rewrite runs again each time another mod patches the same method
+            if (failed.Contains(part)) return;   // a rewrite runs again each time another mod patches the same method
+            failed.Add(part);
+            // the step sound log is only a log; a class name means nothing to a player without a few words around it
+            if (part != "spider step sound log") Problems.Report(part.IndexOf(' ') < 0 ? "a game hook (" + part + ")" : part);
         }
 
         // end of Awake
@@ -116,7 +127,7 @@ namespace SpiderCocoon
             if (failed.Count == 0)
                 Plugin.Log.LogInfo("[SELFCHECK] Hung to Dry " + Plugin.Version + ": all " + patchClasses + " patch classes and start-up steps are in place.");
             else
-                Plugin.Log.LogError("[SELFCHECK] Hung to Dry " + Plugin.Version + ": " + failed.Count + " part(s) did not start: " + string.Join(", ", failed)
+                Plugin.Log.LogError("[HTD-E079] [SELFCHECK] Hung to Dry " + Plugin.Version + ": " + failed.Count + " part(s) did not start: " + string.Join(", ", failed)
                     + ". The rest of the mod is running. If the game has just updated, that is the likely cause.");
         }
 

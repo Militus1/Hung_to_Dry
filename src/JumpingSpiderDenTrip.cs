@@ -3,6 +3,7 @@
 // Ship or 2 Story Ship he brings it to under his hammock. The way in and out is the fetch visit (Stowaway.Visit). The host decides; every
 // game draws the piece from its number. It sits below first aid, guarding, rescues and shelter in the AI's order, so those come first.
 using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
@@ -108,8 +109,9 @@ namespace SpiderCocoon
         private TripStep tripStep;
         private Vector3 tripSpot;
         private float tripSince, tripSeen;
-
-        internal string TripState { get { return tripStep + " done=" + DenCarry.Done + " next in " + (DenCarry.NextAt - Time.time).ToString("0") + " s"; } }
+        private const string HomeLeapWhy = "the way home";
+        private Vector3 homeLeapTo;
+        private float homeLeapAt, homeLook;
 
         private bool TripAllowed()
         {
@@ -133,7 +135,8 @@ namespace SpiderCocoon
         private void TripGuard()
         {
             if (tripStep == TripStep.None) return;
-            if (!TripAllowed()) TripStop("something else came up");
+            if (LeapingHome) tripSeen = Time.time;          // (his leap back toward home is part of the trip)
+            else if (!TripAllowed()) TripStop("something else came up");
             else if (Time.time - tripSeen > 2f) TripStop("he was busy");
         }
 
@@ -141,12 +144,17 @@ namespace SpiderCocoon
         private bool TripUpdate()
         {
             tripSeen = Time.time;
+            if (LeapingHome) return false;                  // crouched, in the air or landing: the usual code flies it
             if (tripStep == TripStep.None)
             {
-                if (!TripAllowed() || SpiderHammock.Trips <= 0) return false;
+                if (!TripAllowed() || SpiderHammock.Trips <= 0 || LightGameOn) return false;
                 if (DenCarry.NextAt <= 0f) DenCarry.NextAt = Time.time + UnityEngine.Random.Range(TripFirstMin, TripFirstMax);
-                if (DenCarry.Done >= SpiderHammock.Trips || Time.time < DenCarry.NextAt) return false;
-                if (!Stowaway.DoorsOpen || Stowaway.HomeSpot() == Vector3.zero || !TripFind()) { DenCarry.NextAt = Time.time + 10f; return false; }
+                if (Time.time < DenCarry.NextAt) return false;
+                Vector3 way = Stowaway.HomeSpot();
+                if (!Stowaway.DoorsOpen || way == Vector3.zero) { DenCarry.NextAt = Time.time + 10f; return false; }
+                // cut off from home already (also with this landing's trips done): no trip, he leaps back on to ground that leads there
+                if (!WayHome(transform.position, way)) { DenCarry.NextAt = Time.time + 10f; return HomeLeap(way, false); }
+                if (DenCarry.Done >= SpiderHammock.Trips || !TripFind()) { DenCarry.NextAt = Time.time + 10f; return false; }
                 tripStep = TripStep.ToSpot; tripSince = Time.time;
                 Plugin.Dbg("Jumping Spider: " + SpiderPet.Name + " goes looking for something for his den at " + tripSpot.ToString("F1") + ".");
             }
@@ -173,6 +181,11 @@ namespace SpiderCocoon
                         DenCarry.NextAt = Time.time + UnityEngine.Random.Range(TripGapMin, TripGapMax);
                     }
                     else if (Time.time - tripSince > TripGiveUp) TripStop("could not get home");
+                    else if (home != Vector3.zero && Time.time >= homeLook)
+                    {
+                        homeLook = Time.time + 2f;
+                        if (!WayHome(transform.position, home) && HomeLeap(home, true)) tripSince = Time.time;
+                    }
                     break;
             }
             return tripStep != TripStep.None || stowed;
@@ -185,9 +198,88 @@ namespace SpiderCocoon
             {
                 Vector2 r = UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(3f, 8f);
                 NavMeshHit hit;
-                if (NavMesh.SamplePosition(transform.position + new Vector3(r.x, 0f, r.y), out hit, 2f, NavMesh.AllAreas) && SetDestinationToPosition(hit.position, true))
+                // a whole path to it: SetDestinationToPosition also takes one that stops short, and the spot may be on another piece of mesh
+                if (NavMesh.SamplePosition(transform.position + new Vector3(r.x, 0f, r.y), out hit, 2f, NavMesh.AllAreas) && Walkable(transform.position, hit.position, new NavMeshPath()) && SetDestinationToPosition(hit.position, true))
                 { tripSpot = hit.position; return true; }
             }
+            return false;
+        }
+
+        // a walk from 'from' ends where the trip counts him home (the same reach as the arrival test in TripUpdate)
+        private bool WayHome(Vector3 from, Vector3 home)
+        {
+            NavMeshPath path = new NavMeshPath();
+            if (!NavMesh.CalculatePath(from, home, agent.areaMask, path) || path.corners.Length == 0) return false;
+            if (path.status == NavMeshPathStatus.PathComplete) return true;
+            Vector3 end = path.corners[path.corners.Length - 1];
+            return Flat(end, home) < SpiderPet.BoardRange && Mathf.Abs(home.y - end.y) < 2f;
+        }
+
+        // walking gets him no nearer: the path home stops short right where he stands
+        private bool WalkedOut(Vector3 home)
+        {
+            if (!agent.isOnNavMesh || WayHome(transform.position, home)) return false;
+            NavMeshPath path = new NavMeshPath();
+            if (!NavMesh.CalculatePath(transform.position, home, agent.areaMask, path) || path.corners.Length == 0) return true;
+            return Flat(transform.position, path.corners[path.corners.Length - 1]) < 1.5f;
+        }
+
+        // the leap (or chain of leaps) HomeLeap started is still under way
+        private bool LeapingHome
+        {
+            get
+            {
+                if (Jumping) return jumpWhy == HomeLeapWhy;
+                if (!hopping) return false;
+                if (mood == Mood.Aim) return hopTo == homeLeapTo;
+                return (mood == Mood.Hop || mood == Mood.Landed) && leapTo == homeLeapTo;
+            }
+        }
+
+        // host: no walk home from here (a piece of mesh joined to nothing). He leaps, in plain sight like any hop, to the nearest ground
+        // that does lead home; with none in one leap, by a chain of them. Empty-mouthed, he stays if somebody he can walk to is with him.
+        private bool HomeLeap(Vector3 home, bool carrying)
+        {
+            if (NerveHolds || Time.time < homeLeapAt) return false;
+            homeLeapAt = Time.time + 8f;
+            StartOfRound s = StartOfRound.Instance;
+            Vector3 from = transform.position;
+            if (!carrying && CrewWithinWalk(s, from)) return false;
+            if (HopToWayHome(s, from, home)) return true;
+            List<JumpStep> plan;
+            PlanJumps(home, 6, JumpKinds.Ground, out plan, SpiderPet.BoardRange);
+            if (plan.Count > 0 && WayHome(plan[plan.Count - 1].To, home) && QueueJumps(plan, HomeLeapWhy)) return true;
+            Plugin.Dbg("Jumping Spider: no way home on foot or by leaping from " + from.ToString("F1") + ".");
+            return false;
+        }
+
+        // a living crewmate he can walk to
+        private bool CrewWithinWalk(StartOfRound s, Vector3 from)
+        {
+            NavMeshHit h;
+            foreach (var p in s.allPlayerScripts)
+                if (p != null && p.isPlayerControlled && !p.isPlayerDead && NavMesh.SamplePosition(p.transform.position, out h, 2f, agent.areaMask) && Walkable(from, h.position, new NavMeshPath())) return true;
+            return false;
+        }
+
+        // one leap to the nearest ground that leads home. True = he is aiming it.
+        private bool HopToWayHome(StartOfRound s, Vector3 from, Vector3 home)
+        {
+            NavMeshHit h;
+            for (float r = 2f; r <= HopFar; r += 2f)
+                for (int i = 0; i < 16; i++)
+                {
+                    if (!NavMesh.SamplePosition(from + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * r, out h, 1.5f, agent.areaMask)) continue;
+                    Vector3 to = h.position;
+                    float up = to.y - from.y;
+                    if (up > 4f || up < -6f || StowWeather.Wet(to) || MeteorWatch.Unsafe(to) || !WayHome(to, home) || !ArcClear(from, to, HopArc(from, to))) continue;
+                    if (System.Array.Exists(s.allPlayerScripts, p => Fair(p) && Vector3.Distance(p.transform.position, to) < 2.5f)) continue;
+                    hopTo = homeLeapTo = to; hopping = true; watching = null; moveTowardsDestination = false; movingTowardsTargetPlayer = false;
+                    agent.speed = 0f; agent.velocity = Vector3.zero; agent.ResetPath();
+                    SetMood(Mood.Aim);
+                    Plugin.Dbg("Jumping Spider: no way home on foot from " + from.ToString("F1") + ", it leaps to " + to.ToString("F1") + ".");
+                    return true;
+                }
             return false;
         }
 

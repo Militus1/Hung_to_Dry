@@ -44,7 +44,7 @@ namespace SpiderCocoon
                 r.ReadValueSafe(out spider); r.ReadValueSafe(out id); r.ReadValueSafe(out seconds);
                 Apply(spider, id, seconds);
             }
-            catch (Exception e) { Plugin.Log.LogError("[TABRISTLE] message failed: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("[HTD-E082] [TABRISTLE] message failed: " + e); }
         }
 
         private static void Apply(ulong spider, byte id, float seconds)

@@ -69,7 +69,7 @@ namespace SpiderCocoon
                 else
                     Plugin.Log.LogInfo("True Terror Inside found: " + redirected + " damage methods guarded; setting TrueTerrorInsideGuard is " + (Enabled.Value ? "on" : "off") + ".");
             }
-            catch (Exception e) { Plugin.Log.LogWarning("True Terror Inside patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("True Terror Inside patch failed: " + e.Message); Problems.Report("True Terror Inside support"); }
         }
 
         private static int Patch(Harmony harmony, Type type, string name, string prefix = null, string postfix = null)
@@ -83,7 +83,7 @@ namespace SpiderCocoon
                     postfix: postfix != null ? new HarmonyMethod(typeof(TrueTerrorCompat), postfix) : null);
                 return 1;
             }
-            catch (Exception e) { Plugin.Log.LogWarning("True Terror Inside: could not patch " + name + ": " + e.Message); return 0; }
+            catch (Exception e) { Plugin.Log.LogWarning("True Terror Inside: could not patch " + name + ": " + e.Message); Problems.Report("True Terror Inside support"); return 0; }
         }
 
         private static bool Spared(PlayerControllerB p)

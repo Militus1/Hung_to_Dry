@@ -45,7 +45,7 @@ namespace SpiderCocoon
 
         internal static void Apply(Harmony harmony)
         {
-            if (Plugin.ButlerSweepsWebs == null || !Plugin.ButlerSweepsWebs.Value) return;
+            if (!Plugin.ButlerSweepsWebs.Value) return;
             BepInEx.PluginInfo pi;
             if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(ButlerKnife.Guid, out pi) || pi == null || pi.Instance == null) return;
             Type mod = pi.Instance.GetType();
@@ -65,6 +65,7 @@ namespace SpiderCocoon
                 || stalking == null || lootPile == null || idleNull == null || idleZero == null)
             {
                 Plugin.Log.LogWarning("ProperBritishButler found, but not the parts needed: his Butler will not sweep spider webs.");
+                Problems.Report("Butler web sweeping");
                 return;
             }
             harmony.Patch(mop, postfix: new HarmonyMethod(typeof(ButlerWebs), nameof(AfterMopStep)));
@@ -207,7 +208,7 @@ namespace SpiderCocoon
         private static void SetSweeping(ButlerEnemyAI butler, bool on)
         {
             butler.isSweeping = on;
-            try { butler.SetSweepingAnimServerRpc(on); } catch { }
+            try { butler.SetSweepingAnimServerRpc(on); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         private static void Stop(ButlerEnemyAI butler, State st, string why)

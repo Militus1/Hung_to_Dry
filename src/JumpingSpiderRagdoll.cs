@@ -430,7 +430,7 @@ namespace SpiderCocoon
                     nm.CustomMessagingManager.SendNamedMessageToAll(Name, w, last ? Unity.Netcode.NetworkDelivery.ReliableSequenced : Unity.Netcode.NetworkDelivery.UnreliableSequenced);
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
         }
 
         internal static void OnMessage(ulong sender, Unity.Netcode.FastBufferReader reader)

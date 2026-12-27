@@ -141,7 +141,7 @@ namespace SpiderCocoon
 
         private bool SpotDamselfly()
         {
-            if (Time.time < nextDamselLook || Time.time < damselAt) return false;
+            if (Time.time < nextDamselLook || Time.time < damselAt || LightGameOn) return false;
             nextDamselLook = Time.time + 1f;
             if (!isOutside || Recalled || Time.time < fleeUntil || watching != null || looking != null || stunNormalizedTimer > 0f || StartOfRound.Instance.shipIsLeaving) return false;
             EnemyAI best = null; float bd = DamselNotice;

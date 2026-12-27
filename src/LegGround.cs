@@ -24,7 +24,6 @@ namespace SpiderCocoon
         internal static float BankWalkable = 0.5f;
         internal static bool LastOnGround;          // the last Plant found ground to stand on (false: the foot was left at its usual spot or tucked in)
         internal static bool LastBraced;             // the last Plant put the foot at a wall (for the test read-out)
-        internal static float Steep = 0.5f;          // a face whose normal is less than this much 'up' is a wall, not ground (60 degrees)
         // Trees: the game keeps trees (and snowmen) on their own layer, 25 (RoundManager.DestroyTreeAtPosition looks for them there).
         // The tarantula's feet do not see that layer (Militus, 7 Dec 2026: "able to make it ignore trees?"): no tucking in beside a
         // trunk and no reaching for roots. The jumping spider's feet still see trees.

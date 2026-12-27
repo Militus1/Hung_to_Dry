@@ -47,7 +47,7 @@ namespace SpiderCocoon
             LocalTick();
             if (!Net.IsHost) return;
             SpiderLeftBehind.Tick(s);
-            if (loadedFor != s && s.inShipPhase && GameNetworkManager.Instance != null && s.localPlayerController != null) { if (Load(s)) loadedFor = s; }
+            if (loadedFor != s && s.inShipPhase && GameNetworkManager.Instance != null && s.localPlayerController != null && Load(s)) loadedFor = s;
             if (!roams) { leavingSince = 0f; return; }
             if (roaming == null) { Forget(Name + " was left behind."); return; }      // despawned without dying
             if (roaming.isEnemyDead) return;
@@ -72,9 +72,9 @@ namespace SpiderCocoon
             Plugin.Dbg("Jumping Spider: " + Name + " is out on the moon.");
         }
 
-        // it is aboard again
         internal static JumpingSpiderAI Roamer { get { return roams && roaming != null && !roaming.isEnemyDead ? roaming : null; } }   // host: the named one out on the moon
 
+        // it is aboard again
         internal static void Boarded() { roaming = null; roams = false; PetId = None; Stowaway.SendSoon(); }
 
         internal static void Died(JumpingSpiderAI spider)
@@ -134,7 +134,7 @@ namespace SpiderCocoon
                 GameNetworkManager g = GameNetworkManager.Instance; StartOfRound s = StartOfRound.Instance;
                 if (g == null || s == null || !g.isHostingGame || !s.inShipPhase || s.isChallengeFile || string.IsNullOrEmpty(g.currentSaveFileName))
                 {
-                    if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (" + (g == null ? "no game" : s == null ? "no round" : !g.isHostingGame ? "not the host" : !s.inShipPhase ? "not in orbit" : s.isChallengeFile ? "challenge file" : "no save file") + ").");
+                    if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (" + WhyNoSave(g, s) + ").");
                     return;
                 }
                 if (!SpiderPetStore.Present) { if (Named) Plugin.Dbg("Jumping Spider: " + Name + " not saved (DawnLib is not installed)."); return; }
@@ -145,6 +145,16 @@ namespace SpiderCocoon
                 if (Named) Plugin.Dbg("Jumping Spider: saved " + Name + (aboard ? " (aboard)" : " (not aboard)") + " for " + g.currentSaveFileName + ".");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Jumping Spider: the stowaway's name was not saved (" + e.Message + ")"); }
+        }
+
+        private static string WhyNoSave(GameNetworkManager g, StartOfRound s)
+        {
+            if (g == null) return "no game";
+            if (s == null) return "no round";
+            if (!g.isHostingGame) return "not the host";
+            if (!s.inShipPhase) return "not in orbit";
+            if (s.isChallengeFile) return "challenge file";
+            return "no save file";
         }
 
         // true once done (or there is nothing to do); false to try again next frame
@@ -159,7 +169,8 @@ namespace SpiderCocoon
                 Plugin.Dbg("Jumping Spider: the save " + g.currentSaveFileName + " has " + (string.IsNullOrEmpty(n) ? "no named stowaway" : n + (aboard ? " aboard" : " (not aboard)")) + ".");
                 if (string.IsNullOrEmpty(n) || !Plugin.JumpingSpiderStowaway.Value) return true;
                 string pets; bool havePets = SpiderPetStore.ReadPets(out pets);
-                if (!aboard && !(havePets && pets.Contains("\nleft\t") && !pets.Contains("\nleft\t\t"))) return true;   // not aboard, and not waiting on a moon
+                bool waitingOnMoon = havePets && pets.Contains("\nleft\t") && !pets.Contains("\nleft\t\t");
+                if (!aboard && !waitingOnMoon) return true;   // not aboard, and not waiting on a moon
                 Name = Clean(n);
                 if (!Named) return true;
                 if (havePets) SpiderFavourite.FromBlob(pets);
@@ -178,9 +189,11 @@ namespace SpiderCocoon
         private static float openAt; private static bool naming; private static string oldHint;
         internal static void BeginNaming() { if (Stowaway.CanName) openAt = Time.time + 0.15f; }
 
+        private static PlayerControllerB LocalPlayer() { return GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null; }
+
         private static void LocalTick()
         {
-            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            PlayerControllerB me = LocalPlayer();
             HUDManager h = HUDManager.Instance;
             if (openAt > 0f && Time.time >= openAt)
             {
@@ -228,7 +241,7 @@ namespace SpiderCocoon
         // ask the host to name it
         internal static void Ask(string name)
         {
-            PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            PlayerControllerB me = LocalPlayer();
             if (Net.IsHost) { Rename(name, me != null ? me.playerUsername : ""); return; }
             try
             {
@@ -315,15 +328,18 @@ namespace SpiderCocoon
         internal bool Recalled;     // host: the ship is leaving, it runs back
 
         internal bool MidLeap { get { return InFlight || mood == Mood.Landed; } }                        // host: a leap still finishing
-        internal bool Settled { get { return !MidLeap && mood != Mood.Latch && mood != Mood.Perch; } }   // host: on its own feet on the ground
+        internal bool Settled { get { return !MidLeap && mood != Mood.Latch && mood != Mood.Perch && !Hoisting; } }   // host: on its own feet on the ground
 
         internal static JumpingSpiderAI Find(ulong id) { JumpingSpiderAI a; return All.TryGetValue(id, out a) && a != null ? a : null; }
+
+        // neither recalled by the ship nor answering the horn (the horn waits while he is helping someone)
+        private bool NotCalledHome { get { return !Recalled && (!HornBound || Saving); } }
 
         // Host, every frame, from AttackUpdate. True = the run back has dealt with this frame.
         private bool RecallUpdate()
         {
-            if (!Recalled) return false;
-            if (InFlight || mood == Mood.Landed || mood == Mood.Latch) return false;     // a leap finishes; a ride may carry it in
+            if (NotCalledHome) return false;
+            if (InFlight || mood == Mood.Landed || mood == Mood.Latch || CutOffAiming || LeapingHome) return false;     // a leap finishes; a ride may carry it in
             if (mood == Mood.Perch) { ComeDown("the ship is leaving"); onHull = hullHas = shelterHas = shelterIn = false; return true; }   // (as HullPerch does: its spot is free for others)
             if (mood != Mood.Calm)
             {
@@ -338,16 +354,25 @@ namespace SpiderCocoon
             return true;
         }
 
+        partial void TestShortPath(ref bool shortHere);
+
         // Host, from the AI interval: run for the doors.
         private bool RecallInterval()
         {
-            if (!Recalled || mood != Mood.Calm) return false;
+            if (NotCalledHome || mood != Mood.Calm) return false;
             Vector3 home = Stowaway.HomeSpot();       // below the catwalk railing, outside the doors
             watching = null;
             if (home != Vector3.zero)
             {
-                agent.speed = SpiderPet.RecallSpeed;
-                SetDestinationToPosition(home, false);
+                agent.speed = HornBound ? RunMost : SpiderPet.RecallSpeed;
+                // the ground by a facility door may join the ship on foot nowhere (seen on Experimentation): he leaps off it
+                if (isOutside && !LeapingHome && Time.time >= homeLook)
+                {
+                    homeLook = Time.time + 2f;
+                    bool shortHere = false; TestShortPath(ref shortHere);       // (testhooks builds only; with no *Test.cs the call is compiled away)
+                    if ((shortHere || WalkedOut(home)) && HomeLeap(home, true)) { base.DoAIInterval(); return true; }
+                }
+                if (!LeapingHome) SetDestinationToPosition(home, false);       // (between the leaps of a chain: left to fly the next)
             }
             base.DoAIInterval();
             return true;

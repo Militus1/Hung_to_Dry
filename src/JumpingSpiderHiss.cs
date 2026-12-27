@@ -36,7 +36,9 @@ namespace SpiderCocoon
                 float h1 = hpA * (hpOut1 + lp2 - hpIn1); hpIn1 = lp2; hpOut1 = h1;
                 float h2 = hpA * (hpOut2 + h1 - hpIn2); hpIn2 = h1; hpOut2 = h2;
                 float t = (float)i / Rate;
-                float env = t < Attack ? t / Attack : t > Seconds - Release ? Mathf.Clamp01((Seconds - t) / Release) : 1f;
+                float env = 1f;
+                if (t < Attack) env = t / Attack;
+                else if (t > Seconds - Release) env = Mathf.Clamp01((Seconds - t) / Release);
                 env *= env;                                                                 // eased
                 float swell = 0.8f + 0.2f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / Seconds));   // a little louder in the middle
                 float flutter = 1f - FlutterDepth * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * Flutter * t));
@@ -57,7 +59,7 @@ namespace SpiderCocoon
         }
 
         // the game's own mixer group for creature sounds, borrowed from a vanilla enemy, so the game's volume and effects apply as to them
-        private static AudioMixerGroup Group()
+        internal static AudioMixerGroup Group()
         {
             if (groupSearched) return group;
             groupSearched = true;
@@ -66,7 +68,7 @@ namespace SpiderCocoon
                 foreach (EnemyAI e in Resources.FindObjectsOfTypeAll<EnemyAI>())
                     if (!(e is JumpingSpiderAI) && e.creatureVoice != null && e.creatureVoice.outputAudioMixerGroup != null) { group = e.creatureVoice.outputAudioMixerGroup; break; }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             Plugin.Dbg("Jumping Spider hiss: mixer group " + (group != null ? group.name : "none found"));
             return group;
         }

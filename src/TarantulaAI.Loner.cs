@@ -71,7 +71,7 @@ namespace SpiderCocoon
         {
             TimeOfDay t = TimeOfDay.Instance;
             if (t == null) return 0f;
-            float hour = t.normalizedTimeOfDay * t.numberOfHours + 6f, from = Plugin.TarantulaHuntHour.Value;
+            float hour = t.normalizedTimeOfDay * t.numberOfHours + 6f, from = Hard.TarantulaHuntHour;
             if (from >= 24f || hour <= from) return 0f;
             return Mathf.Clamp01((hour - from) / (24f - from)) * Plugin.TarantulaLateBoldness.Value;
         }

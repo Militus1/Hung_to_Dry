@@ -188,48 +188,61 @@ namespace SpiderCocoon
             get { return SpiderPet.Named && prop != null && !hidden && (state == State.Aboard || state == State.Roam || state == State.ToDoor); }
         }
 
+        // where it looks from, above a floor spot or the prop (world)
+        private static Vector3 WarnEye(Vector3 at) { return at + Ship.up * 0.35f; }
+
         // host, every tick
         private static void WarnTick()
         {
             PlayerControllerB fav = SpiderFavourite.Player;
-            if (warnId != 0UL)
-            {
-                PumaAI e = Warned;
-                bool stalking = e != null && SpiderWarn.Stalks(e, fav, null);
-                if (stalking && SpiderWarn.Sees(prop != null ? prop.transform.position + Ship.up * 0.35f : Vector3.zero, e)) warnSeenAt = Time.time;
-                bool walking = state == State.Roam && roamKind == RoamWarn && Time.time - since < UntilStand();
-                if (stalking && CanWarn && Time.time - warnAt < SpiderWarn.Most && (walking || Time.time - warnSeenAt < 2f)) return;
-                warnId = 0UL; warnRest = Time.time + SpiderWarn.Rest; nextSend = 0f;
-                if (state == State.Roam && roamKind == RoamWarn && prop != null)
-                    SetPath(State.Roam, new[] { prop.transform.position, Ship.TransformPoint(Corner()) }, new[] { 0f });   // back to his corner
-                Plugin.Dbg("[HTD-WARN] Jumping Spider: the stowaway is done warning.");
-                return;
-            }
+            if (warnId != 0UL) { WarnGoOn(fav); return; }
             if (Time.time < nextWarnLook) return;
             nextWarnLook = Time.time + 0.5f;
             if (Time.time < warnRest || !CanWarn || fav == null) return;
-            PumaAI puma = SpiderWarn.Find(prop.transform.position + Ship.up * 0.35f, fav, null);
+            PumaAI puma = SpiderWarn.Find(WarnEye(prop.transform.position), fav, null);
             Vector3 spot = Vector3.zero;
-            if (puma == null && state == State.Aboard && fetchDone == null && SpiderWarn.Any(fav))
-            {
-                // nothing to be seen from his corner: a look for a spot aboard that has a clear line to it (the doorway, or anywhere open)
-                Vector3 corner = Ship.TransformPoint(Corner());
-                for (int k = 0; k < 7 && puma == null; k++)
-                {
-                    Vector3 at = k == 0 ? DoorIn(DoorOutside()) : ShipWalk.Spot(corner, false, false, 1f);
-                    if (at == Vector3.zero) continue;
-                    puma = SpiderWarn.Find(at + Ship.up * 0.35f, fav, null);
-                    if (puma != null) spot = at;
-                }
-                if (puma != null)
-                {
-                    roamKind = RoamWarn; roamWho = NoRider; greet = false; greetUntil = 0f;
-                    SetPath(State.Roam, new[] { corner, spot, spot + Ship.up * 0.001f, corner }, new[] { 0f, -SpiderWarn.Most, 0f });
-                }
-            }
+            if (puma == null && (state == State.Aboard || (state == State.Roam && roamKind == RoamRadar) || Hauling || Basks) && fetchDone == null && SpiderWarn.Any(fav))
+                puma = GoToSeeWarned(fav, out spot);
             if (puma == null) return;
             warnId = puma.NetworkObjectId; warnAt = warnSeenAt = Time.time; dance = SpiderDancing.None; nextSend = 0f;
             Plugin.Dbg("[HTD-WARN] Jumping Spider: the stowaway warns of a feiopar stalking " + fav.playerUsername + (spot != Vector3.zero ? ", from a spot that sees it." : "."));
+        }
+
+        // host: a warning under way: kept up, or ended
+        private static void WarnGoOn(PlayerControllerB fav)
+        {
+            PumaAI e = Warned;
+            bool stalking = e != null && SpiderWarn.Stalks(e, fav, null);
+            if (stalking && SpiderWarn.Sees(prop != null ? WarnEye(prop.transform.position) : Vector3.zero, e)) warnSeenAt = Time.time;
+            bool walking = state == State.Roam && roamKind == RoamWarn && Time.time - since < UntilStand();
+            if (stalking && CanWarn && Time.time - warnAt < SpiderWarn.Most && (walking || Time.time - warnSeenAt < 2f)) return;
+            warnId = 0UL; warnRest = Time.time + SpiderWarn.Rest; nextSend = 0f;
+            if (state == State.Roam && roamKind == RoamWarn && prop != null)
+                SetPath(State.Roam, new[] { prop.transform.position, Ship.TransformPoint(Corner()) }, new[] { 0f });   // back to his corner
+            Plugin.Dbg("[HTD-WARN] Jumping Spider: the stowaway is done warning.");
+        }
+
+        // host: nothing to be seen from his corner: a look for a spot aboard that has a clear line to it (the doorway, or anywhere open),
+        // and off he goes there. null (and no spot) if there is none.
+        private static PumaAI GoToSeeWarned(PlayerControllerB fav, out Vector3 spot)
+        {
+            spot = Vector3.zero;
+            PumaAI puma = null;
+            Vector3 corner = Ship.TransformPoint(Corner());
+            Vector3 start = state == State.Aboard ? corner : prop.transform.position;   // (or from the radar screen, or off the apparatus)
+            for (int k = 0; k < 7 && puma == null; k++)
+            {
+                Vector3 at = k == 0 ? DoorIn(DoorOutside()) : ShipWalk.Spot(corner, false, false, 1f);
+                if (at == Vector3.zero) continue;
+                puma = SpiderWarn.Find(WarnEye(at), fav, null);
+                if (puma != null) spot = at;
+            }
+            if (puma != null)
+            {
+                roamKind = RoamWarn; roamWho = NoRider; greet = false; greetUntil = 0f;
+                SetPath(State.Roam, new[] { start, spot, spot + Ship.up * 0.001f, corner }, new[] { 0f, -SpiderWarn.Most, 0f });
+            }
+            return puma;
         }
 
         // every game, from Draw, before the legs move: the hiss once, and the front leg pointing

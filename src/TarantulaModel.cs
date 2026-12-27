@@ -59,7 +59,7 @@ namespace SpiderCocoon
             if (pupilMat != null || mergedMats == null || mergedMats.Length < 3 || mergedMats[2] == null) return pupilMat;
             pupilMat = new Material(mergedMats[2]) { name = "HungToDry_tarantula_pupil" };
             foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
-                try { if (pupilMat.HasProperty(tex)) pupilMat.SetTexture(tex, null); } catch (Exception) { }
+                try { if (pupilMat.HasProperty(tex)) pupilMat.SetTexture(tex, null); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             Color c = new Color(0.36f, 0.02f, 0.02f, 1f);
             foreach (KeyValuePair<string, Mat> kv in mats) if (kv.Value.Glow > 0f) { c = kv.Value.C; break; }
             if (pupilMat.HasProperty("_BaseColor")) pupilMat.SetColor("_BaseColor", c);
@@ -179,7 +179,7 @@ namespace SpiderCocoon
                 skinTex = t;
                 Plugin.Log.LogInfo("Tarantula model: painted skin " + file + " loaded (" + t.width + " x " + t.height + "), " + furLen.Count + " fur materials.");
             }
-            catch (Exception e) { Plugin.Log.LogInfo("Tarantula model: skin picture failed (" + e.Message + "); using the palette colours."); }
+            catch (Exception e) { Plugin.Log.LogWarning("Tarantula model: skin picture failed (" + e.Message + "); using the palette colours."); }
             return skinTex;
         }
 
@@ -196,7 +196,7 @@ namespace SpiderCocoon
                 cardTex = t;
                 Plugin.Log.LogInfo("Tarantula model: hair card picture " + file + " loaded (" + t.width + " x " + t.height + ").");
             }
-            catch (Exception e) { Plugin.Log.LogInfo("Tarantula model: hair card picture failed (" + e.Message + ")."); }
+            catch (Exception e) { Plugin.Log.LogWarning("Tarantula model: hair card picture failed (" + e.Message + ")."); }
             return cardTex;
         }
 
@@ -403,12 +403,12 @@ namespace SpiderCocoon
                 Material mm = template != null ? new Material(template) : new Material(Shader.Find("HDRP/Lit"));
                 mm.name = i == 0 ? "HungToDry_tarantula_dull" : i == 1 ? "HungToDry_tarantula_gloss" : i == 2 ? "HungToDry_tarantula_glint" : card ? "HungToDry_tarantula_" + cardMats[i - cardAt] : "HungToDry_tarantula_fur" + (i - 2);
                 foreach (string tex in new[] { "_NormalMap", "_MaskMap", "_EmissiveColorMap", "_DetailMap" })
-                    try { if (mm.HasProperty(tex)) mm.SetTexture(tex, null); } catch (Exception) { }
+                    try { if (mm.HasProperty(tex)) mm.SetTexture(tex, null); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 // their switches go off too: with _MASKMAP left on and no picture, the shader reads a blank one and the spider turns to black metal
                 foreach (string key in new[] { "_MASKMAP", "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_EMISSIVE_COLOR_MAP", "_DETAIL_MAP" })
                     mm.DisableKeyword(key);
                 foreach (string tex in new[] { "_BaseColorMap", "_MainTex" })
-                    try { if (mm.HasProperty(tex)) { mm.SetTexture(tex, pal2); mm.SetTextureScale(tex, Vector2.one); mm.SetTextureOffset(tex, Vector2.zero); } } catch (Exception) { }
+                    try { if (mm.HasProperty(tex)) { mm.SetTexture(tex, pal2); mm.SetTextureScale(tex, Vector2.one); mm.SetTextureOffset(tex, Vector2.zero); } } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
                 if (mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", Color.white);
                 if (mm.HasProperty("_Smoothness")) mm.SetFloat("_Smoothness", i > 2 ? 0.05f : i == 0 ? 0.25f : 0.9f);
                 if (mm.HasProperty("_Metallic")) mm.SetFloat("_Metallic", i == 0 || i > 2 ? 0f : 0.1f);
@@ -423,7 +423,7 @@ namespace SpiderCocoon
                     if (mm.HasProperty("_CullMode")) mm.SetFloat("_CullMode", 0f);
                     if (mm.HasProperty("_CullModeForward")) mm.SetFloat("_CullModeForward", 0f);
                     try { UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(mm); }
-                    catch (Exception e) { Plugin.Log.LogInfo("Tarantula model: hair card material could not be set up (" + e.Message + ")."); }
+                    catch (Exception e) { Plugin.Log.LogWarning("Tarantula model: hair card material could not be set up (" + e.Message + ")."); }
                     Mat cm; if (mats.TryGetValue(cardMats[i - cardAt], out cm) && mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", new Color(cm.C.r, cm.C.g, cm.C.b, 1f));   // its colour times the near-white picture
                     if (i == cardAt) Plugin.Log.LogInfo("Tarantula model: hair cards, " + cardTris + " triangles in " + cards.Count + " colours (two-sided keyword " + mm.IsKeywordEnabled("_DOUBLESIDED_ON") + ", clip keyword " + mm.IsKeywordEnabled("_ALPHATEST_ON") + ", cull " + (mm.HasProperty("_CullMode") ? mm.GetFloat("_CullMode").ToString() : "?") + ").");
                 }
@@ -435,7 +435,7 @@ namespace SpiderCocoon
                     mm.SetFloat("_AlphaCutoffEnable", 1f); mm.SetFloat("_AlphaCutoff", cut);
                     if (mm.HasProperty("_Cutoff")) mm.SetFloat("_Cutoff", cut);
                     try { UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(mm); }
-                    catch (Exception e) { Plugin.Log.LogInfo("Tarantula model: fur material could not be set up (" + e.Message + ")."); }
+                    catch (Exception e) { Plugin.Log.LogWarning("Tarantula model: fur material could not be set up (" + e.Message + ")."); }
                 }
                 mergedMats[i] = mm;
             }
@@ -615,11 +615,10 @@ namespace SpiderCocoon
         // nothing sent; set on this spider's own renderers, so the other tarantula's eyes are not lit with it.
         internal Renderer Skin; internal Material Glint;
         internal static float FlashTimes = 6f, FlashQuick = 10f;
-        private SandSpiderAI spider; private bool lit; private float flash, shown = -1f; private MaterialPropertyBlock block; private Renderer[] pupilR;
+        private TarantulaAI spider; private bool searched, lit; private float flash, shown = -1f; private MaterialPropertyBlock block; private Renderer[] pupilR;
         private void Shine()
         {
             if (Glint == null || !Glint.HasProperty("_EmissiveColor")) return;
-            if (spider == null) spider = GetComponentInParent<SandSpiderAI>();
             flash = Mathf.MoveTowards(flash, lit ? 1f : 0f, Time.deltaTime * FlashQuick);
             if (Mathf.Approximately(flash, shown)) return;
             shown = flash;
@@ -634,10 +633,11 @@ namespace SpiderCocoon
         private void LateUpdate()
         {
             if (Body == null || Pupils == null) return;
+            if (!searched) { searched = true; spider = GetComponentInParent<TarantulaAI>(); }
             if (Time.time >= nextLook)
             {
                 nextLook = Time.time + 0.2f; want = Quaternion.identity;
-                try { GameNetcodeStuff.PlayerControllerB by; lit = spider != null && !spider.isEnemyDead && StartOfRound.Instance != null && TarantulaHunt.InTorchBeam(spider, out by); } catch { lit = false; }
+                try { GameNetcodeStuff.PlayerControllerB by; lit = spider != null && !spider.isEnemyDead && StartOfRound.Instance != null && TarantulaHunt.InTorchBeam(spider.transform.position + Vector3.up * 0.6f, out by); } catch (System.Exception swallowed) { CaughtLog.Once(swallowed); lit = false; }
                 Vector3 from = Body.TransformPoint(Mid); float best = SeeFar * SeeFar; Vector3 to = Vector3.zero; bool any = false;
                 if (StartOfRound.Instance != null) foreach (GameNetcodeStuff.PlayerControllerB p in StartOfRound.Instance.allPlayerScripts)
                     {

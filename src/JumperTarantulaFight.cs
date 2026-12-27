@@ -79,6 +79,7 @@ namespace SpiderCocoon
         internal sealed class Bout
         {
             public JumpingSpiderAI J; public TarantulaAI T; public bool Pet, Turned; public PlayerControllerB Saved;
+            public bool Nipped, BackedOff; public int NipRound; public float NippedAt;   // JumperTarantulaNip.cs
             public Phase P; public float At, Hold, Ticked, NextSend, Dur; public int Left, Round; public bool Clip, Dodged;
             public bool Decided, HasDodge, Feint, Went; public Vector3 DodgeDir, FeintTo, Origin; public float CircleDir = 1f;
             public Vector3 From, To;                 // the lunge under way (the tarantula's body, take-off and landing)
@@ -100,13 +101,18 @@ namespace SpiderCocoon
         {
             Bout b;
             if (j == null || j.NetworkObject == null || !byJ.TryGetValue(j.NetworkObjectId, out b)) return null;
-            if (b.J == null || b.T == null) { Drop(b); return null; }
-            return b;
+            return BothThere(b);
         }
         internal static Bout Of(TarantulaAI t)
         {
             Bout b;
             if (t == null || t.NetworkObject == null || !byT.TryGetValue(t.NetworkObjectId, out b)) return null;
+            return BothThere(b);
+        }
+
+        // a fight that has lost one of its two is dropped
+        private static Bout BothThere(Bout b)
+        {
             if (b.J == null || b.T == null) { Drop(b); return null; }
             return b;
         }
@@ -122,6 +128,7 @@ namespace SpiderCocoon
 
         // host (SpiderPet.Tick): a pet clipped by a tarantula runs back to the ship
         internal static bool Hurt(JumpingSpiderAI j) { return j != null && j.NetworkObject != null && hurt.Contains(j.NetworkObjectId); }
+        internal static void Forget(JumpingSpiderAI j) { if (j != null) hurt.Remove(j.NetworkObjectId); }   // gone: nothing left to remember
 
         // every game (TarantulaAI): in a fight / rearing up at a jumper / lunging at it
         internal static bool InView(TarantulaAI s) { View v = ViewOf(s); return v != null && v.P >= Phase.Square; }
@@ -297,6 +304,7 @@ namespace SpiderCocoon
             if (byJ.TryGetValue(b.JId, out o) && o == b) byJ.Remove(b.JId);
             if (byT.TryGetValue(b.TId, out o) && o == b) byT.Remove(b.TId);
             views.Remove(b.TId);
+            LetFall(b);                                         // (cut short during the nip: it still drops them)
             b.P = Phase.None; Send(b);
         }
 
@@ -528,9 +536,11 @@ namespace SpiderCocoon
             {
                 case SpiderFight.Phase.Run:
                 {
-                    if (busy) return false;
-                    if (d > SpiderFight.RunStop) { if (mood != Mood.Calm) { hopping = false; SetMood(Mood.Calm); } return true; }   // running in (FightInterval)
+                    if (busy && !(b.Nipped && !b.Turned && !InFlight)) return false;   // (landed from the nip: it lets go at once)
+                    if (d > SpiderFight.RunStop && !b.Nipped) { if (mood != Mood.Calm) { hopping = false; SetMood(Mood.Calm); } return true; }   // running in (FightInterval)
                     if (mood != Mood.Threat) { hopping = false; victim = null; watching = null; looking = null; SetMood(Mood.Threat); }
+                    // someone in its mouth: the pet darts at a front leg first, and it drops them as he lands (JumperTarantulaNip.cs)
+                    if (!b.Turned && !b.Nipped && b.Pet && b.Saved != null && b.T.Mouthed == b.Saved && NipLeg(b)) { b.Nipped = true; b.NippedAt = Time.time; return false; }
                     if (!b.Turned) { b.Turned = true; b.T.FightTurnOnPet(); }    // (it drops what it has bitten)
                     if (b.T.ClearOfMouth) SpiderFight.Set(b, SpiderFight.Phase.Square, SpiderFight.SquareTime);
                     return true;                                    // (still coming out of its burrow: the pet stands there displaying at it)
@@ -539,8 +549,9 @@ namespace SpiderCocoon
                 {
                     // first both rear up at each other; between lunges the jumper circles, low, watching it (FightInterval walks it)
                     if (busy) return false;
-                    if (b.Round == 0) { if (mood != Mood.Threat) { hopping = false; skitterBack = Mood.Calm; victim = null; watching = null; looking = null; SetMood(Mood.Threat); } }
-                    else if (mood != Mood.Calm) { hopping = false; skitterBack = Mood.Calm; watching = null; SetMood(Mood.Calm); }
+                    if (b.Nipped && !b.BackedOff) { b.BackedOff = true; if (NipHopBack(there)) return false; }
+                    if (b.Round == 0) FightRear();
+                    else FightCrouch();
                     if (Time.time - b.At < b.Hold) return true;
                     Vector3 gap = there - transform.position; gap.y = 0f;
                     if (gap.magnitude > SpiderFight.LungeMost)
@@ -556,7 +567,7 @@ namespace SpiderCocoon
                     }
                     b.Decided = false; b.HasDodge = false; b.Feint = false; b.Went = false; b.Clip = false; b.Dodged = false;
                     FightStand();
-                    if (mood != Mood.Calm) { hopping = false; skitterBack = Mood.Calm; watching = null; SetMood(Mood.Calm); }   // down out of its display before the lunge comes (Militus, 7 Dec 2026)
+                    FightCrouch();                                  // down out of its display before the lunge comes (Militus, 7 Dec 2026)
                     SpiderFight.Set(b, SpiderFight.Phase.Coil, SpiderFight.CoilTime);
                     return true;
                 }
@@ -632,14 +643,17 @@ namespace SpiderCocoon
                 {
                     // the tarantula gathers itself where it struck; the jumper, landed low and turned to it, rears up and hisses
                     if (busy) return !InFlight;
-                    if (mood != Mood.Threat) { hopping = false; skitterBack = Mood.Calm; victim = null; watching = null; looking = null; SetMood(Mood.Threat); }
+                    FightRear();
+                    if (b.Pet && b.NipRound <= b.Round && Time.time - b.At >= 0.25f) { b.NipRound = b.Round + 1; if (NipLeg(b)) return false; }
                     if (Time.time - b.At < SpiderFight.RecoverTime) return true;
+                    bool nipped = b.NipRound > b.Round;
                     b.Left--; b.Round++;
                     if (b.Left <= 0) { SpiderFight.Set(b, SpiderFight.Phase.Apart, SpiderFight.ApartMost); return true; }
                     b.CircleDir = UnityEngine.Random.value < 0.5f ? 1f : -1f;
                     SpiderFight.Set(b, SpiderFight.Phase.Square, UnityEngine.Random.Range(SpiderFight.AgainMin, SpiderFight.AgainMax));
                     // back out of reach first (so the next lunge has further to come)
                     Vector3 away = transform.position - there; away.y = 0f; Vector3 back;
+                    if (nipped && NipHopBack(there)) return false;      // further, from right beside it
                     if (away.magnitude < SpiderFight.BackUntil && away.sqrMagnitude > 0.01f && HopSpot(away.normalized, SpiderFight.BackMin, SpiderFight.BackFar, out back))
                     {
                         HopTo(back, there, 0f, 0f);
@@ -651,12 +665,28 @@ namespace SpiderCocoon
                 {
                     if (d >= SpiderFight.ApartRange || Time.time - b.At >= SpiderFight.ApartMost) { SpiderFight.End(b, "they backed off (" + d.ToString("0.0") + " m apart)"); foe = null; }
                     if (busy) return false;
-                    if (mood != Mood.Calm) { hopping = false; skitterBack = Mood.Calm; watching = null; SetMood(Mood.Calm); }
+                    FightCrouch();
                     fleeUntil = Mathf.Max(fleeUntil, Time.time + 1.5f); fleeFrom = there; nextTry = Mathf.Max(nextTry, Time.time + 3f);
                     return true;
                 }
             }
             return false;
+        }
+
+        // Host: up into the threat display at the tarantula, if it is not in it already
+        private void FightRear()
+        {
+            if (mood == Mood.Threat) return;
+            hopping = false; skitterBack = Mood.Calm; victim = null; watching = null; looking = null;
+            SetMood(Mood.Threat);
+        }
+
+        // Host: down low and calm, if it is not already
+        private void FightCrouch()
+        {
+            if (mood == Mood.Calm) return;
+            hopping = false; skitterBack = Mood.Calm; watching = null;
+            SetMood(Mood.Calm);
         }
 
         // Host: not fighting. The pet: its favourite in trouble? Otherwise it keeps clear. A wild one: a tarantula to square up to, or
@@ -688,12 +718,12 @@ namespace SpiderCocoon
                     return true;
                 }
                 TarantulaAI near = calm ? SpiderFight.Near(transform.position, SpiderFight.PetClear, null) : null;
-                if (near != null) { if (mood == Mood.Greet) SetMood(Mood.Calm); watching = null; fleeUntil = Mathf.Max(fleeUntil, Time.time + 2.5f); fleeFrom = SpiderFight.At(near); }
+                if (near != null) KeepClear(near);
                 return false;
             }
             if (!calm) return false;
             TarantulaAI fought = SpiderFight.Near(transform.position, SpiderFight.ApartRange, this);
-            if (fought != null) { if (mood == Mood.Greet) SetMood(Mood.Calm); watching = null; fleeUntil = Mathf.Max(fleeUntil, Time.time + 2.5f); fleeFrom = SpiderFight.At(fought); return false; }
+            if (fought != null) { KeepClear(fought); return false; }
             TarantulaAI m = SpiderFight.Meet(this);
             if (m == null) return false;
             if (mood == Mood.Greet) greetReadyAt = Time.time + GreetCooldown;
@@ -704,6 +734,13 @@ namespace SpiderCocoon
             foe = m;
             SetMood(Mood.Threat);
             return true;
+        }
+
+        // Host: back away from a tarantula it is not going to fight
+        private void KeepClear(TarantulaAI t)
+        {
+            if (mood == Mood.Greet) SetMood(Mood.Calm);
+            watching = null; fleeUntil = Mathf.Max(fleeUntil, Time.time + 2.5f); fleeFrom = SpiderFight.At(t);
         }
 
         // Host: a wild jumper asked to step in while the medic gets 'p' away. True = it has taken the tarantula on.
@@ -778,25 +815,29 @@ namespace SpiderCocoon
         {
             SpiderFight.Bout b = SpiderFight.Of(this);
             if (b == null || mood != Mood.Calm || b.P == SpiderFight.Phase.Apart || b.P == SpiderFight.Phase.None) return false;
-            if (b.P != SpiderFight.Phase.Run)
-            {
-                watching = null;
-                Vector3 mid = SpiderFight.At(b.T), r = transform.position - mid; r.y = 0f;
-                NavMeshHit h;
-                if (b.P == SpiderFight.Phase.Square && b.Round > 0 && r.sqrMagnitude > 0.01f
-                    && NavMesh.SamplePosition(mid + Quaternion.AngleAxis(30f * b.CircleDir, Vector3.up) * r.normalized * Mathf.Clamp(r.magnitude, SpiderFight.CircleNear, SpiderFight.LungeMost - 1f), out h, 2f, NavMesh.AllAreas)
-                    && !StowWeather.Wet(h.position))
-                { agent.speed = SpiderFight.CircleSpeed; SetDestinationToPosition(h.position, false); }
-                else FightStand();
-                base.DoAIInterval();
-                return true;
-            }
-            Vector3 there = SpiderFight.At(b.T);
             watching = null;
-            if (Vector3.Distance(there, transform.position) > SpiderFight.RunStop) { agent.speed = SpiderFight.RunSpeed; SetDestinationToPosition(there, false); }
-            else { moveTowardsDestination = false; agent.speed = 0f; if (agent.hasPath) agent.ResetPath(); }
+            if (b.P == SpiderFight.Phase.Run) FightRunIn(SpiderFight.At(b.T));
+            else FightCircle(b);
             base.DoAIInterval();
             return true;
+        }
+
+        private void FightRunIn(Vector3 there)
+        {
+            if (Vector3.Distance(there, transform.position) > SpiderFight.RunStop) { agent.speed = SpiderFight.RunSpeed; SetDestinationToPosition(there, false); }
+            else { moveTowardsDestination = false; agent.speed = 0f; if (agent.hasPath) agent.ResetPath(); }
+        }
+
+        // between lunges it walks round the tarantula; otherwise (or with nowhere to go) it stands
+        private void FightCircle(SpiderFight.Bout b)
+        {
+            Vector3 mid = SpiderFight.At(b.T), r = transform.position - mid; r.y = 0f;
+            NavMeshHit h;
+            if (b.P == SpiderFight.Phase.Square && b.Round > 0 && r.sqrMagnitude > 0.01f
+                && NavMesh.SamplePosition(mid + Quaternion.AngleAxis(30f * b.CircleDir, Vector3.up) * r.normalized * Mathf.Clamp(r.magnitude, SpiderFight.CircleNear, SpiderFight.LungeMost - 1f), out h, 2f, NavMesh.AllAreas)
+                && !StowWeather.Wet(h.position))
+            { agent.speed = SpiderFight.CircleSpeed; SetDestinationToPosition(h.position, false); }
+            else FightStand();
         }
 
         // Host: clipped by the lunge, a low hop back away from it, still facing it (checked against the ground and walls like a side-step:

@@ -108,7 +108,7 @@ namespace SpiderCocoon
                         if (ImageConversion.LoadImage(t, ModAssets.Bytes(path), false)) skin = t;
                     }
                 }
-                catch (Exception e) { Plugin.Log.LogInfo("Tarantula burrow: picture failed (" + e.Message + ")."); }
+                catch (Exception e) { Plugin.Log.LogWarning("Tarantula burrow: picture failed (" + e.Message + ")."); }
             }
             try
             {
@@ -118,7 +118,7 @@ namespace SpiderCocoon
                 if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", Color.black);
                 UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(m);
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             skinMat = m; return m;
         }
 
@@ -126,7 +126,7 @@ namespace SpiderCocoon
         {
             if (darkMat != null) return darkMat;
             Material m = new Material(SkinMat(s)) { name = "HungToDry_tarantula_burrow_dark" };
-            try { m.SetTexture("_BaseColorMap", null); Color c = new Color(0.012f, 0.009f, 0.008f); m.SetColor("_BaseColor", c); m.color = c; m.SetFloat("_Smoothness", 0f); } catch (Exception) { }
+            try { m.SetTexture("_BaseColorMap", null); Color c = new Color(0.012f, 0.009f, 0.008f); m.SetColor("_BaseColor", c); m.color = c; m.SetFloat("_Smoothness", 0f); } catch (Exception swallowed) { CaughtLog.Once(swallowed); }
             darkMat = m; return m;
         }
 
@@ -178,7 +178,7 @@ namespace SpiderCocoon
                 // tunnel's faces look inward, so a player in the tunnel meets its walls; the mouth itself stays open. The spiders move on the
                 // navmesh, not by colliding, and a carried victim is placed by script, so neither is held up by it.
                 g.layer = 8;   // Room
-                try { g.AddComponent<MeshCollider>().sharedMesh = kv.Value; } catch (Exception e) { Plugin.Log.LogInfo("Tarantula burrow: no collider on " + kv.Key + " (" + e.Message + ")."); }
+                try { g.AddComponent<MeshCollider>().sharedMesh = kv.Value; } catch (Exception e) { Plugin.Log.LogWarning("Tarantula burrow: no collider on " + kv.Key + " (" + e.Message + ")."); }
             }
             GameObject f = new GameObject("Floor");
             f.transform.SetParent(holder.transform, false);

@@ -181,7 +181,7 @@ namespace SpiderCocoon
                 if (bombType != null)
                 {
                     try { bombNear = AccessTools.FieldRefAccess<int>(bombType, "PlayersNear"); bombExploded = AccessTools.FieldRefAccess<bool>(bombType, "Exploded"); }
-                    catch (Exception e) { bombType = null; Plugin.Dbg("Jumping Spider: Wesley's mines not readable: " + e.Message); }
+                    catch (Exception e) { bombType = null; CaughtLog.Once(e, "Jumping Spider: Wesley's mines not readable"); }
                 }
             }
             DamselPoll();
@@ -244,7 +244,7 @@ namespace SpiderCocoon
         static void Postfix(Landmine __instance)
         {
             try { if (__instance != null && !__instance.hasExploded && Net.IsHost) MineWatch.Prime(__instance, MineWatch.LandminePrimed, "a landmine"); }
-            catch (Exception e) { Plugin.Dbg("Jumping Spider: landmine press hook: " + e.Message); }
+            catch (Exception e) { CaughtLog.Once(e, "Jumping Spider: landmine press hook"); }
         }
     }
 }

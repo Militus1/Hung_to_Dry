@@ -112,8 +112,10 @@ namespace SpiderCocoon
                 if (inward.sqrMagnitude < 0.01f) continue;
                 inward.Normalize();
                 Vector3 along = Vector3.Cross(up, inward);                                     // along the wall, for a long row of windows
-                float reach = Mathf.Abs(Vector3.Dot(wb.extents, new Vector3(Mathf.Abs(along.x), Mathf.Abs(along.y), Mathf.Abs(along.z))));
-                Vector3 at = c + along * UnityEngine.Random.Range(-0.7f, 0.7f) * reach + up * UnityEngine.Random.Range(-0.7f, 0.7f) * Vector3.Dot(wb.extents, new Vector3(Mathf.Abs(up.x), Mathf.Abs(up.y), Mathf.Abs(up.z))) + inward * 0.7f;
+                float reach = Mathf.Abs(Vector3.Dot(wb.extents, Absolute(along)));
+                Vector3 at = c + along * UnityEngine.Random.Range(-0.7f, 0.7f) * reach
+                    + up * UnityEngine.Random.Range(-0.7f, 0.7f) * Vector3.Dot(wb.extents, Absolute(up))
+                    + inward * 0.7f;
                 RaycastHit h;
                 if (!Physics.Raycast(at, -up, out h, 3f, mask, QueryTriggerInteraction.Ignore) || h.normal.y < 0.8f) { noFloor++; continue; }
                 float under = Vector3.Dot(at - h.point, up);
@@ -127,6 +129,8 @@ namespace SpiderCocoon
             if (best == Vector3.zero) return false;
             spot = best; outward = bestDir; return true;
         }
+
+        private static Vector3 Absolute(Vector3 v) { return new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z)); }
 
         private static bool Window(Transform t)
         {
@@ -200,7 +204,7 @@ namespace SpiderCocoon
         private static string BigEntrance(PlayerControllerB fav)
         {
             if (!Net.IsHost || fav == null || Ship == null || prop == null || hidden || dance != SpiderDancing.None || fetchDone != null) return LastUp = "cannot now";
-            bool upTrip = state == State.Roam && (roamKind == RoamLookout || roamKind == RoamWindow);
+            bool upTrip = state == State.Roam && (roamKind == RoamLookout || roamKind == RoamWindow || roamKind == RoamRadar);
             if (state != State.Aboard && !upTrip) return LastUp = "cannot now (state " + state + ")";
             if (!ShipWalk.Ready()) return LastUp = "no floor grid";
             float upperY = UpperY(); if (float.IsNaN(upperY)) return LastUp = "no upper floor";

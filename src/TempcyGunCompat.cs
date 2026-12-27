@@ -47,13 +47,15 @@ namespace SpiderCocoon
                 MethodInfo release = hmg != null ? AccessTools.Method(hmg, "Release") : null;
                 if (busy != null && busy.ReturnType == typeof(bool) && release != null)
                 {
-                    harmony.Patch(busy, postfix: new HarmonyMethod(typeof(TempcyGunCompat), nameof(BusyPostfix)));
-                    harmony.Patch(release, postfix: new HarmonyMethod(typeof(TempcyGunCompat), nameof(ReleasePostfix)));
-                    Plugin.Log.LogInfo("TempcyGunMod found: a wrapped player is taken off its ship machine gun.");
+                    if (SafeStart.Group("TempcyGunMod ship gun", ref PatchGroup.ShipGun, () =>
+                    {
+                        harmony.Patch(busy, postfix: new HarmonyMethod(typeof(TempcyGunCompat), nameof(BusyPostfix)));
+                        harmony.Patch(release, postfix: new HarmonyMethod(typeof(TempcyGunCompat), nameof(ReleasePostfix)));
+                    })) Plugin.Log.LogInfo("TempcyGunMod found: a wrapped player is taken off its ship machine gun.");
                 }
                 else Plugin.Log.LogWarning("TempcyGunMod found, but not its machine gun's leave check: a wrapped gunner may stay on the gun.");
             }
-            catch (Exception e) { Plugin.Log.LogWarning("TempcyGunMod patch failed: " + e.Message); }
+            catch (Exception e) { Plugin.Log.LogWarning("TempcyGunMod patch failed: " + e.Message); Problems.Report("TempcyGunMod support"); }
         }
 
         private static void DogPrefix()
@@ -78,11 +80,13 @@ namespace SpiderCocoon
 
         private static void BusyPostfix(PlayerControllerB p, ref bool __result)
         {
+            if (!PatchGroup.ShipGun) return;
             if (p != null && Cocoon.IsCocooned(p)) __result = true;
         }
 
         private static void ReleasePostfix()
         {
+            if (!PatchGroup.ShipGun) return;
             PlayerControllerB me = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (me != null && !me.isPlayerDead && Cocoon.IsCocooned(me)) me.disableMoveInput = true;
         }

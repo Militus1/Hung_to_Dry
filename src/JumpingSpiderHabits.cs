@@ -28,6 +28,7 @@ namespace SpiderCocoon
             internal bool InShip, InFactory;
             internal Vector3 Out, Last;
             internal float At;
+            internal int Rate = 1, EnterRate = 1;                     // what their habits count for (more with it on their head)
             internal readonly List<float> Fast = new List<float>();   // when the last few fast samples were
             internal float EnteredAt = -99f;                          // the ship entry still being judged (-99: none)
         }
@@ -54,13 +55,13 @@ namespace SpiderCocoon
         internal static void Clear() { Counts.Clear(); was.Clear(); lastDay = -1; cachedEntrance = null; cachedKey = missKey = null; }
 
         // ---- counting ----
-        internal static void Add(PlayerControllerB p, string kind)
+        internal static void Add(PlayerControllerB p, string kind, int times = 1)
         {
             if (!Active || p == null) return;
             Fade();
             Dictionary<string, float> d = HabitsOf(SpiderFavourite.KeyOf(p));
             float v; d.TryGetValue(kind, out v);
-            d[kind] = ++v;
+            d[kind] = v += times;
             Plugin.Dbg("Jumping Spider: [HABITS] " + p.playerUsername + " " + kind + " = " + v.ToString("0.0") + ".");
         }
 
@@ -177,7 +178,7 @@ namespace SpiderCocoon
             return r;
         }
 
-        // ---- watching the crew (host, called every frame by each jumping spider's update; works at 5 Hz) ----
+        // ---- watching the crew (host, every frame from the plugin's tick; works at 5 Hz) ----
         internal static void Watch()
         {
             if (!Active || Time.time < nextWatch) return;
@@ -187,33 +188,36 @@ namespace SpiderCocoon
             float now = Time.time;
             Vector3 door = Stowaway.DoorOutside();
             foreach (PlayerControllerB p in s.allPlayerScripts)
+                if (p != null && p.isPlayerControlled && !p.isPlayerDead) WatchPlayer(p, now, door);
+        }
+
+        // one look at one living crewmate: running into the ship, going into the facility, where they were last outdoors
+        private static void WatchPlayer(PlayerControllerB p, float now, Vector3 door)
+        {
+            bool inShip = p.isInHangarShipRoom, inFactory = p.isInsideFactory;
+            Vector3 pos = p.transform.position;
+            Was w;
+            if (!was.TryGetValue(p.playerClientId, out w))
             {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
-                bool inShip = p.isInHangarShipRoom, inFactory = p.isInsideFactory;
-                Vector3 pos = p.transform.position;
-                Was w;
-                if (!was.TryGetValue(p.playerClientId, out w))
-                {
-                    was[p.playerClientId] = new Was { InShip = inShip, InFactory = inFactory, Out = pos, Last = pos, At = now };
-                    continue;
-                }
-                Vector3 step = pos - w.Last; step.y = 0f;
-                float moved = step.magnitude, dt = now - w.At;
-                float speed = dt > 0.05f ? moved / dt : 0f;
-                if (moved < 3f && speed > RunSpeed && speed < SpiderThreat.MostSpeed) w.Fast.Add(now);
-                w.Fast.RemoveAll(t => now - t > 2f * RunWindow);
-                w.Last = pos; w.At = now;
-                if (!w.InShip && inShip && door != Vector3.zero && Vector3.Distance(pos, door) < 6f) w.EnteredAt = now;
-                if (w.EnteredAt > 0f) JudgeRun(p, w, now);
-                if (!w.InFactory && inFactory)
-                {
-                    EntranceTeleport e = DoorCrossing.Nearest(true, w.Out);
-                    if (e != null && Vector3.Distance(e.entrancePoint.position, w.Out) < 12f) Add(p, EntranceKind(e));
-                }
-                if (!inFactory && !inShip) w.Out = pos;
-                w.InShip = inShip;
-                w.InFactory = inFactory;
+                was[p.playerClientId] = new Was { InShip = inShip, InFactory = inFactory, Out = pos, Last = pos, At = now };
+                return;
             }
+            Vector3 step = pos - w.Last; step.y = 0f;
+            float moved = step.magnitude, dt = now - w.At;
+            float speed = dt > 0.05f ? moved / dt : 0f;
+            if (moved < 3f && speed > RunSpeed && speed < SpiderThreat.MostSpeed) w.Fast.Add(now);
+            w.Fast.RemoveAll(t => now - t > 2f * RunWindow);
+            w.Last = pos; w.At = now;
+            if (!w.InShip && inShip && door != Vector3.zero && Vector3.Distance(pos, door) < 6f) { w.EnteredAt = now; w.EnterRate = w.Rate; }
+            if (w.EnteredAt > 0f) JudgeRun(p, w, now);
+            if (!w.InFactory && inFactory)
+            {
+                EntranceTeleport e = DoorCrossing.Nearest(true, w.Out);
+                if (e != null && Vector3.Distance(e.entrancePoint.position, w.Out) < 12f) Add(p, EntranceKind(e), w.Rate);
+            }
+            if (!inFactory && !inShip) { w.Out = pos; w.Rate = SpiderSchool.Rate(p); }
+            w.InShip = inShip;
+            w.InFactory = inFactory;
         }
 
         // a ship entry is judged for RunWindow seconds: RunSamples fast samples from RunWindow before it up to now make it a run
@@ -223,7 +227,7 @@ namespace SpiderCocoon
             foreach (float t in w.Fast) if (t >= w.EnteredAt - RunWindow) fast++;
             bool ran = fast >= RunSamples, expired = now - w.EnteredAt > RunWindow;
             if (!ran && !expired) return;
-            if (ran) Add(p, Door);
+            if (ran) Add(p, Door, w.EnterRate);
             Plugin.Dbg("Jumping Spider: [HABITS] " + p.playerUsername + " stepped into the ship with " + fast + " fast sample(s): " + (ran ? "a run" : "a walk") + ".");
             w.EnteredAt = -99f;
         }
