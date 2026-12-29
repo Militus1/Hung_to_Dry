@@ -1,0 +1,27 @@
+# Dependabot opens a pull request when something the repo builds or releases with has a newer version.
+# Nothing changes until that pull request is merged.
+#
+# Not covered: the mods this one depends on (BepInEx, LethalLib, DawnLib and so on, which come from
+# Thunderstore) and the tcli version in thunderstore.yml. Update those by hand.
+
+version: 2
+updates:
+  # The actions used by the release workflows. These jobs hold the upload tokens.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    # Skip versions less than a week old, in case one is broken or has been tampered with.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The build package in src/SpiderCocoon.csproj (BepInEx.AssemblyPublicizer.MSBuild).
+  - package-ecosystem: "nuget"
+    directory: "/src"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
