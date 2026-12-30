@@ -32,7 +32,7 @@ namespace SpiderCocoon
     [BepInDependency("MagicWesley.WesleysInteriorTools", BepInDependency.DependencyFlags.SoftDependency)]   // its Minefield mines (ProximityMinePatch): load after it
     public class Plugin : BaseUnityPlugin
     {
-        internal const string Version = "1.25.2";                            // the mod's version: the BepInPlugin line and the start-up log both use this
+        internal const string Version = "1.25.3";                            // the mod's version: the BepInPlugin line and the start-up log both use this
         // State 2 is the bunker spider's chase; 12.5 s is the chase time the game itself gives it when a chase starts (SandSpiderAI).
         internal const float GameChaseSeconds = 12.5f;
         internal const string DawnGuid = "com.github.teamxiaolan.dawnlib";   // DawnLib's plugin id (soft dependency: the festive hats and the stowaway's save)
@@ -967,7 +967,7 @@ namespace SpiderCocoon
                 new ConfigDescription("After a spider bites someone, that same spider will not bite anyone else for this many seconds, so a group walking past it is not all caught in one pass (it deals with the first victim first). 0 = off.",
                     new AcceptableValueRange<float>(0f, 60f)));
             VenomBuildUp = Config.BindDoc(
-                "Venom", "VenomBuildUp", false,
+                "Venom", "VenomBuildUp", true,
                 "A bunker spider has to build up its venom. Full (its fangs drip), its bite poisons, wraps and hangs as usual. Afterwards it is spent (fangs dry) and its bite only does VenomSpentBiteDamage, with no venom, until it is full again. Not the tarantula, the trapdoor spider or other spiders of this mod.");
             VenomRefillSeconds = Config.BindDoc(
                 "Venom", "VenomRefillSeconds", 90f,
@@ -5034,7 +5034,7 @@ namespace SpiderCocoon
                     {
                         ConfigEntryBase e;
                         if (!map.TryGetValue(k, out e) || payload.Contains("\n" + k.Replace('/', '\t') + "\t")) continue;
-                        string cur = e.GetSerializedValue(), def = k == "Venom/VenomByCrew" ? "false" : TomlTypeConverter.ConvertToString(e.DefaultValue, e.SettingType);   // an older host has no crew bite
+                        string cur = e.GetSerializedValue(), def = k == "Venom/VenomByCrew" || k == "Venom/VenomBuildUp" ? "false" : TomlTypeConverter.ConvertToString(e.DefaultValue, e.SettingType);   // an older host has no crew bite and no venom build-up
                         if (cur == def) continue;
                         if (!Originals.ContainsKey(e)) Originals[e] = cur;
                         e.SetSerializedValue(def);
@@ -14572,8 +14572,35 @@ namespace SpiderCocoon
     [HarmonyPatch(typeof(SandSpiderAI), nameof(SandSpiderAI.PlayerTripWebClientRpc))]
     internal static class SpiderWebAlertPatch
     {
-        private static void Postfix(SandSpiderAI __instance, int trapID)
+        // [WEBTOUCH] (VerboseLogs): what the spider was doing before the game handled a web touch, and after.
+        private static void Prefix(SandSpiderAI __instance, out string __state)
         {
+            __state = null;
+            try { if (Plugin.VerboseLogs.Value) __state = Snapshot(__instance); }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
+        }
+
+        private static string Snapshot(SandSpiderAI s)
+        {
+            return "state " + s.currentBehaviourStateIndex + " target " + (s.targetPlayer != null ? s.targetPlayer.playerClientId.ToString() : "none")
+                + " watching " + s.watchFromDistance + " onWall " + s.onWall + " ceilingAmbush " + Ceiling.Ambushing(s);
+        }
+
+        private static void LogWebTouch(SandSpiderAI s, int trapID, int playerNum, string before)
+        {
+            try
+            {
+                // The game only starts a chase from a web touch within 25 m of the spider's nest or 15 m of the spider.
+                Vector3 at = StartOfRound.Instance.allPlayerScripts[playerNum].transform.position;
+                Plugin.Verbose("[WEBTOUCH] spider " + s.NetworkObjectId + " web " + trapID + " player " + playerNum + " owner " + s.IsOwner + " | to nest " + (s.homeNode != null ? Vector3.Distance(at, s.homeNode.position).ToString("0.0") : "-")
+                    + " to spider " + Vector3.Distance(at, s.meshContainer.position).ToString("0.0") + " | before " + before + " | after " + Snapshot(s));
+            }
+            catch (Exception swallowed) { CaughtLog.Once(swallowed); }
+        }
+
+        private static void Postfix(SandSpiderAI __instance, int trapID, int playerNum, string __state)
+        {
+            if (__state != null) LogWebTouch(__instance, trapID, playerNum, __state);
             if (PlainSpider.Is(__instance)) return;
             try
             {

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.25.3
+
+- **Venom build-up** is now on by default. If your config still had it off, the update switches it on once; turn `VenomBuildUp` off again and it stays off.
+- **Small fixes** to webs and to the spiders that live in burrows.
+
+<details>
+<summary>⚠ Spoilers: full details</summary>
+
+**Changes and fixes**
+
+- **Bunker spiders** now come after you when you touch one of their webs, however far away it is. They still need a way to walk to you.
+- **Trapdoor spider:** its trip lines reach the lid again when you raise their range.
+- **Tarantula:** you can no longer scan it while it hides in its burrow.
+
+</details>
+
 ## 1.25.2
 
 **Orb weaver**
