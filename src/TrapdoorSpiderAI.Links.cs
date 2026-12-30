@@ -186,13 +186,33 @@ namespace SpiderCocoon
             return true;
         }
 
-        // The silk on the ground is drawn as long as the trigger reaches (as for the first burrow, Build).
+        // The silk on the ground is drawn as long as the trigger reaches (as for the first burrow, Build). Longer than modelled: only what
+        // lies beyond the innermost ends is drawn out, so the lines still start under the burrow's rim (scaling the whole set moved those
+        // ends out and left the lines lying loose round the burrow). Shorter: the whole set shrinks.
         private static void StretchFeelers(TrapdoorBurrow.B b)
         {
             if (!BurrowModel.V6) return;
             Transform feelers = b.Root.transform.Find("Feelers");
+            if (feelers == null) return;
             float stretch = TripReach / FeelerReach;
-            if (feelers != null) feelers.localScale = new Vector3(stretch, 1f, stretch);
+            if (stretch <= 1f) { feelers.localScale = new Vector3(stretch, 1f, stretch); return; }
+            MeshFilter filter = feelers.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) return;
+            Vector3[] v = filter.sharedMesh.vertices;
+            float inner = float.MaxValue, outer = 0f;
+            foreach (Vector3 p in v) { float r = new Vector2(p.x, p.z).magnitude; inner = Mathf.Min(inner, r); outer = Mathf.Max(outer, r); }
+            if (outer <= inner) return;
+            float grow = (outer * stretch - inner) / (outer - inner);
+            for (int i = 0; i < v.Length; i++)
+            {
+                float r = new Vector2(v[i].x, v[i].z).magnitude;
+                if (r <= inner) continue;
+                float to = (inner + (r - inner) * grow) / r;
+                v[i] = new Vector3(v[i].x * to, v[i].y, v[i].z * to);
+            }
+            filter.sharedMesh.vertices = v;
+            filter.sharedMesh.RecalculateBounds();
+            Plugin.Verbose("[TRIPLINES] silk drawn from " + (inner * b.Root.transform.lossyScale.x).ToString("0.00") + " to " + (outer * stretch * b.Root.transform.lossyScale.x).ToString("0.00") + " m (rim ends about 2.74 m).");
         }
 
         // ---------------------------------------------------------------- travelling

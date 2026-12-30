@@ -123,6 +123,26 @@ namespace SpiderCocoon
             Plugin.Log.LogInfo("[TASINK] hitbox " + (on ? "back on" : "off, it is down the tunnel") + ".");
         }
 
+        // Sitting in its burrow the scanner does not pick it up, as with the trapdoor spider (Militus, 29 Dec 2026). Out of the mouth
+        // (hunting, leaping, flicking) or dead, it scans as before. The game re-checks every label it shows against the node's range, so a
+        // range of 0 stops new scans and also drops a label already on screen. Every game works this out for itself.
+        private ScanNodeProperties scanNode; private int scanRange;
+        private void ScannableWhenOut()
+        {
+            if (scanNode == null)
+            {
+                Transform t = transform.Find("ScanNode");
+                if (t != null) scanNode = t.GetComponent<ScanNodeProperties>();
+                if (scanNode == null) return;
+                scanRange = scanNode.maxRange;
+            }
+            bool hidden = !isEnemyDead && sitW > 0.05f && (legs == null || legs.FlickW < 0.5f);
+            int want = hidden ? 0 : scanRange;
+            if (scanNode.maxRange == want) return;
+            scanNode.maxRange = want;
+            Plugin.Verbose("[TASCAN] " + NetworkObjectId + " scan label " + (hidden ? "off, it is in its burrow" : "on") + ".");
+        }
+
         // Every game, after the body has been set on the ground: at home it settles into the mouth, tilted up along it, its two
         // front pairs of legs over the rim. It rears from there too; only the leap takes it out.
         private void SitPose(float dt)
@@ -132,6 +152,7 @@ namespace SpiderCocoon
             sitW = Mathf.MoveTowards(sitW, sit ? 1f : 0f, dt * (sit ? 1.2f : 3f));
             if (legs != null) legs.FollowW = 0f;
             HittableWhenUp();
+            ScannableWhenOut();
             if (sitW <= 0f || den == null) return;
 
             float w = Mathf.SmoothStep(0f, 1f, sitW);

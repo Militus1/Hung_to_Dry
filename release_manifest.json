@@ -1,13 +1,13 @@
 {
-  "version": "1.25.2",
+  "version": "1.25.3",
   "approved": true,
   "size_budget_percent": 10,
-  "previous_zip_bytes": 18562576,
+  "previous_zip_bytes": 18573354,
   "previous_files": {
-    "CHANGELOG.md": 82616,
-    "HungToDry.dll": 2230784,
+    "CHANGELOG.md": 83561,
+    "HungToDry.dll": 2240512,
     "LICENSE": 1085,
-    "README.md": 9422,
+    "README.md": 9527,
     "htd_eyes": 12520,
     "htd_jumper": 4297780,
     "htd_medic": 140239,
@@ -292,7 +292,7 @@
     {
       "id": "venombuildup",
       "name": "Venom build-up",
-      "status": "ship-off",
+      "status": "ship",
       "toggle": "Venom/VenomBuildUp"
     },
     {
@@ -307,8 +307,8 @@
       "pin": false
     },
     "HungToDry.dll": {
-      "sha256": "1525cc7fbdd285155ffa9ab1074a93c55b637ff0b080b53c82667f736eecc98e",
-      "max_bytes": 2240512
+      "sha256": "07ddd5bb166d4542641e976f6a00ea57d5c03d6b95c0e6b13f60c5ab7be350f6",
+      "max_bytes": 2242560
     },
     "LICENSE": {
       "pin": false
@@ -737,7 +737,7 @@
     "Venom/SpiderAvoidMeters": "10",
     "Venom/SpiderAvoidsWeapons": "true",
     "Venom/TarantulaVenomSlowPercent": "50",
-    "Venom/VenomBuildUp": "false",
+    "Venom/VenomBuildUp": "true",
     "Venom/VenomByCrew": "true",
     "Venom/VenomChanceAlone": "100",
     "Venom/VenomChanceMore": "0",

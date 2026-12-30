@@ -9,7 +9,7 @@ namespace SpiderCocoon
 {
     internal static class ConfigUpdate
     {
-        internal const int Current = 2;
+        internal const int Current = 3;
 
         // section, key, the old shipped default as the .cfg file writes it, the marker number that moves it (each is done once)
         private static readonly string[,] Moved =
@@ -24,6 +24,7 @@ namespace SpiderCocoon
             { "Venom", "VenomReachMeters", "15", "2" },                            // 1.25.0: 40
             { "Venom", "VenomSpiderSlowPercent", "50", "2" },                      // 1.25.0: 20
             { "Venom", "VenomByCrew", "false", "2" },                              // 1.25.0: on (only test builds saved it off)
+            { "Venom", "VenomBuildUp", "false", "3" },                             // on by default after 1.25.2
         };
 
         // Call once at start-up, after every setting is bound. A first install already has the new defaults.

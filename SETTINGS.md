@@ -22,7 +22,7 @@ The settings file is `BepInEx/config/Militus.HungToDry.cfg`. It appears after th
 | `VenomHeartbeat` (`[Venom]`) | true | A heartbeat sound that speeds up as the venom takes hold (only the bitten player hears it) |
 | `VenomHandoverMeters` (`[Venom]`) | 25 | If the spider dies while the venom is in a player and another spider is within this many metres, that spider takes over and wraps them (0 = off: they collapse and recover) |
 | `BiteCooldownSeconds` (`[Venom]`) | 8 | After a spider bites someone it will not bite anyone else for this long (0 = off) |
-| `VenomBuildUp` (`[Venom]`) | false | Bunker spiders build up venom. A full one (fangs drip) poisons and wraps as usual; after that it is spent (fangs dry) and its bite only hurts (`VenomSpentBiteDamage`) until it is full again. Not the tarantula, trapdoor or other spiders of this mod |
+| `VenomBuildUp` (`[Venom]`) | true | Bunker spiders build up venom. A full one (fangs drip) poisons and wraps as usual; after that it is spent (fangs dry) and its bite only hurts (`VenomSpentBiteDamage`) until it is full again. Not the tarantula, trapdoor or other spiders of this mod |
 | `VenomRefillSeconds` (`[Venom]`) | 90 | With `VenomBuildUp`: how long a spider takes to fill up again (5 to 600) |
 | `VenomStartPercent` (`[Venom]`) | 100 | With `VenomBuildUp`: how full a spider is when it appears (0 = it starts empty) |
 | `VenomSpentBiteDamage` (`[Venom]`) | 30 | With `VenomBuildUp`: damage of a spent spider's bite, in place of the game's 90 or another mod's spider damage (0 to 100). Under 50 you survive the killing bite once, badly hurt |
