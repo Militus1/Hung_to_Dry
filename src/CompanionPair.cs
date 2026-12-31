@@ -66,10 +66,10 @@ namespace SpiderCocoon
             }
             if (Time.time < nextSeek) return;
             nextSeek = Time.time + 1f;
-            if (paired || killed || !On.Value || !SpiderPet.Named || alone < MoonsAlone || !s.shipHasLanded || s.shipIsLeaving) { comer = null; return; }
+            if (paired || killed || !On.Value || !SpiderPet.Named || alone <= MoonsAlone || !s.shipHasLanded || s.shipIsLeaving) { comer = null; return; }
             JumpingSpiderAI him = JumpingSpiderAI.Find(SpiderPet.PetId);
             if (him == null || !him.isOutside || !him.FreeToPair) return;
-            if (comer == null || comer.isEnemyDead || !comer.isOutside) { comer = Nearest(him) ?? Send(him); return; }
+            if (comer == null || comer.isEnemyDead || !comer.isOutside || !Walkable(comer.transform.position, him.transform.position)) { comer = Nearest(him) ?? Send(him); return; }
             if (Vector3.Distance(comer.transform.position, him.transform.position) > Meet) { comer.ComeTo(him.transform.position); return; }
             if (Time.time < courtAt || !comer.FreeToPair) return;
             courtAt = Time.time + CourtAgain;                          // (a dance broken off is tried again)
@@ -117,12 +117,13 @@ namespace SpiderCocoon
             return NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete;
         }
 
-        // some living player could be looking at it
+        // some living player is close by, or could be looking at it
         private static bool Seen(Vector3 at)
         {
             foreach (var p in StartOfRound.Instance.allPlayerScripts)
             {
                 if (!Present(p) || p.gameplayCamera == null) continue;
+                if (Vector3.Distance(p.transform.position, at) < SendFrom) return true;
                 Vector3 eye = p.gameplayCamera.transform.position, to = at + Vector3.up * 0.3f - eye;
                 if (Vector3.Angle(p.gameplayCamera.transform.forward, to) < 70f && !Blocked(eye, eye + to)) return true;
             }
