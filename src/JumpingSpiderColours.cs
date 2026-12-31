@@ -55,7 +55,7 @@ namespace SpiderCocoon
         }
 
         // what this creature wears for every player (before the player's own switch)
-        private static int Rolled(JumpingSpiderAI s)
+        internal static int Rolled(JumpingSpiderAI s)
         {
             if (Force >= 0) return Clamp(Force);
             if (Force == -2) return (int)(s.NetworkObjectId % (ulong)Count);

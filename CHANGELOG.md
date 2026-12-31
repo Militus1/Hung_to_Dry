@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.25.4
+
+- **Bob's friend** no longer pops up the moment you name him. He has to meet her first.
+
+<details>
+<summary>🕷️ Spoilers: full details</summary>
+
+**Fixes**
+
+- Naming your jumping spider no longer makes a second one appear beside it.
+
+**Changes**
+
+- **Bob finds his friend by dancing.** When Bob dances his court dance for a wild jumping spider on a moon, she goes home with him, and the chat says he has made a friend. Your save remembers her.
+- If he has met nobody after three moons, a wild one walks up to him outside, so they still meet and dance.
+- If she dies, he can meet another from the next moon.
+- A save where Bob already had a name keeps the friend it has.
+
+</details>
+
 ## 1.25.3
 
 - **Venom build-up** is now on by default. If your config still had it off, the update switches it on once; turn `VenomBuildUp` off again and it stays off.
