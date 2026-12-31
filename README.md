@@ -32,7 +32,7 @@ Indoors, look up at the doorways and dark corners. If you walk under one, it dro
 
 This one's friendly. It hangs about outside, says hello to the crew, hunts manticoils and takes tulip snakes off people. Sometimes it rides around on your head. Don't charge at it, because it will rear up and hiss at you. If you hit it, it remembers for a while. If tulip snakes haul you into the sky, it'll try to get you back.
 
-Look after it and it can join the crew. It can pick up a few tricks, it likes being given things, and it makes itself a place to sleep on the ship.
+Look after it and it can join the crew. It can pick up a few tricks, it likes being given things, and it makes itself a place to sleep on the ship. In time it may even bring a friend home.
 
 ## Playing with friends
 
@@ -98,7 +98,7 @@ Planned features, known issues and past releases are on the public [Trello board
 
 ## Questions, ideas and showing off
 
-Got a question, a suggestion, or a good Bob story? Join the [GitHub Discussions](https://github.com/Militus1/Hung_to_Dry/discussions).
+Got a question, a suggestion, or a good Bob story? Join the [GitHub Discussions](https://github.com/Militus1/Hung_to_Dry/discussions), or join me on discord and share your issues or stories directly https://discord.gg/uFEHsZvPYF
 
 ## Found a bug?
 

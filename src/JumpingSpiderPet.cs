@@ -87,7 +87,7 @@ namespace SpiderCocoon
         {
             Plugin.Dbg("Jumping Spider: " + news);
             if (Named) Net.Chat(news);
-            Name = ""; roaming = null; roams = false; PetId = None;
+            Name = ""; roaming = null; roams = false; PetId = None; CompanionJumper.NewName();
             SpiderFavourite.Forget(); SpiderFavourite.Send();      // its favourite goes with it
             SpiderHammock.Reset();
             SpiderSchool.Reset();                                  // a new pet starts from scratch
@@ -96,7 +96,7 @@ namespace SpiderCocoon
         }
 
         // fired, or a save started afresh
-        internal static void Reset() { Name = ""; roaming = null; roams = false; PetId = None; labelled = None; SpiderLook.Reset(); SpiderFavourite.Forget(); SpiderGift.ForgetAppetite(); SpiderHammock.Reset(); SpiderSchool.Reset(); }
+        internal static void Reset() { Name = ""; roaming = null; roams = false; PetId = None; labelled = None; SpiderLook.Reset(); SpiderFavourite.Forget(); SpiderGift.ForgetAppetite(); SpiderHammock.Reset(); SpiderSchool.Reset(); CompanionJumper.NewName(); }
 
         internal static void Rename(string want, string who)
         {
@@ -104,7 +104,7 @@ namespace SpiderCocoon
             if (n.Length == 0 || !Stowaway.CanName) return;
             bool first = !Named;
             Name = n;
-            if (first) SpiderSchool.Reset();                        // (nothing left over from another pet or another lobby)
+            if (first) { SpiderSchool.Reset(); CompanionJumper.NewName(); }   // (nothing left over from another pet or another lobby)
             Stowaway.SendSoon();
             Net.Chat((string.IsNullOrEmpty(who) ? "Someone" : who) + (first ? " named the stowaway " : " renamed the stowaway ") + n + ".");
             Plugin.Dbg("Jumping Spider: the stowaway is now called " + n + ".");
@@ -173,6 +173,7 @@ namespace SpiderCocoon
                 if (!aboard && !waitingOnMoon) return true;   // not aboard, and not waiting on a moon
                 Name = Clean(n);
                 if (!Named) return true;
+                string mate; CompanionJumper.FromSave(SpiderPetStore.ReadMate(out mate), mate);
                 if (havePets) SpiderFavourite.FromBlob(pets);
                 string hammock; if (SpiderPetStore.ReadHammock(out hammock)) SpiderHammock.FromBlob(hammock);
                 int look; if (SpiderPetStore.ReadLook(out look)) SpiderLook.Heard(look);    // the colours it was given (an older save has none: the regal ones)
@@ -395,8 +396,8 @@ namespace SpiderCocoon
             if (c == null) return false;
             using (new global::Dawn.PersistentDataContainer.EditContext(c))   // one write to disk for both
             {
-                if (string.IsNullOrEmpty(name)) { c.Remove(KeyName); c.Remove(KeyAboard); c.Remove(KeyPets); c.Remove(KeyHammock); c.Remove(KeyLook); c.Remove(KeySchool); }
-                else { c.Set(KeyName, name); c.Set(KeyAboard, aboard); c.Set(KeyPets, pets ?? ""); c.Set(KeyHammock, hammock ?? ""); c.Set(KeyLook, look); c.Set(KeySchool, school ?? ""); }
+                if (string.IsNullOrEmpty(name)) { c.Remove(KeyName); c.Remove(KeyAboard); c.Remove(KeyPets); c.Remove(KeyHammock); c.Remove(KeyLook); c.Remove(KeySchool); c.Remove(KeyMate); }
+                else { c.Set(KeyName, name); c.Set(KeyAboard, aboard); c.Set(KeyPets, pets ?? ""); c.Set(KeyHammock, hammock ?? ""); c.Set(KeyLook, look); c.Set(KeySchool, school ?? ""); c.Set(KeyMate, CompanionJumper.Blob()); }
             }
             return true;
         }
@@ -410,6 +411,18 @@ namespace SpiderCocoon
             string n; bool a;
             if (c.TryGet(KeyName, out n) && n != null) name = n;
             if (c.TryGet(KeyAboard, out a)) aboard = a;
+            return true;
+        }
+
+        // whether he has a companion (CompanionPair.cs); false when the save is from before that was kept
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static bool ReadMate(out string mate)
+        {
+            mate = "";
+            global::Dawn.PersistentDataContainer c = global::Dawn.DawnLib.GetCurrentContract();
+            if (c == null) return false;
+            string v; if (!c.TryGet(KeyMate, out v) || v == null) return false;
+            mate = v;
             return true;
         }
 
@@ -455,6 +468,7 @@ namespace SpiderCocoon
         }
 
         private static global::Dawn.NamespacedKey KeySchool { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_school"); } }
+        private static global::Dawn.NamespacedKey KeyMate { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_mate"); } }
         private static global::Dawn.NamespacedKey KeyLook { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_look"); } }
         private static global::Dawn.NamespacedKey KeyHammock { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_hammock"); } }
         private static global::Dawn.NamespacedKey KeyPets { get { return global::Dawn.NamespacedKey.From("hung_to_dry", "stowaway_pets"); } }

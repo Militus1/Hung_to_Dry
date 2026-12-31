@@ -2,7 +2,7 @@
 // (Trello "Hitchhiker jumpers on the ship"). It is not a creature: each game draws it and walks it along the path Bob has just taken
 // (CompanionTrail.cs), or she strolls a few metres off on her own while he is near (CompanionWander.cs), so none of the jumper's or
 // Bob's behaviour can happen to it. The host only says whether it is there, what it wears, where she is strolling to, and whether
-// it has been killed: it stays dead until the next moon. Nothing about it is saved. Log tag: [COMPANION].
+// it has been killed: it stays dead until the next moon. How she comes to him, and what the save keeps of it: CompanionPair.cs. Log tag: [COMPANION].
 using System;
 using BepInEx.Configuration;
 using GameNetcodeStuff;
@@ -18,7 +18,7 @@ namespace SpiderCocoon
         internal static void Bind(ConfigFile c)
         {
             On = c.BindDoc("Jumping", "CompanionJumper", true,
-                "A female jumping spider, a little bigger, tags along with your named jumping spider, on moons and aboard the ship. She has no tricks of her own, but feels the cold as it does (WeatherMoods). If she is killed, another turns up on the next moon. The host decides.");
+                "A female jumping spider, a little bigger, joins your named jumping spider: he dances for a wild one on a moon and she goes home with him (after three moons without one, a wild one comes to him). She then tags along on moons and aboard the ship. If she is killed, he can meet another from the next moon. The host decides.");
         }
 
         private const float Size = 1.12f;                             // her size against Bob's: the one number to change (aboard, times Stowaway.Size too)
@@ -57,26 +57,32 @@ namespace SpiderCocoon
         private static float stillSince;
         private static readonly CompanionTrail trail = new CompanionTrail();
 
-        internal static void NewMoon() { killed = false; failed = false; Remove(); }
+        internal static void NewMoon()
+        {
+            killed = false; failed = false; sent = false; comer = null; leaving = null; Remove();
+            if (Net.IsHost && !paired && On.Value && SpiderPet.Named) alone++;
+        }
 
         // every game, every frame
         internal static void Tick()
         {
             StartOfRound s = StartOfRound.Instance;
-            if (s != owner) { owner = s; killed = false; state = State.None; Remove(); }
+            if (s != owner) { owner = s; killed = false; sent = false; comer = null; leaving = null; metUntil = 0f; state = State.None; Remove(); }
             if (s == null) return;
             if (!Net.IsHost)
             {
                 if (state != State.None && Time.time - heardAt > Stale) state = State.None;
                 return;
             }
+            PairTick(s);
             State was = state;
             if (!On.Value || !SpiderPet.Named) state = State.None;
-            else state = killed ? State.Dead : State.Alive;
-            if (state == State.Alive && (was != State.Alive || look == SpiderLook.CrewLook))
+            else state = killed ? State.Dead : paired ? State.Alive : State.None;
+            // the colours of the wild one he danced for; else a female regal jumper's colouring (tan; the grey one if Bob himself is tan): UF/IFAS Featured Creatures IN309
+            byte want = mateLook >= 0 ? (byte)SpiderLook.Clamp(mateLook) : (byte)(SpiderLook.CrewLook == TanCoat ? GreyCoat : TanCoat);
+            if (state == State.Alive && (was != State.Alive || look != want))
             {
-                // a female regal jumper's colouring (tan; the grey one if Bob himself is tan): UF/IFAS Featured Creatures IN309
-                look = (byte)(SpiderLook.CrewLook == TanCoat ? GreyCoat : TanCoat);
+                look = want;
                 Plugin.Dbg("[COMPANION] one is tagging along (" + SpiderLook.All[look].Name + ").");
             }
             ColdTick();
@@ -89,10 +95,11 @@ namespace SpiderCocoon
             {
                 NetworkManager nm = NetworkManager.Singleton;
                 if (nm == null || nm.ConnectedClientsIds.Count < 2 || nm.CustomMessagingManager == null) return;
-                using (FastBufferWriter w = new FastBufferWriter(32, Unity.Collections.Allocator.Temp))
+                using (FastBufferWriter w = new FastBufferWriter(64, Unity.Collections.Allocator.Temp))
                 {
                     w.WriteValueSafe((byte)state); w.WriteValueSafe(look);
                     w.WriteValueSafe(wandering); w.WriteValueSafe(spot); w.WriteValueSafe(frame != null); w.WriteValueSafe(warm);
+                    w.WriteValueSafe(Time.time < metUntil ? metAt : Vector3.zero);
                     nm.CustomMessagingManager.SendNamedMessageToAll(Name, w);
                 }
             }
@@ -106,6 +113,8 @@ namespace SpiderCocoon
                 if (Net.IsHost || sender != NetworkManager.ServerClientId) return;
                 byte s, l; reader.ReadValueSafe(out s); reader.ReadValueSafe(out l);
                 reader.ReadValueSafe(out wandering); reader.ReadValueSafe(out spot); reader.ReadValueSafe(out spotAboard); reader.ReadValueSafe(out warm);
+                Vector3 met; reader.ReadValueSafe(out met);
+                if (met != Vector3.zero) { metAt = met; metUntil = Time.time + MetShown; }
                 state = (State)s; look = l; heardAt = Time.time;
             }
             catch (Exception e) { CaughtLog.Once(e); }
@@ -150,7 +159,8 @@ namespace SpiderCocoon
         {
             if (state != State.Alive) return;
             killed = true; nextSend = 0f;
-            Plugin.Dbg("[COMPANION] killed; the next one comes on the next moon.");
+            NewName();                                                 // he has to meet another
+            Plugin.Dbg("[COMPANION] killed; he can meet another from the next moon.");
         }
 
         // where the named one is in this game: out as a creature, or aboard as the stowaway. Null: nowhere to be seen.
@@ -372,7 +382,7 @@ namespace SpiderCocoon
             {
                 g = new GameObject("HungToDry_CompanionJumper");
                 g.transform.SetParent(on, false);
-                g.transform.localPosition = Beside(on, at, Quaternion.identity);
+                g.transform.localPosition = on == null && Time.time < metUntil && Vector3.Distance(metAt, at) < Drop ? metAt : Beside(on, at, Quaternion.identity);
                 GameObject worn = JumperModel.WearOn(g.transform);
                 if (worn == null) { UnityEngine.Object.Destroy(g); failed = true; return false; }
                 // something for a shovel to find: a trigger on the enemy layer (19), so nothing bumps into it

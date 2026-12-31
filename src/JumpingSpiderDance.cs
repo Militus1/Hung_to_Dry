@@ -183,6 +183,7 @@ namespace SpiderCocoon
             if (best == null) return false;
             suitor = best; victim = null; watching = null; courtReadyAt = Time.time + CourtCooldown;
             StartDance(Mood.Court);
+            if (SpiderPet.Is(this)) best.StandStill(CourtSeconds);       // she stays to watch him
             Plugin.Dbg("Jumping Spider: courts another jumping spider (" + bd.ToString("0.0") + " m away).");
             return true;
         }
@@ -217,6 +218,7 @@ namespace SpiderCocoon
             danceMissing = on ? 0f : danceMissing + Time.deltaTime;
             if (stunNormalizedTimer <= 0f && danceMissing < DanceGone && Time.time - moodAt < length) return;
             if (mood == Mood.Dance) { ignored = dancer; ignoreSince = Time.time; }
+            if (mood == Mood.Court && on && stunNormalizedTimer <= 0f) CompanionJumper.Courted(this, suitor);   // danced to the end (CompanionPair.cs)
             dancer = null; jamBox = null; suitor = null; watching = null; nextMove = 0f;
             SetMood(Mood.Calm);
             Plugin.Dbg("Jumping Spider: done dancing.");
